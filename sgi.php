@@ -36,7 +36,7 @@ date_default_timezone_set('America/Sao_Paulo');
    (testes/sgi_teste.php).
    ============================================================ */
 
-define('SGI_SCHEMA', 7);
+define('SGI_SCHEMA', 8);
 define('SGI_MAX_BYTES', 25 * 1024 * 1024);
 
 class SgiErro extends Exception {}
@@ -375,6 +375,17 @@ function sgi_estrutura(SgiDb $db){
   }
   /* Esquema 7: Auditorias, Calibração, Riscos, Oportunidades, Fornecedores. */
   sgi_extras_estrutura($db);
+  /* Esquema 8: corresponsáveis da ação; órgão emissor e validade do
+     documento externo. */
+  $db->ddl("CREATE TABLE IF NOT EXISTS sgi_acao_pessoas (
+    acao_id INT NOT NULL,
+    usuario_id INT NOT NULL,
+    PRIMARY KEY (acao_id, usuario_id),
+    KEY idx_usuario (usuario_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+  foreach(array('origem VARCHAR(120) NULL', 'validade DATE NULL') as $col){
+    try { $db->ddl("ALTER TABLE sgi_documentos ADD COLUMN $col"); } catch(Throwable $e){}
+  }
   foreach(array('nivel_id INT NULL', 'superior_id INT NULL', 'superior_nome VARCHAR(120) NULL') as $col){
     /* ADD COLUMN não tem IF NOT EXISTS no MySQL 5.7: se já existe, segue. */
     try { $db->ddl("ALTER TABLE sgi_acessos ADD COLUMN $col"); } catch(Throwable $e){}
@@ -562,12 +573,50 @@ function sgi_exige_modulo($me, $mod){
   if(empty($me['nivel_id']) || sgi_pode($me, $mod.'._modulo')) return;
   sgi_erro('Seu nível de acesso não inclui o módulo '.sgi_permissoes()[$mod]['titulo'].'.');
 }
+/* Código automático do documento: prefixo por tipo + sequência de 4
+   dígitos (POP-0001). O gestor troca os prefixos em Configurações; tipo sem
+   prefixo continua com o código digitado. */
+function sgi_prefixos_padrao(){
+  return array('Manual'=>'MAN', 'Política'=>'POL', 'Procedimento (POP)'=>'POP', 'Instrução de trabalho'=>'IT',
+    'Formulário'=>'FOR', 'Plano'=>'PLA', 'Registro'=>'REG', 'Documento externo'=>'EXT');
+}
+function sgi_doc_prefixos(SgiDb $db){
+  $p = json_decode(sgi_cfg($db)['doc_prefixos'] ?? '', true);
+  return is_array($p) ? $p : sgi_prefixos_padrao();
+}
+function sgi_doc_proximo_codigo(SgiDb $db, $tipo){
+  $pre = sgi_doc_prefixos($db)[(string)$tipo] ?? '';
+  if($pre === '') return null;
+  $max = 0;
+  foreach($db->q("SELECT codigo FROM sgi_documentos WHERE codigo LIKE ?", array($pre.'-%')) as $r)
+    if(preg_match('/^'.preg_quote($pre, '/').'-(\d+)$/', $r['codigo'], $m)) $max = max($max, (int)$m[1]);
+  return $pre.'-'.str_pad((string)($max + 1), 4, '0', STR_PAD_LEFT);
+}
+
+/* Aviso de cadastro parecido: mesmo título, ignorando acento, caixa e
+   pontuação, ou títulos quase iguais (90% ou mais). */
+function sgi_titulo_chave($t){
+  $t = mb_strtolower(trim((string)$t), 'UTF-8');
+  $t = strtr($t, array('á'=>'a','à'=>'a','â'=>'a','ã'=>'a','ä'=>'a','é'=>'e','ê'=>'e','è'=>'e','ë'=>'e','í'=>'i','ì'=>'i','î'=>'i','ï'=>'i',
+    'ó'=>'o','ò'=>'o','ô'=>'o','õ'=>'o','ö'=>'o','ú'=>'u','ù'=>'u','û'=>'u','ü'=>'u','ç'=>'c','ñ'=>'n'));
+  return trim(preg_replace('/[^a-z0-9]+/', ' ', $t));
+}
+function sgi_parecido($a, $b){
+  $a = sgi_titulo_chave($a); $b = sgi_titulo_chave($b);
+  if($a === '' || $b === '') return false;
+  if($a === $b) return true;
+  if(min(strlen($a), strlen($b)) < 8) return false;
+  similar_text($a, $b, $pct);
+  return $pct >= 90;
+}
+
 function sgi_cfg(SgiDb $db){
   $r = array();
   foreach($db->q("SELECT chave, valor FROM sgi_config WHERE chave LIKE 'cfg_%'") as $c) $r[substr($c['chave'], 4)] = $c['valor'];
   return $r + array('nc_validar_plano'=>'0', 'nc_validador'=>'', 'nc_dias_etapas'=>'7', 'nc_obrigar_acoes_iniciais'=>'0',
     'ishikawa'=>'Método|Máquina|Mão de obra|Material|Meio ambiente|Medição', 'doc_revisao'=>'numero',
     'doc_restricao_obrigatoria'=>'0', 'ind_dias_pendencia'=>'0', 'ind_bsc'=>'0',
+    'doc_prefixos'=>json_encode(sgi_prefixos_padrao(), JSON_UNESCAPED_UNICODE),
     'mod_doc'=>'1', 'mod_ind'=>'1', 'mod_nc'=>'1', 'mod_aud'=>'1', 'mod_cal'=>'1', 'mod_risco'=>'1', 'mod_oport'=>'1', 'mod_forn'=>'1');
 }
 
@@ -635,6 +684,19 @@ function sgi_usuario_valido(SgiDb $db, $id){
 function sgi_hist(SgiDb $db, $ref, $id, $me, $texto, $tipo = 'evento'){
   $db->inserir('sgi_historico', array('ref_tipo'=>$ref, 'ref_id'=>(int)$id,
     'usuario_id'=>$me ? $me['id'] : null, 'tipo'=>$tipo, 'texto'=>$texto, 'em'=>sgi_agora()));
+}
+
+/* Corresponsáveis da ação: apoiam o responsável principal, veem a ação nas
+   pendências e podem concluir e anexar evidência. */
+function sgi_acao_pessoas(SgiDb $db, $acao_id){
+  return array_map('intval', array_column($db->q("SELECT usuario_id FROM sgi_acao_pessoas WHERE acao_id=? ORDER BY usuario_id", array((int)$acao_id)), 'usuario_id'));
+}
+function sgi_acao_envolvido(SgiDb $db, $a, $uid){
+  return (int)$a['responsavel_id'] === (int)$uid || in_array((int)$uid, sgi_acao_pessoas($db, $a['id']), true);
+}
+/* Trecho de SQL: a ação "a" é minha (responsável ou corresponsável). */
+function sgi_sql_acao_minha(){
+  return "(a.responsavel_id=? OR EXISTS (SELECT 1 FROM sgi_acao_pessoas ap WHERE ap.acao_id=a.id AND ap.usuario_id=?))";
 }
 
 function sgi_nomes(SgiDb $db){
@@ -865,6 +927,8 @@ function sgi_importar_linha(SgiDb $db, $me, $tipo, $emp, $l){
     $tipoDoc = imp_txt($l, 'tipo', 40) ?: (!empty($l['externo']) ? 'Documento externo' : 'Procedimento (POP)');
     $c = array('titulo'=>$tit, 'tipo'=>$tipoDoc, 'processo'=>imp_txt($l, 'processo', 80), 'status'=>$status,
                'versao_vigente'=>$rev !== null && $rev !== false ? (int)$rev : null, 'revisar_em'=>$val, 'atualizado_em'=>$agora);
+    /* Externo: a data da planilha é a validade, e o órgão vem se houver coluna. */
+    if($tipoDoc === 'Documento externo'){ $c['validade'] = $val; if(imp_txt($l, 'origem', 120)) $c['origem'] = imp_txt($l, 'origem', 120); }
     $id = (int)$db->valor("SELECT id FROM sgi_documentos WHERE codigo=?", array($cod));
     if($id){ $db->atualizar('sgi_documentos', $c, $id); return 'atualizados'; }
     $novo = $db->inserir('sgi_documentos', $c + array('codigo'=>$cod, 'empresa_id'=>$emp ?: null,
@@ -1035,8 +1099,8 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     list($inMe, $pinMe) = sgi_in($me['empresas']);
     $minhasAcoes = $db->q("SELECT a.id, a.descricao, a.prazo, a.tipo, o.id ocorrencia_id, o.numero, o.titulo
       FROM sgi_acoes a JOIN sgi_ocorrencias o ON o.id=a.ocorrencia_id
-      WHERE a.responsavel_id=? AND a.status='pendente' AND o.empresa_id IN $inMe
-      ORDER BY (a.prazo IS NULL), a.prazo LIMIT 50", array_merge(array($me['id']), $pinMe));
+      WHERE ".sgi_sql_acao_minha()." AND a.status='pendente' AND o.empresa_id IN $inMe
+      ORDER BY (a.prazo IS NULL), a.prazo LIMIT 50", array_merge(array($me['id'], $me['id']), $pinMe));
     $minhasOc = $db->q("SELECT id, numero, titulo, status, prazo, tipo FROM sgi_ocorrencias
       WHERE responsavel_id=? AND $ativas AND empresa_id IN $inMe ORDER BY (prazo IS NULL), prazo LIMIT 50",
       array_merge(array($me['id']), $pinMe));
@@ -1105,7 +1169,10 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     $o['causa_dados'] = $o['causa_dados'] ? json_decode($o['causa_dados'], true) : null;
     $acoes = $db->q("SELECT * FROM sgi_acoes WHERE ocorrencia_id=? ORDER BY id", array((int)$o['id']));
     $idsAcao = array_map('intval', array_column($acoes, 'id'));
-    foreach($acoes as &$a){ $a['responsavel'] = $n[(int)$a['responsavel_id']] ?? null; $a['anexos'] = array(); }
+    foreach($acoes as &$a){
+      $a['responsavel'] = $n[(int)$a['responsavel_id']] ?? null; $a['anexos'] = array();
+      $a['corresponsaveis'] = array_map(function($i) use ($n){ return array('id'=>$i, 'nome'=>$n[$i] ?? '?'); }, sgi_acao_pessoas($db, $a['id']));
+    }
     unset($a);
     $anexos = $db->q("SELECT id, ref_tipo, ref_id, nome_original, bytes, enviado_por, enviado_em FROM sgi_anexos
       WHERE ref_tipo='ocorrencia' AND ref_id=? ORDER BY id", array((int)$o['id']));
@@ -1150,6 +1217,14 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     sgi_empresa_ok($me, $b['empresa_id']);
     $c = sgi_oc_campos($db, $b, $tipo);
     if(sgi_nivel($me['papel']) < 2){ $c['responsavel_id'] = null; $c['prazo'] = null; }
+    /* Mesma ocorrência registrada de novo nos últimos 30 dias: avisa antes. */
+    if(empty($b['ignorar_parecido'])){
+      $par = array();
+      foreach($db->q("SELECT id, numero, titulo, status FROM sgi_ocorrencias WHERE empresa_id=? AND tipo=? AND criado_em >= ? ORDER BY id DESC LIMIT 300",
+                     array((int)$b['empresa_id'], $tipo, date('Y-m-d', strtotime('-30 days')))) as $x)
+        if(sgi_parecido($x['titulo'], $c['titulo'])) $par[] = $x;
+      if($par) return array('parecidos'=>array_slice($par, 0, 5));
+    }
     list($novo, $numero) = sgi_oc_criar($db, $me, $b['empresa_id'], $tipo, $c);
     sgi_hist($db, 'ocorrencia', $novo, $me, 'Registrada como '.$numero.'.');
     return array('id'=>$novo, 'numero'=>$numero);
@@ -1286,6 +1361,12 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       'prazo'=>sgi_data($b, 'prazo', true, 'prazo'),
     );
     if(!$c['responsavel_id']) sgi_erro('Escolha o responsável pela ação.');
+    $cor = array();
+    foreach((array)($b['corresponsaveis'] ?? array()) as $x){
+      $x = sgi_usuario_valido($db, $x);
+      if($x && $x !== (int)$c['responsavel_id'] && !in_array($x, $cor, true)) $cor[] = $x;
+    }
+    if(count($cor) > 10) sgi_erro('No máximo 10 corresponsáveis por ação.');
     if($id){
       if($a['status'] !== 'pendente') sgi_erro('Só dá para editar ação pendente.');
       $db->atualizar('sgi_acoes', $c, $id);
@@ -1296,6 +1377,8 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
         'criado_por'=>$me['id'], 'criado_em'=>sgi_agora()));
       sgi_hist($db, 'ocorrencia', $o['id'], $me, 'Nova ação ('.$L['tipos_acao'][$c['tipo']].'): '.$c['descricao']);
     }
+    $db->q("DELETE FROM sgi_acao_pessoas WHERE acao_id=?", array((int)$id));
+    foreach($cor as $x) $db->inserir('sgi_acao_pessoas', array('acao_id'=>(int)$id, 'usuario_id'=>$x));
     return array('id'=>$id);
   }
 
@@ -1303,8 +1386,8 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     $a = $db->linha("SELECT * FROM sgi_acoes WHERE id=?", array((int)($b['id'] ?? 0)));
     if(!$a) sgi_erro('Ação não encontrada.');
     $o = sgi_oc_carregar($db, $me, $a['ocorrencia_id']);
-    $souDono = (int)$a['responsavel_id'] === $me['id'];
-    if(!$souDono && sgi_nivel($me['papel']) < 2) sgi_erro('Só o responsável ou um membro do SGI conclui esta ação.');
+    $souDono = sgi_acao_envolvido($db, $a, $me['id']);
+    if(!$souDono && sgi_nivel($me['papel']) < 2) sgi_erro('Só o responsável, um corresponsável ou um membro do SGI conclui esta ação.');
     if($a['status'] !== 'pendente') sgi_erro('A ação não está pendente.');
     $cancelar = !empty($b['cancelar']);
     $ev = sgi_txt($b, 'evidencia', 4000, true, $cancelar ? 'motivo' : 'evidência do que foi feito');
@@ -1322,13 +1405,19 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     if(!empty($b['empresa'])){ sgi_empresa_ok($me, $b['empresa']); $w[] = 'o.empresa_id=?'; $p[] = (int)$b['empresa']; }
     $st = $b['status'] ?? 'pendente';
     if($st === 'vencidas'){ $w[] = "a.status='pendente' AND a.prazo < ?"; $p[] = $hoje; }
-    elseif($st !== 'todas'){ $w[] = 'a.status=?'; $p[] = sgi_escolha($b, 'status', array('pendente','concluida','cancelada')); }
-    if(!empty($b['meu'])){ $w[] = 'a.responsavel_id=?'; $p[] = $me['id']; }
+    elseif($st !== 'todas'){ $w[] = 'a.status=?'; $p[] = sgi_escolha(array('status'=>$st), 'status', array('pendente','concluida','cancelada')); }
+    if(!empty($b['meu'])){ $w[] = sgi_sql_acao_minha(); $p[] = $me['id']; $p[] = $me['id']; }
     $linhas = $db->q("SELECT a.*, o.numero, o.titulo, o.empresa_id, o.tipo tipo_ocorrencia
       FROM sgi_acoes a JOIN sgi_ocorrencias o ON o.id=a.ocorrencia_id
       WHERE ".implode(' AND ', $w)." ORDER BY (a.prazo IS NULL), a.prazo LIMIT 500", $p);
     $n = sgi_nomes($db);
-    foreach($linhas as &$l) $l['responsavel'] = $n[(int)$l['responsavel_id']] ?? null;
+    $cor = array();
+    if($linhas){
+      list($inA, $pa) = sgi_in(array_map('intval', array_column($linhas, 'id')));
+      foreach($db->q("SELECT acao_id, usuario_id FROM sgi_acao_pessoas WHERE acao_id IN $inA", $pa) as $x)
+        $cor[(int)$x['acao_id']][] = $n[(int)$x['usuario_id']] ?? '?';
+    }
+    foreach($linhas as &$l){ $l['responsavel'] = $n[(int)$l['responsavel_id']] ?? null; $l['corresponsaveis'] = $cor[(int)$l['id']] ?? array(); }
     return array('itens'=>$linhas);
   }
 
@@ -1340,7 +1429,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       $a = $db->linha("SELECT * FROM sgi_acoes WHERE id=?", array($refId));
       if(!$a) sgi_erro('Ação não encontrada.');
       $o = sgi_oc_carregar($db, $me, $a['ocorrencia_id']);
-      if((int)$a['responsavel_id'] !== $me['id'] && sgi_nivel($me['papel']) < 2) sgi_erro('Sem permissão para anexar aqui.');
+      if(!sgi_acao_envolvido($db, $a, $me['id']) && sgi_nivel($me['papel']) < 2) sgi_erro('Sem permissão para anexar aqui.');
     } else {
       $o = sgi_oc_carregar($db, $me, $refId);
       if(!sgi_pode_editar_oc($me, $o) && (int)$o['responsavel_id'] !== $me['id']) sgi_erro('Sem permissão para anexar aqui.');
@@ -1363,8 +1452,15 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     elseif($st !== 'todos'){ $w[] = 'd.status=?'; $p[] = sgi_escolha($b, 'status', array('rascunho','vigente','obsoleto')); }
     if(!empty($b['texto'])){
       $t = '%'.mb_substr((string)$b['texto'], 0, 80, 'UTF-8').'%';
-      $w[] = '(d.codigo LIKE ? OR d.titulo LIKE ? OR d.processo LIKE ?)'; array_push($p, $t, $t, $t);
+      $w[] = '(d.codigo LIKE ? OR d.titulo LIKE ? OR d.processo LIKE ? OR d.origem LIKE ?)'; array_push($p, $t, $t, $t, $t);
     }
+    /* Documentos externos: filtro por tipo, órgão emissor e validade. */
+    if(!empty($b['tipo'])){ $w[] = 'd.tipo=?'; $p[] = sgi_escolha($b, 'tipo', $L['tipos_documento']); }
+    if(!empty($b['origem'])){ $w[] = 'd.origem=?'; $p[] = mb_substr((string)$b['origem'], 0, 120, 'UTF-8'); }
+    $vd = $b['validade'] ?? '';
+    if($vd === 'vencida'){ $w[] = 'd.validade < ?'; $p[] = $hoje; }
+    elseif($vd === 'vencendo'){ $w[] = 'd.validade >= ? AND d.validade <= ?'; array_push($p, $hoje, date('Y-m-d', strtotime('+30 days'))); }
+    elseif($vd === 'em_dia'){ $w[] = '(d.validade IS NULL OR d.validade > ?)'; $p[] = date('Y-m-d', strtotime('+30 days')); }
     $linhas = $db->q("SELECT d.*,
         (SELECT COUNT(*) FROM sgi_doc_versoes v WHERE v.documento_id=d.id AND v.status='pendente') pendente,
         (SELECT COUNT(*) FROM sgi_doc_ciencias c WHERE c.documento_id=d.id AND c.versao=d.versao_vigente AND c.usuario_id=?) li
@@ -1379,7 +1475,35 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       unset($d['acesso']);
       $itens[] = $d;
     }
-    return array('itens'=>$itens);
+    $origens = array_values(array_filter(array_column($db->q("SELECT DISTINCT origem FROM sgi_documentos WHERE origem IS NOT NULL ORDER BY origem"), 'origem')));
+    return array('itens'=>$itens, 'origens'=>$origens);
+  }
+
+  case 'doc_proximo_codigo': {
+    sgi_exige_modulo($me, 'doc');
+    return array('codigo'=>sgi_doc_proximo_codigo($db, (string)($b['tipo'] ?? '')));
+  }
+
+  /* Rascunho que nunca foi vigente sai de vez; o que já valeu vai para
+     obsoleto, para não perder o rastro que a ISO pede. */
+  case 'doc_excluir': {
+    sgi_exige_modulo($me, 'doc'); sgi_exige_perm($me, 'doc.excluir', 'gestor');
+    $d = sgi_doc_carregar($db, $me, $b['id'] ?? 0);
+    if($d['empresa_id'] === null) sgi_exige($me, 'gestor');
+    if($d['status'] !== 'rascunho' || $d['versao_vigente'] || $db->valor("SELECT 1 FROM sgi_doc_versoes WHERE documento_id=? AND status IN ('aprovada','substituida')", array((int)$d['id'])))
+      sgi_erro('Só rascunho que nunca foi vigente é excluído. Este vai para obsoleto.');
+    if(strtoupper(trim((string)($b['confirmar'] ?? ''))) !== $d['codigo']) sgi_erro('Digite o código '.$d['codigo'].' para confirmar.');
+    $arqs = array_column($db->q("SELECT arquivo FROM sgi_doc_versoes WHERE documento_id=?", array((int)$d['id'])), 'arquivo');
+    $db->inicio();
+    try {
+      foreach(array('sgi_doc_versoes', 'sgi_doc_pareceres', 'sgi_doc_ciencias') as $tb)
+        $db->q("DELETE FROM $tb WHERE documento_id=?", array((int)$d['id']));
+      $db->q("DELETE FROM sgi_historico WHERE ref_tipo='documento' AND ref_id=?", array((int)$d['id']));
+      $db->q("DELETE FROM sgi_documentos WHERE id=?", array((int)$d['id']));
+      $db->fim();
+    } catch(Exception $e){ $db->desfaz(); throw $e; }
+    foreach($arqs as $a) if($a && preg_match('/^[a-f0-9]{32}\.[a-z0-9]+$/', $a)) @unlink(sgi_pasta().'/'.$a);
+    return array();
   }
 
   case 'doc_detalhe': {
@@ -1430,9 +1554,11 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     foreach((array)($b['normas'] ?? array()) as $nr) if(isset($L['normas'][(string)$nr])) $normas[] = (string)$nr;
     $c = array(
       'empresa_id'=>$emp,
-      'codigo'=>strtoupper(sgi_txt($b, 'codigo', 40, true, 'código')),
+      'codigo'=>strtoupper((string)sgi_txt($b, 'codigo', 40)),
       'titulo'=>sgi_txt($b, 'titulo', 200, true, 'título'),
       'tipo'=>sgi_txt($b, 'tipo', 40, true, 'tipo'),
+      'origem'=>sgi_txt($b, 'origem', 120),
+      'validade'=>sgi_data($b, 'validade', false, 'validade'),
       'processo'=>sgi_txt($b, 'processo', 80),
       'normas'=>$normas ? implode(',', $normas) : null,
       'revisao_meses'=>max(1, min(60, (int)($b['revisao_meses'] ?? 12))),
@@ -1454,9 +1580,23 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       sgi_erro('Diga quem pode consultar o documento restrito (todos, um nível ou pessoas).');
     $c['acesso'] = $c['restrito'] ? json_encode($ac) : null;
     $prazoElab = sgi_data($b, 'prazo_elaboracao', false, 'prazo da elaboração');
+    /* Sem código digitado: o próximo da sequência do tipo. */
+    if($c['codigo'] === ''){
+      if($id) sgi_erro('Informe o código.');
+      $c['codigo'] = sgi_doc_proximo_codigo($db, $c['tipo']);
+      if(!$c['codigo']) sgi_erro('Informe o código. O tipo '.$c['tipo'].' não tem prefixo automático em Configurações.');
+    }
     if(!preg_match('/^[A-Z0-9._\-\/]+$/', $c['codigo'])) sgi_erro('Código: use letras, números, ponto, hífen ou barra (ex.: POP-MAN-001).');
     $dup = $db->valor("SELECT id FROM sgi_documentos WHERE codigo=? AND id<>?", array($c['codigo'], $id));
     if($dup) sgi_erro('Já existe um documento com o código '.$c['codigo'].'.');
+    /* Cadastro novo com título igual ou quase igual a outro: a tela avisa e
+       só grava se a pessoa confirmar. */
+    if(!$id && empty($b['ignorar_parecido'])){
+      $par = array();
+      foreach($db->q("SELECT id, codigo, titulo, status FROM sgi_documentos") as $x)
+        if(sgi_parecido($x['titulo'], $c['titulo'])) $par[] = $x;
+      if($par) return array('parecidos'=>array_slice($par, 0, 5));
+    }
     if($id){
       $d = sgi_doc_carregar($db, $me, $id);
       if($d['empresa_id'] === null) sgi_exige($me, 'gestor');
@@ -1474,7 +1614,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       sgi_hist($db, 'documento', $id, $me, 'Documento cadastrado.'.($c['elaborador_id']
         ? ' Elaboração com '.($nm[$c['elaborador_id']] ?? '?').' até '.date('d/m/Y', strtotime($c['etapa_prazo'])).'.' : ''));
     }
-    return array('id'=>$id);
+    return array('id'=>$id, 'codigo'=>$c['codigo']);
   }
 
   case 'doc_versao_enviar': {
@@ -1757,7 +1897,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
   case 'config_salvar': {
     sgi_exige_perm($me, 'geral.empresa', 'gestor');
     $permitidas = array('nc_validar_plano','nc_validador','nc_dias_etapas','nc_obrigar_acoes_iniciais','ishikawa',
-                        'doc_revisao','doc_restricao_obrigatoria','ind_dias_pendencia','ind_bsc');
+                        'doc_revisao','doc_restricao_obrigatoria','ind_dias_pendencia','ind_bsc','doc_prefixos');
     foreach(array_keys(sgi_modulos_lista()) as $m) $permitidas[] = 'mod_'.$m;
     foreach((array)($b['cfg'] ?? array()) as $k => $v){
       if(!in_array($k, $permitidas, true)) continue;
@@ -1765,6 +1905,22 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
         if(empty($me['admin_hub'])) sgi_erro('Só o administrador do Hub liga ou desliga módulos.');
         $v = $v === '0' || $v === 0 || $v === false ? '0' : '1';
       }
+      if($k === 'doc_prefixos'){
+        $lim = array(); $usados = array();
+        foreach((array)$v as $tipo => $pre){
+          if(!in_array((string)$tipo, sgi_listas()['tipos_documento'], true)) continue;
+          $pre = strtoupper(trim((string)$pre));
+          if($pre === ''){ $lim[$tipo] = ''; continue; }
+          if(!preg_match('/^[A-Z0-9][A-Z0-9._\-]{0,11}$/', $pre)) sgi_erro('Prefixo de "'.$tipo.'": use até 12 letras, números, ponto ou hífen.');
+          $lim[$tipo] = $pre;
+        }
+        $todos = $lim + sgi_doc_prefixos($db);
+        foreach($todos as $pre){
+          if($pre !== '' && isset($usados[$pre])) sgi_erro('O prefixo '.$pre.' ficaria em dois tipos. Cada tipo precisa do seu.');
+          $usados[$pre] = 1;
+        }
+        $v = json_encode($todos, JSON_UNESCAPED_UNICODE);
+      } else
       $v = mb_substr(trim((string)$v), 0, 300, 'UTF-8');
       if($k === 'ishikawa' && count(array_filter(explode('|', $v), 'strlen')) !== 6) sgi_erro('O Ishikawa precisa de 6 categorias.');
       if(in_array($k, array('nc_dias_etapas','ind_dias_pendencia'), true)) $v = (string)max(0, min(365, (int)$v));
@@ -2000,10 +2156,17 @@ function sgi_alertas(SgiDb $db){
                        $db->drv === 'sqlite' ? 'name' : 'Field');
   $tel = in_array('telefone', $cols, true) ? 'u.telefone' : "''";
   $por = array();
-  foreach($db->q("SELECT a.id, a.descricao, a.prazo, o.numero, u.id uid, u.name, $tel telefone
+  $linhas = array_merge(
+    $db->q("SELECT a.id, a.descricao, a.prazo, o.numero, u.id uid, u.name, $tel telefone
                   FROM sgi_acoes a JOIN sgi_ocorrencias o ON o.id=a.ocorrencia_id
                   JOIN portal_usuarios u ON u.id=a.responsavel_id
-                  WHERE a.status='pendente' AND a.prazo <= ? ORDER BY a.prazo", array($em3)) as $r){
+                  WHERE a.status='pendente' AND a.prazo <= ?", array($em3)),
+    $db->q("SELECT a.id, a.descricao, a.prazo, o.numero, u.id uid, u.name, $tel telefone
+                  FROM sgi_acoes a JOIN sgi_ocorrencias o ON o.id=a.ocorrencia_id
+                  JOIN sgi_acao_pessoas ap ON ap.acao_id=a.id JOIN portal_usuarios u ON u.id=ap.usuario_id
+                  WHERE a.status='pendente' AND a.prazo <= ?", array($em3)));
+  usort($linhas, function($x, $y){ return strcmp($x['prazo'], $y['prazo']); });
+  foreach($linhas as $r){
     $k = (int)$r['uid'];
     if(!isset($por[$k])) $por[$k] = array('nome'=>$r['name'], 'telefone'=>$r['telefone'], 'vencidas'=>array(), 'vencendo'=>array());
     $por[$k][$r['prazo'] < $hoje ? 'vencidas' : 'vencendo'][] = array('numero'=>$r['numero'], 'acao'=>$r['descricao'], 'prazo'=>$r['prazo']);

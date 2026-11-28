@@ -69,7 +69,10 @@ $nc = array('tipo'=>'nc', 'empresa_id'=>$A, 'titulo'=>'Ônibus saiu sem extintor
 $r = api(3, 'oc_salvar', $nc);
 $idNc = $r['id'];
 confere('numeração RNC', $r['numero'] === 'RNC-'.date('Y').'-0001');
-confere('segunda RNC numera 0002', api(3, 'oc_salvar', $nc)['numero'] === 'RNC-'.date('Y').'-0002');
+$par = api(3, 'oc_salvar', $nc);
+confere('mesma RNC de novo: avisa e não grava', isset($par['parecidos'][0]['numero']) && !isset($par['id'])
+  && (int)$db->valor("SELECT COUNT(*) FROM sgi_ocorrencias") === 1);
+confere('segunda RNC numera 0002', api(3, 'oc_salvar', $nc + array('ignorar_parecido'=>1))['numero'] === 'RNC-'.date('Y').'-0002');
 confere('membro B não registra na A', erro(5, 'oc_salvar', $nc) !== null);
 confere('membro B não vê a RNC da A', erro(5, 'oc_detalhe', array('id'=>$idNc)) !== null);
 confere('lista do membro B vazia', count(api(5, 'oc_lista')['itens']) === 0);
@@ -518,6 +521,87 @@ api(1, 'config_salvar', array('cfg'=>array('mod_aud'=>'1')));
 confere('religado volta', erro(2, 'reg_lista', array('modulo'=>'aud')) === null);
 api(1, 'reg_excluir', array('id'=>$au, 'confirmar'=>api(1, 'reg_detalhe', array('id'=>$au))['registro']['numero']));
 confere('excluir com confirmação', !$db->valor("SELECT id FROM sgi_reg WHERE id=?", array($au)));
+
+echo "Melhorias das avaliações\n";
+// 1. Código automático por tipo
+confere('próximo código do tipo', api(2, 'doc_proximo_codigo', array('tipo'=>'Instrução de trabalho'))['codigo'] === 'IT-0001');
+$it1 = api(2, 'doc_salvar', array('titulo'=>'Troca de pneu na garagem', 'tipo'=>'Instrução de trabalho', 'empresa_id'=>$A));
+confere('documento sem código recebe IT-0001', $it1['codigo'] === 'IT-0001');
+$db->q("UPDATE sgi_documentos SET codigo='IT-0009' WHERE id=?", array($it1['id']));
+confere('sequência segue o maior número', api(2, 'doc_salvar', array('titulo'=>'Abastecimento de diesel', 'tipo'=>'Instrução de trabalho', 'empresa_id'=>$A))['codigo'] === 'IT-0010');
+confere('código manual continua valendo', api(2, 'doc_salvar', array('codigo'=>'IT-ESP-1', 'titulo'=>'Lavagem externa', 'tipo'=>'Instrução de trabalho', 'empresa_id'=>$A))['codigo'] === 'IT-ESP-1');
+confere('membro não muda prefixo', erro(3, 'config_salvar', array('cfg'=>array('doc_prefixos'=>array('Manual'=>'MN')))) !== null);
+confere('prefixo inválido barrado', erro(2, 'config_salvar', array('cfg'=>array('doc_prefixos'=>array('Manual'=>'M N')))) !== null);
+confere('prefixo repetido barrado', erro(2, 'config_salvar', array('cfg'=>array('doc_prefixos'=>array('Manual'=>'POP')))) !== null);
+api(2, 'config_salvar', array('cfg'=>array('doc_prefixos'=>array('Manual'=>'mn', 'Plano'=>''))));
+confere('gestor troca o prefixo', api(2, 'doc_proximo_codigo', array('tipo'=>'Manual'))['codigo'] === 'MN-0001'
+  && api(2, 'doc_proximo_codigo', array('tipo'=>'Procedimento (POP)'))['codigo'] === 'POP-0001');
+confere('tipo sem prefixo exige código', strpos((string)erro(2, 'doc_salvar', array('titulo'=>'Plano de emergência', 'tipo'=>'Plano', 'empresa_id'=>$A)), 'código') !== false);
+confere('editar sem código barrado', erro(2, 'doc_salvar', array('id'=>$it1['id'], 'titulo'=>'Troca de pneu', 'tipo'=>'Instrução de trabalho', 'empresa_id'=>$A)) !== null);
+
+// 5. Aviso de parecido
+$p = api(2, 'doc_salvar', array('titulo'=>'TROCA de pneu na garagem.', 'tipo'=>'Instrução de trabalho', 'empresa_id'=>$A));
+confere('título igual (caixa e ponto) avisa e não grava', isset($p['parecidos'][0]) && $p['parecidos'][0]['codigo'] === 'IT-0009' && !isset($p['id']));
+confere('título quase igual avisa', isset(api(2, 'doc_salvar', array('titulo'=>'Troca de pneus na garagem', 'tipo'=>'Instrução de trabalho', 'empresa_id'=>$A))['parecidos']));
+confere('título diferente não avisa', isset(api(2, 'doc_salvar', array('titulo'=>'Limpeza do salão', 'tipo'=>'Instrução de trabalho', 'empresa_id'=>$A))['id']));
+confere('confirmado grava', isset(api(2, 'doc_salvar', array('titulo'=>'Troca de pneu na garagem', 'tipo'=>'Instrução de trabalho', 'empresa_id'=>$A, 'ignorar_parecido'=>1))['id']));
+confere('edição não avisa', isset(api(2, 'doc_salvar', array('id'=>$it1['id'], 'codigo'=>'IT-0009', 'titulo'=>'Abastecimento de diesel', 'tipo'=>'Instrução de trabalho', 'empresa_id'=>$A))['id']));
+
+// 4. Documentos externos
+$ex1 = api(2, 'doc_salvar', array('titulo'=>'NBR 15570 Ônibus urbano', 'tipo'=>'Documento externo', 'empresa_id'=>'', 'origem'=>'ABNT', 'validade'=>date('Y-m-d', strtotime('-5 days'))));
+$ex2 = api(2, 'doc_salvar', array('titulo'=>'Regulamento do transporte coletivo', 'tipo'=>'Documento externo', 'empresa_id'=>'', 'origem'=>'URBS', 'validade'=>date('Y-m-d', strtotime('+10 days'))));
+$ex3 = api(2, 'doc_salvar', array('titulo'=>'NR-12 Máquinas', 'tipo'=>'Documento externo', 'empresa_id'=>'', 'origem'=>'Ministério do Trabalho'));
+confere('externo recebe EXT-', $ex1['codigo'] === 'EXT-0001' && $ex3['codigo'] === 'EXT-0003');
+$cods = function($f){ return array_column(api(2, 'doc_lista', $f + array('status'=>'todos'))['itens'], 'codigo'); };
+$extTodos = api(2, 'doc_lista', array('tipo'=>'Documento externo', 'status'=>'todos'))['itens'];
+confere('filtro por tipo', !array_diff(array('EXT-0001','EXT-0002','EXT-0003'), array_column($extTodos, 'codigo'))
+  && array_unique(array_column($extTodos, 'tipo')) === array('Documento externo'));
+confere('filtro por órgão', $cods(array('tipo'=>'Documento externo', 'origem'=>'URBS')) === array('EXT-0002'));
+confere('filtro validade vencida', $cods(array('tipo'=>'Documento externo', 'validade'=>'vencida')) === array('EXT-0001'));
+confere('filtro vence em 30 dias', $cods(array('tipo'=>'Documento externo', 'validade'=>'vencendo')) === array('EXT-0002'));
+$emDia = $cods(array('tipo'=>'Documento externo', 'validade'=>'em_dia'));
+confere('filtro em dia inclui sem validade', in_array('EXT-0003', $emDia, true) && !in_array('EXT-0001', $emDia, true) && !in_array('EXT-0002', $emDia, true));
+confere('busca acha pelo órgão', $cods(array('texto'=>'ABNT')) === array('EXT-0001'));
+confere('lista devolve os órgãos', api(2, 'doc_lista')['origens'] === array('ABNT', 'Ministério do Trabalho', 'URBS'));
+confere('tipo inválido no filtro barrado', erro(2, 'doc_lista', array('tipo'=>'Qualquer')) !== null);
+
+// 6. Excluir rascunho
+$rasc = api(3, 'doc_salvar', array('titulo'=>'Rascunho para apagar', 'tipo'=>'Formulário', 'empresa_id'=>$A))['id'];
+api(3, 'doc_versao_enviar', array('documento_id'=>$rasc, 'alteracao'=>'Primeira'), arquivo('form.pdf'));
+$arqR = $db->valor("SELECT arquivo FROM sgi_doc_versoes WHERE documento_id=?", array($rasc));
+$codR = api(2, 'doc_detalhe', array('id'=>$rasc))['documento']['codigo'];
+confere('membro sem permissão não exclui', erro(3, 'doc_excluir', array('id'=>$rasc, 'confirmar'=>$codR)) !== null);
+confere('exclusão pede o código', strpos((string)erro(2, 'doc_excluir', array('id'=>$rasc, 'confirmar'=>'x')), $codR) !== false);
+api(2, 'doc_excluir', array('id'=>$rasc, 'confirmar'=>strtolower($codR)));
+confere('rascunho some com versões e arquivo', !$db->valor("SELECT id FROM sgi_documentos WHERE id=?", array($rasc))
+  && !$db->valor("SELECT id FROM sgi_doc_versoes WHERE documento_id=?", array($rasc)) && !is_file(SGI_PASTA.'/'.$arqR));
+confere('vigente não é excluído', strpos((string)erro(2, 'doc_excluir', array('id'=>$idDoc, 'confirmar'=>'POP-MAN-001')), 'obsoleto') !== false);
+$jaVig = api(2, 'doc_salvar', array('titulo'=>'Já foi vigente', 'tipo'=>'Formulário', 'empresa_id'=>$A))['id'];
+api(2, 'doc_versao_enviar', array('documento_id'=>$jaVig, 'alteracao'=>'x'), arquivo('f.pdf'));
+api(2, 'doc_versao_decidir', array('id'=>api(2, 'doc_detalhe', array('id'=>$jaVig))['versoes'][0]['id'], 'aprovar'=>1));
+$db->q("UPDATE sgi_documentos SET status='rascunho', versao_vigente=NULL WHERE id=?", array($jaVig));
+confere('rascunho que já teve versão aprovada não é excluído', erro(2, 'doc_excluir', array('id'=>$jaVig, 'confirmar'=>api(2, 'doc_detalhe', array('id'=>$jaVig))['documento']['codigo'])) !== null);
+
+// 3. Corresponsáveis
+$ocC = api(2, 'oc_salvar', array('tipo'=>'nc', 'empresa_id'=>$A, 'titulo'=>'Vazamento de óleo no box 2', 'descricao'=>'Óleo no piso do box 2.', 'data_fato'=>date('Y-m-d')))['id'];
+$acC = api(2, 'acao_salvar', array('ocorrencia_id'=>$ocC, 'tipo'=>'corretiva', 'descricao'=>'Trocar a vedação', 'responsavel_id'=>3,
+  'prazo'=>date('Y-m-d', strtotime('+3 days')), 'corresponsaveis'=>array(4, 3, 4)))['id'];
+$acD = api(2, 'oc_detalhe', array('id'=>$ocC))['acoes'][0];
+confere('corresponsável sem repetir e sem o principal', array_column($acD['corresponsaveis'], 'id') === array(4));
+confere('ação aparece no painel do corresponsável', in_array($acC, array_map('intval', array_column(api(4, 'painel')['minhas']['acoes'], 'id')), true));
+confere('só as minhas inclui corresponsável', in_array($acC, array_map('intval', array_column(api(4, 'acao_lista', array('meu'=>1))['itens'], 'id')), true)
+  && !in_array($acC, array_map('intval', array_column(api(5, 'acao_lista', array('meu'=>1))['itens'], 'id')), true));
+confere('lista de ações sem filtro traz as pendentes', count(api(2, 'acao_lista')['itens']) > 0);
+confere('lista mostra os corresponsáveis', in_array(array('Carla Leitora A'), array_column(api(2, 'acao_lista')['itens'], 'corresponsaveis'), true));
+confere('alerta vai para o corresponsável', in_array('Carla Leitora A', array_column(sgi_alertas($db)['pessoas'], 'nome'), true));
+confere('corresponsável inexistente barrado', erro(2, 'acao_salvar', array('id'=>$acC, 'tipo'=>'corretiva', 'descricao'=>'x', 'responsavel_id'=>3,
+  'prazo'=>date('Y-m-d', strtotime('+3 days')), 'corresponsaveis'=>array(999))) !== null);
+confere('corresponsável anexa evidência', erro(4, 'anexo_enviar', array('ref_tipo'=>'acao', 'ref_id'=>$acC), arquivo('foto.jpg', 'jpg')) === null);
+confere('quem não participa não conclui', erro(5, 'acao_concluir', array('id'=>$acC, 'evidencia'=>'feito')) !== null);
+api(4, 'acao_concluir', array('id'=>$acC, 'evidencia'=>'Vedação trocada'));
+confere('corresponsável conclui', $db->valor("SELECT status FROM sgi_acoes WHERE id=?", array($acC)) === 'concluida');
+api(2, 'acao_salvar', array('ocorrencia_id'=>$ocC, 'tipo'=>'corretiva', 'descricao'=>'Sem apoio', 'responsavel_id'=>3, 'prazo'=>date('Y-m-d', strtotime('+3 days'))));
+confere('ação sem corresponsável segue igual', api(2, 'oc_detalhe', array('id'=>$ocC))['acoes'][1]['corresponsaveis'] === array());
 
 echo "\n$ok ok, ".count($falhas)." falha(s)\n";
 array_map('unlink', glob(SGI_PASTA.'/*') ?: array()); @unlink(SGI_PASTA.'/.htaccess'); @rmdir(SGI_PASTA);

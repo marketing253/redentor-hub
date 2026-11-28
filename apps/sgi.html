@@ -98,6 +98,8 @@ html[data-tema="escuro"] .chip.on{color:var(--info)}
 .mudo{color:var(--txt3)} .peq{font-size:12.5px}
 .vazio{text-align:center;color:var(--txt3);padding:32px 12px}
 .erro-caixa{background:var(--ruim-bg);color:var(--ruim);border-radius:8px;padding:12px 16px;margin-bottom:12px;font-weight:500}
+.aviso-caixa{background:var(--alerta-bg);color:var(--txt);border-left:4px solid var(--alerta);border-radius:8px;padding:12px 16px;margin-bottom:16px}
+.aviso-caixa ul{margin:6px 0 0;padding-left:18px}.aviso-caixa li{margin:2px 0}
 
 /* Tabelas */
 .tab-wrap{overflow-x:auto;background:var(--sup);border:1px solid var(--borda);border-radius:12px;box-shadow:var(--sombra)}
@@ -576,7 +578,7 @@ body.fora .entrada{display:flex}
 var API = '../sgi.php';
 var S = { eu:null, empresas:[], usuarios:[], L:null, hoje:'', aba:'painel', empresa:'',
           filtros:{ oc:{tipo:'', status:'ativas', texto:'', meu:false}, ac:{status:'pendente', meu:false},
-                    doc:{status:'ativos', texto:''}, ind:{ano:new Date().getFullYear(), vista:'graf', fora:false} } };
+                    doc:{status:'ativos', texto:'', tipo:'', origem:'', validade:''}, ind:{ano:new Date().getFullYear(), vista:'graf', fora:false} } };
 
 function $(id){ return document.getElementById(id); }
 function esc(s){ return s == null ? '' : String(s).replace(/[&<>"']/g, function(c){
@@ -632,6 +634,19 @@ function executar(botao, promessa, depois){
   if(botao){ botao.disabled = true; }
   return promessa.then(function(r){ if(depois) depois(r); return r; })
     .catch(falha).then(function(r){ if(botao) botao.disabled = false; return r; });
+}
+
+/* O servidor achou cadastro parecido e não gravou: mostra no topo do
+   formulário e troca o botão para gravar mesmo assim. */
+function avisoParecido(r, botao, rotulo, linha){
+  if(!r || !r.parecidos) return false;
+  var box = $('parecBox');
+  if(!box){ box = document.createElement('div'); box.id = 'parecBox'; $('modalC').insertBefore(box, $('modalC').firstChild); }
+  box.innerHTML = '<div class="aviso-caixa"><b>Já existe cadastro parecido.</b> Confira se não é o mesmo antes de gravar:<ul>'+
+    r.parecidos.map(function(x){ return '<li>'+linha(x)+'</li>'; }).join('')+'</ul></div>';
+  botao.textContent = rotulo; botao.setAttribute('data-ignorar', '1');
+  $('modalC').scrollTop = 0;
+  return true;
 }
 
 function tema(){
@@ -994,7 +1009,9 @@ function formOcorrencia(o, depois){
         local:val('fLocal'), acao_imediata:val('fImed'), responsavel_id:val('fResp'), prazo:val('fPrazo') };
       ['canal','linha','veiculo','reclamante','contato','protocolo_externo'].forEach(function(k){ if($('fr_'+k)) d[k] = val('fr_'+k); });
       if(!editar && !d.tipo){ avisar('Escolha o que você quer registrar.', true); return; }
+      if(b.getAttribute('data-ignorar')) d.ignorar_parecido = 1;
       executar(b, api('oc_salvar', d), function(r){
+        if(avisoParecido(r, b, 'Registrar mesmo assim', function(x){ return '<span class="placa">'+esc(x.numero)+'</span> '+esc(x.titulo)+' · '+esc(S.L.status[x.status] || x.status); })) return;
         fecharModal(); avisar(editar ? 'Salvo.' : 'Registrada como '+r.numero+'.');
         if(depois) depois(); else { if(S.aba === 'ocorrencias' || S.aba === 'painel') recarregar(); abrirOc(r.id); }
       });
@@ -1137,11 +1154,14 @@ function desenharOc(r){
 }
 
 function acaoHtml(a){
-  var pendente = a.status === 'pendente', meu = +a.responsavel_id === S.eu.id, membro = nivel() >= 2;
+  var cor = a.corresponsaveis || [];
+  var pendente = a.status === 'pendente', membro = nivel() >= 2,
+      meu = +a.responsavel_id === S.eu.id || cor.some(function(c){ return +c.id === S.eu.id; });
   var st = pendente && vencido(a.prazo) ? selo('vencida','Vencida') : selo(a.status, {pendente:'Pendente', concluida:'Concluída', cancelada:'Cancelada'}[a.status]);
   return '<div class="acao-it"><div class="l1"><span class="tipo">'+esc(S.L.tipos_acao[a.tipo] || a.tipo).toUpperCase()+'</span>'+st+
-    '<span class="mudo peq" style="margin-left:auto">'+esc(a.responsavel || '—')+' · até '+dt(a.prazo)+'</span></div>'+
+    '<span class="mudo peq" style="margin-left:auto">'+esc(a.responsavel || '—')+(cor.length ? ' + '+cor.length : '')+' · até '+dt(a.prazo)+'</span></div>'+
     '<div class="ds">'+esc(a.descricao)+'</div>'+
+    (cor.length ? '<div class="peq"><span class="mudo">Corresponsáveis:</span> '+esc(cor.map(function(c){ return c.nome; }).join(', '))+'</div>' : '')+
     (a.evidencia ? '<div class="peq"><span class="mudo">'+(a.status === 'cancelada' ? 'Motivo' : 'Evidência')+' ('+dth(a.concluida_em)+'):</span> '+esc(a.evidencia)+'</div>' : '')+
     (a.anexos.length ? '<div style="margin-top:6px">'+a.anexos.map(anexoLink).join('')+'</div>' : '')+
     (pendente && (meu || membro) ? '<div class="botoes" style="margin-top:8px"><button class="btn ok sm" data-acao="concluir" data-id="'+a.id+'">Concluir</button>'+
@@ -1214,11 +1234,13 @@ function formAcao(a, empresa){
     '<label class="campo"><span>Tipo</span><select id="acTipo">'+opcoes(paresObj(S.L.tipos_acao), a.tipo)+'</select></label>'+
     '<label class="campo"><span>O que será feito</span><textarea id="acDesc" placeholder="Seja específico: o quê, onde e como">'+esc(a.descricao)+'</textarea></label>'+
     '<div class="grade"><label class="campo"><span>Responsável</span><select id="acResp">'+opcoes(usuariosDaEmpresa(empresa), a.responsavel_id, 'Escolha…')+'</select></label>'+
-    '<label class="campo"><span>Prazo</span><input type="date" id="acPrazo" min="'+(editar ? '' : S.hoje)+'" value="'+esc(a.prazo)+'"></label></div>',
+    '<label class="campo"><span>Prazo</span><input type="date" id="acPrazo" min="'+(editar ? '' : S.hoje)+'" value="'+esc(a.prazo)+'"></label></div>'+
+    '<div class="campo"><span>Corresponsáveis · apoiam e também podem concluir (opcional)</span>'+caixaPessoas('acCor', (a.corresponsaveis || []).map(function(c){ return c.id; }))+'</div>',
     [{t:'Cancelar', fn:fecharModal}, {t:'Salvar', cls:'pri', fn:function(b){
       executar(b, api('acao_salvar', {id:a.id || 0, ocorrencia_id:a.ocorrencia_id, tipo:val('acTipo'), descricao:val('acDesc'),
-        responsavel_id:val('acResp'), prazo:val('acPrazo')}), function(){ fecharModal(); avisar('Ação salva.'); recarregarOc(); });
+        responsavel_id:val('acResp'), prazo:val('acPrazo'), corresponsaveis:marcados('acCor')}), function(){ fecharModal(); avisar('Ação salva.'); recarregarOc(); });
     }}]);
+  ligarBuscas();
 }
 function concluirAcao(a, cancelar){
   modal(cancelar ? 'Cancelar ação' : 'Concluir ação',
@@ -1241,14 +1263,14 @@ function telaAcoes(){
   $('acMeu').onchange = function(){ f.meu = this.checked; telaAcoes(); };
   api('acao_lista', {empresa:S.empresa, status:f.status, meu:f.meu ? 1 : 0}).then(function(r){
     $('acCsv').onclick = function(){ csv('acoes', r.itens, ['ocorrencia','tipo','acao','responsavel','prazo','status','evidencia','concluida_em'],
-      function(a){ return [a.numero, S.L.tipos_acao[a.tipo], a.descricao, a.responsavel||'', dt(a.prazo), a.status, a.evidencia||'', dth(a.concluida_em)]; }); };
+      function(a){ return [a.numero, S.L.tipos_acao[a.tipo], a.descricao, (a.responsavel||'')+((a.corresponsaveis || []).length ? ' + '+a.corresponsaveis.join(', ') : ''), dt(a.prazo), a.status, a.evidencia||'', dth(a.concluida_em)]; }); };
     if(!r.itens.length){ $('acLista').innerHTML = '<div class="cartao vazio">Nenhuma ação com esse filtro.</div>'; return; }
     $('acLista').innerHTML = '<div class="tab-wrap"><table><thead><tr><th>Prazo</th><th>Ação</th><th>Ocorrência</th><th>Responsável</th><th>Situação</th></tr></thead><tbody>'+
       r.itens.map(function(a){
         var v = a.status === 'pendente' && vencido(a.prazo);
         return '<tr class="cl" onclick="abrirOc('+a.ocorrencia_id+')"><td class="num'+(v ? ' venc' : '')+'">'+dt(a.prazo)+'</td>'+
           '<td><span class="tipo">'+esc(S.L.tipos_acao[a.tipo] || '').toUpperCase()+'</span><div>'+esc(a.descricao)+'</div></td>'+
-          '<td class="num"><span class="placa">'+esc(a.numero)+'</span><div class="mudo peq" style="white-space:normal">'+esc(a.titulo)+'</div></td><td>'+esc(a.responsavel || '—')+'</td>'+
+          '<td class="num"><span class="placa">'+esc(a.numero)+'</span><div class="mudo peq" style="white-space:normal">'+esc(a.titulo)+'</div></td><td>'+esc(a.responsavel || '—')+((a.corresponsaveis || []).length ? '<div class="mudo peq">+ '+esc(a.corresponsaveis.join(', '))+'</div>' : '')+'</td>'+
           '<td>'+(v ? selo('vencida','Vencida') : selo(a.status, {pendente:'Pendente', concluida:'Concluída', cancelada:'Cancelada'}[a.status]))+'</td></tr>';
       }).join('')+'</tbody></table></div>';
   }).catch(function(e){ $('acLista').innerHTML = '<div class="erro-caixa">'+esc(e.message)+'</div>'; });
@@ -1258,27 +1280,38 @@ function telaAcoes(){
 function telaDocumentos(){
   var f = S.filtros.doc, c = $('conteudo'), membro = nivel() >= 2;
   c.innerHTML = '<div class="barra">'+(membro ? '<select id="docSt">'+opcoes([['ativos','Vigentes e rascunhos'],['vigente','Vigentes'],['rascunho','Rascunhos'],['obsoleto','Obsoletos'],['todos','Todos']], f.status)+'</select>' : '')+
-    '<input type="search" class="busca" id="docBusca" placeholder="Buscar código, título ou processo…" value="'+esc(f.texto)+'">'+
+    '<select id="docTipo" aria-label="Tipo">'+opcoes(S.L.tipos_documento, f.tipo, 'Todos os tipos')+'</select>'+
+    (f.tipo === 'Documento externo' ? '<select id="docOrig" aria-label="Órgão emissor">'+opcoes(S.docOrigens || [], f.origem, 'Todos os órgãos')+'</select>'+
+      '<select id="docVal" aria-label="Validade">'+opcoes([['vencida','Validade vencida'],['vencendo','Vence em 30 dias'],['em_dia','Em dia ou sem validade']], f.validade, 'Qualquer validade')+'</select>' : '')+
+    '<input type="search" class="busca" id="docBusca" placeholder="Buscar código, título, processo ou órgão…" value="'+esc(f.texto)+'">'+
     (membro ? '<button class="btn pri" id="docNovo">+ Novo documento</button>' : '')+'</div><div id="docLista"><div class="vazio">Carregando…</div></div>';
   if($('docSt')) $('docSt').onchange = function(){ f.status = this.value; carregarDocs(); };
+  $('docTipo').onchange = function(){ f.tipo = this.value; if(f.tipo !== 'Documento externo'){ f.origem = ''; f.validade = ''; } telaDocumentos(); };
+  if($('docOrig')) $('docOrig').onchange = function(){ f.origem = this.value; carregarDocs(); };
+  if($('docVal')) $('docVal').onchange = function(){ f.validade = this.value; carregarDocs(); };
   var t; $('docBusca').oninput = function(){ var v = this.value; clearTimeout(t); t = setTimeout(function(){ f.texto = v; carregarDocs(); }, 300); };
-  if($('docNovo')) $('docNovo').onclick = function(){ formDoc({revisao_meses:12}); };
+  if($('docNovo')) $('docNovo').onclick = function(){ formDoc({revisao_meses:12, tipo:f.tipo}); };
   carregarDocs();
 }
 function carregarDocs(){
   var f = S.filtros.doc;
-  api('doc_lista', {empresa:S.empresa, status:f.status, texto:f.texto}).then(function(r){
+  var ext = f.tipo === 'Documento externo';
+  api('doc_lista', {empresa:S.empresa, status:f.status, texto:f.texto, tipo:f.tipo, origem:f.origem, validade:f.validade}).then(function(r){
+    var novas = JSON.stringify(r.origens || []) !== JSON.stringify(S.docOrigens || []);
+    S.docOrigens = r.origens || [];
+    if(ext && novas && $('docOrig')) $('docOrig').innerHTML = opcoes(S.docOrigens, f.origem, 'Todos os órgãos');
     if(!r.itens.length){ $('docLista').innerHTML = '<div class="cartao vazio">Nenhum documento encontrado.'+(nivel() >= 2 ? '<br><br>Cadastre o primeiro POP, instrução ou formulário pelo botão <b>+ Novo documento</b>.' : '')+'</div>'; return; }
-    $('docLista').innerHTML = '<div class="tab-wrap"><table><thead><tr><th>Código</th><th>Título</th><th>Tipo</th><th>Aplica-se a</th><th>Revisão</th><th>Situação</th><th>Revisar até</th></tr></thead><tbody>'+
+    $('docLista').innerHTML = '<div class="tab-wrap"><table><thead><tr><th>Código</th><th>Título</th><th>'+(ext ? 'Órgão emissor' : 'Tipo')+'</th><th>Aplica-se a</th><th>Revisão</th><th>Situação</th><th>'+(ext ? 'Validade' : 'Revisar até')+'</th></tr></thead><tbody>'+
       r.itens.map(function(d){
         var rv = d.status === 'vigente' && d.revisar_em && d.revisar_em < S.hoje;
         return '<tr class="cl" onclick="abrirDoc('+d.id+')"><td class="num"><span class="placa">'+esc(d.codigo)+'</span></td><td>'+esc(d.titulo)+
           (d.status === 'vigente' && +d.exige_ciencia && !+d.li ? ' <span class="selo s-pendente">ler</span>' : '')+'<div class="mudo peq">'+esc(d.processo || '')+'</div></td>'+
-          '<td class="peq">'+esc(d.tipo)+'</td><td class="peq">'+(d.empresa_id ? esc(empNome(d.empresa_id)) : '<b>Todas</b>')+'</td>'+
+          '<td class="peq">'+esc(ext ? (d.origem || '—') : d.tipo)+'</td><td class="peq">'+(d.empresa_id ? esc(empNome(d.empresa_id)) : '<b>Todas</b>')+'</td>'+
           '<td class="num">'+(d.versao_vigente ? 'rev. '+d.versao_vigente : '—')+'</td>'+
           '<td>'+selo(d.status, {rascunho:'Rascunho', vigente:'Vigente', obsoleto:'Obsoleto'}[d.status])+(d.etapa ? ' '+selo('pendente', ETAPA_DOC[d.etapa]) : (+d.pendente ? ' '+selo('pendente','em aprovação') : ''))+
             (+d.restrito ? ' <span class="mudo" title="Acesso restrito">'+IC('lock')+'</span>' : '')+'</td>'+
-          '<td class="num'+(rv ? ' venc' : '')+'">'+(dt(d.revisar_em) || '—')+'</td></tr>';
+          (ext ? '<td class="num'+(d.validade && d.validade < S.hoje ? ' venc' : '')+'">'+(dt(d.validade) || '—')+'</td></tr>'
+               : '<td class="num'+(rv ? ' venc' : '')+'">'+(dt(d.revisar_em) || '—')+'</td></tr>');
       }).join('')+'</tbody></table></div>';
   }).catch(function(e){ $('docLista').innerHTML = '<div class="erro-caixa">'+esc(e.message)+'</div>'; });
 }
@@ -1288,12 +1321,14 @@ function formDoc(d, depois){
   var escopo = S.eu.papel === 'gestor' ? [['', 'Todas as empresas (corporativo)']].concat(emps) : emps;
   var normas = (d.normas || '').split(',');
   modal(d.id ? 'Editar '+d.codigo : 'Novo documento',
-    '<div class="grade"><label class="campo"><span>Código</span><input type="text" id="dCod" maxlength="40" value="'+esc(d.codigo)+'" placeholder="POP-MAN-001"></label>'+
-    '<label class="campo"><span>Tipo</span><select id="dTipo">'+opcoes(S.L.tipos_documento, d.tipo, 'Escolha…')+'</select></label></div>'+
+    '<div class="grade"><label class="campo"><span>Tipo</span><select id="dTipo">'+opcoes(S.L.tipos_documento, d.tipo, 'Escolha…')+'</select></label>'+
+    '<label class="campo"><span>Código</span><input type="text" id="dCod" maxlength="40" value="'+esc(d.codigo)+'" placeholder="'+(d.id ? '' : 'Automático pelo tipo')+'"><small class="mudo peq" id="dCodDica"></small></label></div>'+
     '<label class="campo"><span>Título</span><input type="text" id="dTit" maxlength="200" value="'+esc(d.titulo)+'"></label>'+
     '<div class="grade"><label class="campo"><span>Aplica-se a</span><select id="dEmp">'+opcoes(escopo, d.id ? (d.empresa_id || '') : (S.empresa || (S.eu.papel === 'gestor' ? '' : (emps[0] || [''])[0])))+'</select></label>'+
     '<label class="campo"><span>Processo / setor</span><input type="text" id="dProc" maxlength="80" value="'+esc(d.processo)+'"></label>'+
     '<label class="campo"><span>Revisar a cada (meses)</span><input type="number" id="dRev" min="1" max="60" value="'+esc(d.revisao_meses || 12)+'"></label></div>'+
+    '<div class="grade" id="dExt"'+(d.tipo === 'Documento externo' ? '' : ' hidden')+'><label class="campo"><span>Órgão emissor</span><input type="text" id="dOrig" maxlength="120" list="dOrigens" value="'+esc(d.origem)+'" placeholder="ABNT, URBS, Ministério do Trabalho…"><datalist id="dOrigens">'+(S.docOrigens || []).map(function(o){ return '<option value="'+esc(o)+'">'; }).join('')+'</datalist></label>'+
+    '<label class="campo"><span>Validade</span><input type="date" id="dVal" value="'+esc(d.validade)+'"></label></div>'+
     '<label class="campo"><span>Normas</span><div class="chips">'+paresObj(S.L.normas).map(function(n){ return '<label class="chip"><input type="checkbox" class="dNorma" value="'+n[0]+'"'+(normas.indexOf(n[0]) >= 0 ? ' checked' : '')+'> '+esc(n[1])+'</label>'; }).join('')+'</div></label>'+
     '<label class="peq" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="dCien"'+(+d.exige_ciencia ? ' checked' : '')+'> Exigir ciência de leitura de quem tem acesso</label>'+
     '<h4 class="cf-sub" style="margin-top:24px">Quem participa</h4>'+
@@ -1308,16 +1343,29 @@ function formDoc(d, depois){
     [{t:'Cancelar', fn:fecharModal}, {t:'Salvar', cls:'pri', fn:function(b){
       var ns = Array.prototype.filter.call(document.querySelectorAll('.dNorma'), function(x){ return x.checked; }).map(function(x){ return x.value; });
       var restr = $('dRestr').checked, elab = val('dElab');
+      var ext = val('dTipo') === 'Documento externo';
       executar(b, api('doc_salvar', {id:d.id || 0, codigo:val('dCod'), tipo:val('dTipo'), titulo:val('dTit'), empresa_id:val('dEmp'),
         processo:val('dProc'), revisao_meses:val('dRev'), normas:ns, exige_ciencia:$('dCien').checked ? 1 : 0,
+        origem:ext ? val('dOrig') : '', validade:ext ? val('dVal') : '',
         elaborador_id:elab, prazo_elaboracao:val('dPrazo'), consensadores:marcados('dCons'), aprovador_id:val('dApr'),
-        restrito:restr ? 1 : 0, acesso:restr ? lerAcesso() : null}), function(r){
-          fecharModal(); avisar('Documento salvo.'); if(S.aba === 'documentos') carregarDocs(); abrirDoc(r.id);
-          if(!d.id && (!elab || +elab === S.eu.id)) setTimeout(function(){ formVersao({id:r.id, codigo:val('dCod')}); }, 300);
+        restrito:restr ? 1 : 0, acesso:restr ? lerAcesso() : null, ignorar_parecido:b.getAttribute('data-ignorar') ? 1 : 0}), function(r){
+          if(avisoParecido(r, b, 'Salvar mesmo assim', function(x){ return '<span class="placa">'+esc(x.codigo)+'</span> '+esc(x.titulo)+' · '+esc({rascunho:'rascunho', vigente:'vigente', obsoleto:'obsoleto'}[x.status] || x.status); })) return;
+          fecharModal(); avisar('Documento salvo'+(r.codigo && !d.id ? ' como '+r.codigo : '')+'.'); if(S.aba === 'documentos') carregarDocs(); abrirDoc(r.id);
+          if(!d.id && (!elab || +elab === S.eu.id)) setTimeout(function(){ formVersao({id:r.id, codigo:r.codigo || val('dCod')}); }, 300);
         });
     }}]);
   $('modalF').querySelector('.modal').style.maxWidth = '760px';
   $('dRestr').onchange = function(){ $('dAcesso').hidden = !this.checked; };
+  /* Código: mostra o próximo da sequência do tipo; quem quiser digita outro. */
+  function dicaCodigo(){
+    $('dExt').hidden = val('dTipo') !== 'Documento externo';
+    if(d.id || !val('dTipo')){ $('dCodDica').textContent = ''; return; }
+    api('doc_proximo_codigo', {tipo:val('dTipo')}).then(function(r){
+      $('dCodDica').textContent = r.codigo ? 'Vazio = '+r.codigo : 'Este tipo não tem prefixo: digite o código.';
+      $('dCod').placeholder = r.codigo || 'Digite o código';
+    }).catch(function(){});
+  }
+  $('dTipo').onchange = dicaCodigo; dicaCodigo();
   ligarBuscas();
   /* Imprimir ou baixar pressupõe consultar: marca a consulta junto. */
   Array.prototype.forEach.call(document.querySelectorAll('#modalC .acx'), function(x){
@@ -1413,10 +1461,15 @@ function desenharDoc(r){
   var bt = '';
   if(podeEditar) bt += '<button class="btn sm" id="btEditDoc">Editar dados</button>';
   if(pd.enviar && fx.minha_vez !== 'Elaborar') bt += '<button class="btn sm pri" id="btVersao">'+(d.etapa === 'elaboracao' ? 'Anexar arquivo' : 'Enviar nova revisão')+'</button>';
-  if(gestor && d.status !== 'obsoleto') bt += '<button class="btn sm perigo" id="btObs">Tornar obsoleto</button>';
+  var nuncaVigente = d.status === 'rascunho' && !d.versao_vigente && !r.versoes.some(function(v){ return v.status === 'aprovada' || v.status === 'substituida'; });
+  var podeExcluir = (gestor || pode('doc.excluir')) && (d.empresa_id || gestor);
+  if(podeExcluir && nuncaVigente) bt += '<button class="btn sm perigo" id="btExcDoc">Excluir rascunho</button>';
+  else if(gestor && d.status !== 'obsoleto') bt += '<button class="btn sm perigo" id="btObs">Tornar obsoleto</button>';
   if(bt) h += '<div class="botoes" style="margin-bottom:16px">'+bt+'</div>';
 
-  h += '<div class="cartao"><h3>Dados</h3><dl class="def"><dt>Processo</dt><dd>'+esc(d.processo || '—')+'</dd>'+
+  h += '<div class="cartao"><h3>Dados</h3><dl class="def">'+
+    (d.origem || d.validade ? '<dt>Órgão emissor</dt><dd>'+esc(d.origem || '—')+'</dd><dt>Validade</dt><dd>'+(d.validade ? '<b class="'+(d.validade < S.hoje ? 'venc' : '')+'">'+dt(d.validade)+'</b>' : '—')+'</dd>' : '')+
+    '<dt>Processo</dt><dd>'+esc(d.processo || '—')+'</dd>'+
     '<dt>Normas</dt><dd>'+esc((d.normas || '').split(',').filter(Boolean).map(function(n){ return 'ISO '+n; }).join(', ') || '—')+'</dd>'+
     '<dt>Revisão periódica</dt><dd>a cada '+esc(d.revisao_meses)+' meses'+(d.revisar_em ? ' · próxima até <b class="'+(d.revisar_em < S.hoje ? 'venc' : '')+'">'+dt(d.revisar_em)+'</b>' : '')+'</dd>'+
     '<dt>Ciência de leitura</dt><dd>'+(+d.exige_ciencia ? 'Exigida' : 'Não exigida')+'</dd></dl></div>';
@@ -1456,6 +1509,12 @@ function desenharDoc(r){
         }}]);
     };
   });
+  if($('btExcDoc')) $('btExcDoc').onclick = function(){
+    modal('Excluir rascunho · '+d.codigo, '<p class="mudo" style="margin-top:0">O rascunho nunca foi vigente, então sai de vez: dados, arquivos enviados e histórico. Não dá para desfazer.</p>'+
+      '<label class="campo"><span>Digite '+esc(d.codigo)+' para confirmar</span><input type="text" id="excCod" autocomplete="off"></label>',
+      [{t:'Voltar', fn:fecharModal}, {t:'Excluir', cls:'perigo', fn:function(b){
+        executar(b, api('doc_excluir', {id:d.id, confirmar:val('excCod')}), function(){ fecharModal(); fecharGaveta(); avisar('Rascunho excluído.'); if(S.aba === 'documentos') carregarDocs(); }); }}]);
+  };
   if($('btObs')) $('btObs').onclick = function(){
     modal('Tornar obsoleto · '+d.codigo, '<p class="mudo" style="margin-top:0">O documento sai da lista de vigentes, mas o histórico fica guardado.</p><label class="campo"><span>Motivo</span><textarea id="obMot"></textarea></label>',
       [{t:'Voltar', fn:fecharModal}, {t:'Tornar obsoleto', cls:'perigo', fn:function(b){
@@ -2120,7 +2179,8 @@ function formItemReg(r, depois){
 
 /* ═════════ Configuração dos módulos ═════════ */
 function formConfigModulos(){
-  var c = S.cfg || {}, ik = (c.ishikawa || '').split('|');
+  var c = S.cfg || {}, ik = (c.ishikawa || '').split('|'), prefixos = {};
+  try { prefixos = JSON.parse(c.doc_prefixos || '{}') || {}; } catch(e){}
   var pessoas = [['','—']].concat((S.usuarios || []).map(function(u){ return [u.nome, u.nome]; }));
   $('cfMod').innerHTML =
     '<h4 class="cf-sub">Não conformidades</h4><div class="grade">'+
@@ -2132,15 +2192,18 @@ function formConfigModulos(){
     '<h4 class="cf-sub">Documentos</h4><div class="grade">'+
       '<label class="campo"><span>Revisões em</span><select id="cfgRev">'+opcoes([['numero','Número (1, 2, 3)'],['letra','Letra (A, B, C)']], c.doc_revisao)+'</select></label>'+
       '<label class="campo"><span>Restrição de acesso obrigatória</span><select id="cfgRestr">'+opcoes([['0','Não'],['1','Sim']], c.doc_restricao_obrigatoria)+'</select></label></div>'+
+    '<p class="mudo peq" style="margin:4px 0 8px">Prefixo do código automático por tipo. O documento novo sem código recebe o próximo número (ex.: POP-0007). Vazio: o código é digitado.</p>'+
+    '<div class="grade">'+S.L.tipos_documento.map(function(t){ return '<label class="campo"><span>'+esc(t)+'</span><input type="text" class="cfgPre" data-t="'+esc(t)+'" maxlength="12" value="'+esc(prefixos[t] || '')+'"></label>'; }).join('')+'</div>'+
     '<h4 class="cf-sub">Indicadores</h4><div class="grade">'+
       '<label class="campo"><span>Dias para a coleta aparecer como pendência</span><input type="number" id="cfgIndDias" min="0" max="365" value="'+esc(c.ind_dias_pendencia)+'"></label>'+
       '<label class="campo"><span>Mapa estratégico (BSC)</span><select id="cfgBsc">'+opcoes([['1','Habilitado'],['0','Desligado']], c.ind_bsc)+'</select></label></div>'+
     '<button class="btn sm pri" id="cfgSalvar">Salvar configuração</button>';
   $('cfgSalvar').onclick = function(){
     var ik2 = Array.prototype.map.call(document.querySelectorAll('.cfgIk'), function(x){ return x.value.trim(); }).join('|');
+    var pre = {}; Array.prototype.forEach.call(document.querySelectorAll('.cfgPre'), function(x){ pre[x.getAttribute('data-t')] = x.value.trim().toUpperCase(); });
     executar(this, api('config_salvar', {cfg:{nc_validar_plano:val('cfgVal'), nc_validador:val('cfgValid'), nc_dias_etapas:val('cfgDias'),
       nc_obrigar_acoes_iniciais:val('cfgAcIni'), ishikawa:ik2, doc_revisao:val('cfgRev'), doc_restricao_obrigatoria:val('cfgRestr'),
-      ind_dias_pendencia:val('cfgIndDias'), ind_bsc:val('cfgBsc')}}), function(r){ S.cfg = r.cfg; aplicarCfg(); avisar('Configuração salva.'); });
+      ind_dias_pendencia:val('cfgIndDias'), ind_bsc:val('cfgBsc'), doc_prefixos:pre}}), function(r){ S.cfg = r.cfg; aplicarCfg(); avisar('Configuração salva.'); });
   };
 }
 /* Nomes do Ishikawa vêm da configuração; as chaves (metodo, maquina…) não mudam. */
