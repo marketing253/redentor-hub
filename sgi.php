@@ -1515,7 +1515,10 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     $envolvido = sgi_doc_envolvido($me, $d);
     if(sgi_nivel($me['papel']) < 2 && !$envolvido)
       $vers = array_values(array_filter($vers, function($v) use ($d){ return (int)$v['versao'] === (int)$d['versao_vigente']; }));
-    foreach($vers as &$v){ $v['enviado_por_nome'] = $n[(int)$v['enviado_por']] ?? null; $v['decidido_por_nome'] = $n[(int)$v['decidido_por']] ?? null; }
+    foreach($vers as &$v){
+      $v['enviado_por_nome'] = $n[(int)$v['enviado_por']] ?? null; $v['decidido_por_nome'] = $n[(int)$v['decidido_por']] ?? null;
+      $v['previa'] = sgi_previa_ok($v['nome_original']);
+    }
     unset($v);
     $ciencias = array();
     if(sgi_nivel($me['papel']) >= 2 && $d['versao_vigente']){
@@ -1540,7 +1543,9 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     $d['consensadores'] = $cons;
     $d['acesso'] = sgi_doc_acesso_ler($d);
     $pode = array('ver'=>true, 'imprimir'=>sgi_doc_pode($me, $d, 'imprimir'), 'baixar'=>sgi_doc_pode($me, $d, 'baixar'),
-      'enviar'=>$d['status'] !== 'obsoleto' && !$vp && ((int)$d['elaborador_id'] === $me['id'] || sgi_pode_perm_doc($me)));
+      'enviar'=>$d['status'] !== 'obsoleto' && !$vp && ((int)$d['elaborador_id'] === $me['id'] || sgi_pode_perm_doc($me)),
+      'recolher'=>$vp && !array_filter($par, function($x) use ($vp){ return (int)$x['versao_id'] === $vp; })
+        && ((int)$db->valor("SELECT enviado_por FROM sgi_doc_versoes WHERE id=?", array($vp)) === $me['id'] || $me['papel'] === 'gestor'));
     return array('documento'=>$d, 'versoes'=>$vers, 'ciencias'=>$ciencias, 'li'=>$li, 'historico'=>$hist,
                  'pareceres'=>$par, 'fluxo'=>$fluxo, 'pode'=>$pode);
   }
@@ -1637,6 +1642,27 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     $db->atualizar('sgi_documentos', array('etapa'=>$etapa, 'etapa_prazo'=>sgi_doc_prazo_etapa($db), 'atualizado_em'=>sgi_agora()), $d['id']);
     sgi_hist($db, 'documento', $d['id'], $me, 'Revisão '.$v.' elaborada e enviada para '.($etapa === 'consenso' ? 'consenso' : 'aprovação').': '.$alt);
     return array('versao'=>$v, 'etapa'=>$etapa);
+  }
+
+  /* Arquivo errado: quem enviou recolhe a revisão enquanto ninguém deu
+     parecer, e o documento volta para a elaboração. */
+  case 'doc_versao_recolher': {
+    $v = $db->linha("SELECT * FROM sgi_doc_versoes WHERE id=?", array((int)($b['id'] ?? 0)));
+    if(!$v || $v['status'] !== 'pendente') sgi_erro('Versão não encontrada ou já decidida.');
+    $d = sgi_doc_carregar($db, $me, $v['documento_id']);
+    if((int)$v['enviado_por'] !== $me['id'] && $me['papel'] !== 'gestor') sgi_erro('Só quem enviou recolhe a revisão.');
+    if($db->valor("SELECT 1 FROM sgi_doc_pareceres WHERE versao_id=?", array((int)$v['id'])))
+      sgi_erro('Alguém já deu parecer nesta revisão. Peça para devolverem, e envie outra.');
+    $db->inicio();
+    try {
+      $db->q("DELETE FROM sgi_doc_versoes WHERE id=?", array((int)$v['id']));
+      $db->atualizar('sgi_documentos', array('etapa'=>$d['elaborador_id'] ? 'elaboracao' : null,
+        'etapa_prazo'=>$d['elaborador_id'] ? ($d['etapa_prazo'] ?: sgi_doc_prazo_etapa($db)) : null, 'atualizado_em'=>sgi_agora()), $d['id']);
+      sgi_hist($db, 'documento', $d['id'], $me, 'Revisão '.$v['versao'].' recolhida por quem enviou ('.$v['nome_original'].').');
+      $db->fim();
+    } catch(Exception $e){ $db->desfaz(); throw $e; }
+    if(preg_match('/^[a-f0-9]{32}\.[a-z0-9]+$/', $v['arquivo'])) @unlink(sgi_pasta().'/'.$v['arquivo']);
+    return array();
   }
 
   case 'doc_consenso': {
@@ -2120,6 +2146,11 @@ function sgi_doc_minha_vez(SgiDb $db, $me, $d, $versao_pendente){
   return null;
 }
 
+/* Arquivos que a tela de revisão sabe mostrar além de PDF e imagem. */
+function sgi_previa_ok($nome){
+  return in_array(strtolower(pathinfo((string)$nome, PATHINFO_EXTENSION)), array('docx','xlsx','xls','ods','csv','txt'), true);
+}
+
 /* Arquivo pedido para download: confere o acesso e devolve o caminho. */
 function sgi_arquivo_permitido(SgiDb $db, $uid, $tipo, $id, $modo = 'ver'){
   $me = sgi_eu($db, $uid);
@@ -2129,7 +2160,13 @@ function sgi_arquivo_permitido(SgiDb $db, $uid, $tipo, $id, $modo = 'ver'){
     if(!$v) sgi_erro('Arquivo não encontrado.');
     $d = sgi_doc_carregar($db, $me, $v['documento_id']);
     if(sgi_nivel($me['papel']) < 2 && (int)$v['versao'] !== (int)$d['versao_vigente'] && !sgi_doc_envolvido($me, $d)) sgi_erro('Arquivo não disponível.');
-    /* Arquivo que o navegador não mostra (Word, Excel...) só sai baixando. */
+    /* Prévia: a tela de revisão lê Word, planilha e texto e mostra na
+       página; basta poder consultar. Fora dela, o que o navegador não mostra
+       (Word, Excel...) só sai baixando. */
+    if($modo === 'previa'){
+      if(!sgi_previa_ok($v['nome_original'])) sgi_erro('Este tipo de arquivo não tem visualização. Baixe para abrir.');
+      return $v;
+    }
     if($modo === 'ver' && !preg_match('#^(application/pdf|image/(png|jpeg|webp|gif))$#', (string)$v['mime'])) $modo = 'baixar';
     if($modo === 'baixar' && !sgi_doc_pode($me, $d, 'baixar')) sgi_erro('Você pode consultar este documento, mas não baixar.');
     if($modo === 'imprimir' && !sgi_doc_pode($me, $d, 'imprimir')) sgi_erro('Você pode consultar este documento, mas não imprimir.');
@@ -2221,7 +2258,7 @@ if(!defined('SGI_TESTE')){
 
     if($acao === 'baixar'){
       $f = sgi_arquivo_permitido($db, $uid, (string)($_GET['tipo'] ?? ''), (int)($_GET['id'] ?? 0),
-        !empty($_GET['baixar']) ? 'baixar' : (!empty($_GET['imprimir']) ? 'imprimir' : 'ver'));
+        !empty($_GET['baixar']) ? 'baixar' : (!empty($_GET['imprimir']) ? 'imprimir' : (!empty($_GET['previa']) ? 'previa' : 'ver')));
       $caminho = sgi_pasta().'/'.basename($f['arquivo']);
       if(!is_file($caminho)){ http_response_code(404); $json(array('ok'=>false, 'erro'=>'O arquivo sumiu do servidor.')); }
       $mime = $f['mime'] ?: 'application/octet-stream';
@@ -2232,6 +2269,7 @@ if(!defined('SGI_TESTE')){
       /* Só PDF e imagem abrem na tela; o resto sempre baixa. Sem "sandbox"
          na CSP: o Chrome recusa abrir PDF em página isolada. */
       if(strpos($mime, 'image/') === 0) header("Content-Security-Policy: default-src 'none'; img-src 'self'");
+      if(!empty($_GET['previa'])){ $mime = 'application/octet-stream'; $emLinha = true; header('Content-Type: '.$mime); header("Content-Security-Policy: default-src 'none'"); }
       header('Content-Length: '.filesize($caminho));
       header('Content-Disposition: '.($emLinha ? 'inline' : 'attachment').'; filename="'.
         preg_replace('/[^\x20-\x7E]/', '_', $nome).'"; filename*=UTF-8\'\''.rawurlencode($nome));

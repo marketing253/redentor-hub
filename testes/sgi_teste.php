@@ -603,6 +603,37 @@ confere('corresponsável conclui', $db->valor("SELECT status FROM sgi_acoes WHER
 api(2, 'acao_salvar', array('ocorrencia_id'=>$ocC, 'tipo'=>'corretiva', 'descricao'=>'Sem apoio', 'responsavel_id'=>3, 'prazo'=>date('Y-m-d', strtotime('+3 days'))));
 confere('ação sem corresponsável segue igual', api(2, 'oc_detalhe', array('id'=>$ocC))['acoes'][1]['corresponsaveis'] === array());
 
+echo "Tela de revisão\n";
+$dv = api(2, 'doc_salvar', array('titulo'=>'POP de abastecimento noturno', 'tipo'=>'Procedimento (POP)', 'empresa_id'=>'',
+  'elaborador_id'=>3, 'consensadores'=>array(4), 'aprovador_id'=>2, 'restrito'=>1,
+  'acesso'=>array('ver'=>array('todos'=>0, 'niveis'=>array(), 'pessoas'=>array(5)))))['id'];
+api(3, 'doc_versao_enviar', array('documento_id'=>$dv, 'alteracao'=>'Emissão'), arquivo('pop.docx', 'PK docx'));
+$vd = api(3, 'doc_detalhe', array('id'=>$dv));
+$vid = (int)$vd['versoes'][0]['id'];
+confere('docx tem prévia', $vd['versoes'][0]['previa'] === true && $vd['documento']['etapa'] === 'consenso');
+confere('quem enviou pode recolher', $vd['pode']['recolher'] === true);
+confere('consensador não recolhe', api(4, 'doc_detalhe', array('id'=>$dv))['pode']['recolher'] === false);
+confere('consensador abre a prévia do Word', sgi_arquivo_permitido($db, 4, 'versao', $vid, 'previa')['nome_original'] === 'pop.docx');
+confere('sem prévia o Word cai em baixar', (function() use ($db, $vid){ try { sgi_arquivo_permitido($db, 5, 'versao', $vid, 'ver'); return 'ok'; } catch(SgiErro $e){ return $e->getMessage(); } })() !== 'ok');
+confere('fora do documento restrito não vê a prévia', (function() use ($db, $vid){ try { sgi_arquivo_permitido($db, 6, 'versao', $vid, 'previa'); return false; } catch(SgiErro $e){ return true; } })());
+$arqV = $db->valor("SELECT arquivo FROM sgi_doc_versoes WHERE id=?", array($vid));
+confere('outra pessoa não recolhe', erro(4, 'doc_versao_recolher', array('id'=>$vid)) !== null);
+api(3, 'doc_versao_recolher', array('id'=>$vid));
+$dr = api(3, 'doc_detalhe', array('id'=>$dv));
+confere('recolhida: volta para elaboração sem versão e sem arquivo', $dr['documento']['etapa'] === 'elaboracao' && !$dr['versoes']
+  && !is_file(SGI_PASTA.'/'.$arqV) && $dr['fluxo']['minha_vez'] === 'Elaborar');
+api(3, 'doc_versao_enviar', array('documento_id'=>$dv, 'alteracao'=>'Arquivo certo'), arquivo('pop.pdf'));
+$vid2 = (int)api(3, 'doc_detalhe', array('id'=>$dv))['versoes'][0]['id'];
+confere('versão nova volta a numerar 1', (int)api(3, 'doc_detalhe', array('id'=>$dv))['versoes'][0]['versao'] === 1);
+api(4, 'doc_consenso', array('id'=>$vid2, 'aceitar'=>1));
+confere('depois do parecer não recolhe mais', erro(3, 'doc_versao_recolher', array('id'=>$vid2)) !== null
+  && api(3, 'doc_detalhe', array('id'=>$dv))['pode']['recolher'] === false);
+confere('consenso completo vai para o aprovador', api(2, 'doc_detalhe', array('id'=>$dv))['fluxo']['minha_vez'] === 'Aprovar');
+api(2, 'doc_versao_decidir', array('id'=>$vid2, 'aprovar'=>1));
+confere('aprovada fica vigente', api(2, 'doc_detalhe', array('id'=>$dv))['documento']['status'] === 'vigente');
+confere('pessoa liberada só consulta abre o PDF', sgi_arquivo_permitido($db, 5, 'versao', $vid2, 'ver')['nome_original'] === 'pop.pdf');
+confere('pessoa liberada só consulta não baixa', (function() use ($db, $vid2){ try { sgi_arquivo_permitido($db, 5, 'versao', $vid2, 'baixar'); return false; } catch(SgiErro $e){ return true; } })());
+
 echo "\n$ok ok, ".count($falhas)." falha(s)\n";
 array_map('unlink', glob(SGI_PASTA.'/*') ?: array()); @unlink(SGI_PASTA.'/.htaccess'); @rmdir(SGI_PASTA);
 exit($falhas ? 1 : 0);

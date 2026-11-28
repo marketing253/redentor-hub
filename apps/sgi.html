@@ -97,6 +97,7 @@ html[data-tema="escuro"] .chip.on{color:var(--info)}
 .placa{display:inline-block;font:500 12px/20px var(--mono);background:var(--placa);color:var(--placa-txt);padding:0 8px;border-radius:4px;white-space:nowrap}
 .mudo{color:var(--txt3)} .peq{font-size:12.5px}
 .vazio{text-align:center;color:var(--txt3);padding:32px 12px}
+button.anexo{background:none;border:0;cursor:pointer;font:inherit;padding:0;text-align:left}
 .erro-caixa{background:var(--ruim-bg);color:var(--ruim);border-radius:8px;padding:12px 16px;margin-bottom:12px;font-weight:500}
 .aviso-caixa{background:var(--alerta-bg);color:var(--txt);border-left:4px solid var(--alerta);border-radius:8px;padding:12px 16px;margin-bottom:16px}
 .aviso-caixa ul{margin:6px 0 0;padding-left:18px}.aviso-caixa li{margin:2px 0}
@@ -301,6 +302,44 @@ html[data-tema="escuro"] .passo.agora::before{background:var(--info);border-colo
 @media(max-width:600px){.m6{grid-template-columns:1fr}.def{grid-template-columns:1fr}.def dt{margin-top:8px}}
 
 /* Modal */
+/* Tela de revisão: o arquivo ocupa a tela, o painel ao lado traz o que
+   mudou, os pareceres e a decisão da etapa. No celular o painel desce. */
+.visor{position:fixed;inset:0;z-index:50;background:var(--bg);display:none;flex-direction:column}
+.visor.on{display:flex}
+.vis-topo{display:flex;gap:12px;align-items:center;padding:12px 20px;background:var(--sup);border-bottom:1px solid var(--borda);min-height:60px}
+.vis-topo .tt{flex:1;min-width:0}
+.vis-topo h2{font-size:16px;font-weight:500;margin:2px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vis-topo .meta{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.vis-corpo{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 360px;min-height:0}
+.vis-arq{position:relative;min-height:0;overflow:auto;background:var(--sup2)}
+.vis-arq iframe{width:100%;height:100%;border:0;display:block;background:var(--sup)}
+.vis-arq .img{display:flex;justify-content:center;padding:24px}
+.vis-arq .img img{max-width:100%;height:auto;box-shadow:var(--sombra);background:var(--sup)}
+.vis-folha{max-width:840px;margin:24px auto;background:var(--sup);color:#111827;padding:56px 64px;border-radius:4px;box-shadow:0 1px 3px rgba(17,24,39,.12);line-height:1.55;font-size:15px}
+.vis-folha img{max-width:100%;height:auto}
+.vis-folha table{border-collapse:collapse;max-width:100%}
+.vis-folha td,.vis-folha th{border:1px solid rgba(17,24,39,.2);padding:4px 8px;vertical-align:top}
+.vis-folha pre{white-space:pre-wrap;font-family:var(--mono);font-size:13px;margin:0}
+.vis-plan{padding:16px}
+.vis-plan .abas{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.vis-plan .tab-wrap{background:var(--sup)}
+.vis-plan td{white-space:nowrap}
+.vis-vazio{display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;height:100%;padding:32px;text-align:center;color:var(--txt2)}
+.vis-lado{border-left:1px solid var(--borda);background:var(--sup);overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:20px}
+.vis-lado h4{font-size:12px;font-weight:500;color:var(--txt3);margin:0 0 8px}
+.vis-lado .bloco{border-top:1px solid var(--borda);padding-top:16px}
+.vis-lado .bloco:first-child{border-top:0;padding-top:0}
+.vis-dec{background:var(--info-bg);border-radius:12px;padding:16px}
+.vis-dec textarea{min-height:88px}
+.vis-dec .botoes{margin-top:8px}
+.par{font-size:13px;margin:0 0 8px}
+.par b{font-weight:500}
+@media(max-width:900px){
+  .vis-corpo{grid-template-columns:1fr;grid-template-rows:minmax(55vh,1fr) auto;overflow-y:auto}
+  .vis-lado{border-left:0;border-top:1px solid var(--borda);overflow:visible}
+  .vis-folha{margin:0;padding:24px 16px;border-radius:0}
+  .vis-topo{padding:10px 16px}
+}
 .modal-f{position:fixed;inset:0;background:rgba(17,24,39,.45);z-index:60;display:none;align-items:flex-start;justify-content:center;padding:48px 16px;overflow-y:auto}
 .modal-f.on{display:flex}
 .modal{background:var(--sup);border-radius:14px;width:100%;max-width:640px;box-shadow:0 8px 24px rgba(17,24,39,.12)}
@@ -565,6 +604,11 @@ body.fora .entrada{display:flex}
   <div class="gav-corpo" id="gavCorpo"></div>
 </aside>
 
+<section class="visor" id="visor" role="dialog" aria-modal="true" aria-labelledby="visTit">
+  <div class="vis-topo"><div class="tt" id="visTopo"></div><div class="botoes" id="visAcoes"></div><button class="x" id="visFechar" title="Fechar">&times;</button></div>
+  <div class="vis-corpo"><div class="vis-arq" id="visArq"></div><aside class="vis-lado" id="visLado"></aside></div>
+</section>
+
 <div class="modal-f" id="modalF"><div class="modal" role="dialog">
   <div class="modal-t"><h3 id="modalT"></h3><button class="x" id="modalX">&times;</button></div>
   <div class="modal-c" id="modalC"></div>
@@ -689,7 +733,7 @@ function fecharGaveta(){ $('veu').classList.remove('on'); $('gaveta').classList.
 $('veu').onclick = fecharGaveta; $('gavFechar').onclick = fecharGaveta;
 document.addEventListener('keydown', function(e){
   if(e.key !== 'Escape') return;
-  if($('modalF').classList.contains('on')) fecharModal(); else if(gavAtual) fecharGaveta();
+  if($('modalF').classList.contains('on')) fecharModal(); else if(visAtual) fecharVisor(); else if(gavAtual) fecharGaveta();
 });
 
 /* ═════════ Navegação ═════════ */
@@ -812,8 +856,8 @@ function telaPendencias(mod){
     } else if(MOD_NOVOS.indexOf(mod) >= 0){
       (m.registros || []).filter(function(x){ return x.modulo === mod; }).forEach(function(x){ h += pend('check', x.acao+' · '+x.numero, x.titulo, x.prazo, "abrirReg("+x.id+")"); });
     } else {
-      m.aprovar.forEach(function(d){ h += pend('file', d.acao+' · '+d.codigo+(d.versao ? ' rev. '+d.versao : ''), d.titulo, d.prazo, "abrirDoc("+d.id+")"); });
-      m.ciencia.forEach(function(d){ h += pend('eye', 'Ler e dar ciência: '+d.codigo, d.titulo+' · rev. '+d.versao_vigente, '', "abrirDoc("+d.id+")"); });
+      m.aprovar.forEach(function(d){ h += pend('file', d.acao+' · '+d.codigo+(d.versao ? ' rev. '+d.versao : ''), d.titulo, d.prazo, (d.acao === 'Elaborar' ? 'abrirDoc(' : 'verDoc(')+d.id+")"); });
+      m.ciencia.forEach(function(d){ h += pend('eye', 'Ler e dar ciência: '+d.codigo, d.titulo+' · rev. '+d.versao_vigente, '', "verDoc("+d.id+")"); });
     }
     $('pdLista').innerHTML = h || '<div class="vazio">Nenhuma pendência com você.</div>';
     $('pdBusca').oninput = function(){
@@ -883,11 +927,11 @@ function telaPainel(){
       '</div>';
 
     var m = p.minhas, itens = '';
-    m.aprovar.forEach(function(d){ itens += pend('file', d.acao+' · '+d.codigo+(d.versao ? ' rev. '+d.versao : ''), d.titulo, d.prazo, "abrirDoc("+d.id+")"); });
+    m.aprovar.forEach(function(d){ itens += pend('file', d.acao+' · '+d.codigo+(d.versao ? ' rev. '+d.versao : ''), d.titulo, d.prazo, (d.acao === 'Elaborar' ? 'abrirDoc(' : 'verDoc(')+d.id+")"); });
     m.verificar.forEach(function(o){ itens += pend('check', 'Verificar eficácia · '+o.numero, o.titulo, '', "abrirOc("+o.id+")"); });
     m.acoes.forEach(function(a){ itens += pend('wrench', a.descricao, a.numero+' · '+a.titulo, a.prazo, "abrirOc("+a.ocorrencia_id+")"); });
     m.ocorrencias.forEach(function(o){ itens += pend('flag', o.numero+' · '+o.titulo, 'Você é o responsável · '+rotStatus(o), o.prazo, "abrirOc("+o.id+")"); });
-    m.ciencia.forEach(function(d){ itens += pend('eye', 'Ler e dar ciência: '+d.codigo, d.titulo+' · rev. '+d.versao_vigente, '', "abrirDoc("+d.id+")"); });
+    m.ciencia.forEach(function(d){ itens += pend('eye', 'Ler e dar ciência: '+d.codigo, d.titulo+' · rev. '+d.versao_vigente, '', "verDoc("+d.id+")"); });
     (m.registros || []).forEach(function(x){ itens += pend('check', x.acao+' · '+x.numero, x.titulo, x.prazo, "abrirReg("+x.id+")"); });
 
     var fases = ['aberta','analise','acao','verificacao'], maxF = 1;
@@ -1449,7 +1493,7 @@ function desenharDoc(r){
   var h = '';
   if(vig){
     h += '<div class="cartao" style="border-left:4px solid var(--ok)"><h3>Versão vigente · rev. '+vig.versao+'</h3>'+
-      '<div class="botoes">'+(pd.baixar || /\.(pdf|png|jpe?g|webp|gif)$/i.test(vig.nome_original) ? '<a class="btn pri" target="_blank" rel="noopener" href="'+API+'?action=baixar&tipo=versao&id='+vig.id+'">Abrir documento</a>' : '')+
+      '<div class="botoes"><button class="btn pri" data-visor="'+vig.id+'">'+IC('eye')+' Visualizar</button>'+
       (pd.imprimir ? '<a class="btn" target="_blank" rel="noopener" href="'+API+'?action=baixar&tipo=versao&imprimir=1&id='+vig.id+'">Imprimir</a>' : '')+
       (pd.baixar ? '<a class="btn" href="'+API+'?action=baixar&tipo=versao&baixar=1&id='+vig.id+'">Baixar</a>' : '')+
       (+d.exige_ciencia ? (r.li ? '<span class="selo s-vigente" style="align-self:center">✓ Você deu ciência</span>' : '<button class="btn ok" id="btCiencia">Li e estou ciente</button>') : '')+'</div>'+
@@ -1483,7 +1527,7 @@ function desenharDoc(r){
         (pv.length ? pv.map(function(x){ return '<div class="peq"><span class="mudo">'+(x.etapa === 'consenso' ? 'Consenso' : 'Aprovação')+' · '+esc(x.nome)+':</span> '+
             esc({aceito:'de acordo', aprovado:'aprovou', devolvido:'devolveu'}[x.decisao] || x.decisao)+(x.texto ? ' · '+esc(x.texto) : '')+'</div>'; }).join('')
           : (v.parecer ? '<div class="peq"><span class="mudo">Parecer de '+esc(v.decidido_por_nome || '')+':</span> '+esc(v.parecer)+'</div>' : ''))+
-        '<div class="botoes" style="margin-top:6px"><a class="anexo" target="_blank" rel="noopener" href="'+API+'?action=baixar&tipo=versao&id='+v.id+'">'+IC('file')+' '+esc(v.nome_original)+' <span class="mudo">'+kb(v.bytes)+'</span></a>'+
+        '<div class="botoes" style="margin-top:6px"><button class="anexo" data-visor="'+v.id+'">'+IC('file')+' '+esc(v.nome_original)+' <span class="mudo">'+kb(v.bytes)+'</span></button>'+
         (fx.minha_vez === 'Aprovar' && v.status === 'pendente' && !(envolvido || d.etapa) ?'<button class="btn ok sm" data-dec="1" data-id="'+v.id+'">Aprovar</button><button class="btn perigo sm" data-dec="0" data-id="'+v.id+'">Devolver</button>' : '')+'</div></div>';
     }).join('') : '<div class="mudo">Nenhuma revisão enviada.</div>')+'</div>';
     if(+d.exige_ciencia && d.versao_vigente){
@@ -1493,6 +1537,14 @@ function desenharDoc(r){
     h += '<div class="cartao"><h3>Histórico</h3><div class="hist">'+r.historico.map(function(x){ return '<div class="h"><b>'+esc(x.usuario)+'</b> <span class="mudo">'+dth(x.em)+'</span><div class="texto">'+esc(x.texto)+'</div></div>'; }).join('')+'</div></div>';
   }
   $('gavCorpo').innerHTML = h;
+  Array.prototype.forEach.call($('gavCorpo').querySelectorAll('[data-visor]'), function(b){
+    b.onclick = function(){ abrirVisor(r, +b.getAttribute('data-visor')); };
+  });
+  if($('btRecolher')) $('btRecolher').onclick = function(){
+    modal('Recolher revisão', '<p class="mudo" style="margin-top:0">A revisão enviada sai do fluxo e o arquivo é apagado. O documento volta para a elaboração, e você envia o arquivo certo.</p>',
+      [{t:'Voltar', fn:fecharModal}, {t:'Recolher', cls:'perigo', fn:function(b){
+        executar(b, api('doc_versao_recolher', {id:fx.versao_pendente}), function(){ fecharModal(); avisar('Revisão recolhida.'); abrirDoc(d.id); if(S.aba === 'documentos') carregarDocs(); }); }}]);
+  };
   if($('btCiencia')) $('btCiencia').onclick = function(){ executar(this, api('doc_ciencia', {id:d.id}), function(){ avisar('Ciência registrada.'); abrirDoc(d.id); if(S.aba === 'documentos') carregarDocs(); }); };
   if($('btEditDoc')) $('btEditDoc').onclick = function(){ formDoc(d); };
   if($('btVersao')) $('btVersao').onclick = function(){ formVersao(d); };
@@ -1553,13 +1605,158 @@ function cartaoEtapas(d, r){
   }
   var mv = fx.minha_vez, bt = '';
   if(mv === 'Elaborar') bt = '<button class="btn pri" id="btElaborar">Anexar arquivo</button>';
-  else if(mv === 'Dar consenso') bt = '<button class="btn ok" data-cons="1">Estou de acordo</button><button class="btn perigo" data-cons="0">Devolver</button>';
-  else if(mv === 'Aprovar') bt = '<button class="btn ok" data-dec="1" data-id="'+vp+'">Aprovar e publicar</button><button class="btn perigo" data-dec="0" data-id="'+vp+'">Devolver</button>';
-  if(bt) h += '<div class="agora" style="margin-top:12px"><div><b>Com você</b><div class="mudo peq">'+
-    ({Elaborar:'Anexe o arquivo e diga o que mudou nesta revisão.', 'Dar consenso':'Leia a revisão abaixo e diga se está de acordo.', Aprovar:'Ao aprovar, a revisão é publicada e passa a valer.'}[mv])+
+  else if(mv === 'Dar consenso' || mv === 'Aprovar') bt = '<button class="btn pri" data-visor="'+vp+'">'+IC('eye')+' Revisar o arquivo</button>';
+  if(!bt && r.pode.recolher) bt = '<button class="btn" data-visor="'+vp+'">'+IC('eye')+' Ver o que enviei</button><button class="btn perigo" id="btRecolher">Recolher revisão</button>';
+  if(bt) h += '<div class="agora" style="margin-top:12px"><div><b>'+(mv ? 'Com você' : 'Revisão enviada por você')+'</b><div class="mudo peq">'+
+    ({Elaborar:'Anexe o arquivo e diga o que mudou nesta revisão.', 'Dar consenso':'Leia o arquivo e diga se está de acordo ou o que precisa mudar.', Aprovar:'Leia o arquivo. Ao aprovar, a revisão é publicada e passa a valer.'}[mv])+
+    (mv ? '' : 'Ninguém deu parecer ainda. Se enviou o arquivo errado, recolha e envie outro.')+
     '</div></div><div class="botoes">'+bt+'</div></div>';
   return h + '</div>';
 }
+/* ═════════ TELA DE REVISÃO ═════════
+   Abre o arquivo de uma revisão na tela. PDF e imagem o navegador mostra;
+   Word (.docx), planilha e texto são montados aqui; o resto só baixando.
+   Ao lado: o que mudou, quem já opinou e a decisão da etapa. */
+var visAtual = null;
+function verDoc(id){
+  api('doc_detalhe', {id:id}).then(function(r){
+    var vp = r.fluxo.versao_pendente, vig = r.versoes.filter(function(v){ return v.status === 'aprovada'; })[0];
+    var mv = r.fluxo.minha_vez;
+    var vid = (mv === 'Dar consenso' || mv === 'Aprovar') && vp ? vp : (vig ? vig.id : (vp || (r.versoes[0] || {}).id));
+    if(!vid){ abrirDoc(id); return; }
+    abrirVisor(r, vid);
+  }).catch(falha);
+}
+function fecharVisor(){
+  $('visor').classList.remove('on'); $('visArq').innerHTML = ''; document.body.style.overflow = '';
+  var voltar = visAtual && visAtual.foco; visAtual = null;
+  if(voltar && voltar.focus) voltar.focus();
+}
+$('visFechar').onclick = fecharVisor;
+function urlVersao(id, extra){ return API+'?action=baixar&tipo=versao&id='+id+(extra || ''); }
+function abrirVisor(r, vid){
+  var d = r.documento, fx = r.fluxo, pd = r.pode;
+  var v = r.versoes.filter(function(x){ return +x.id === +vid; })[0];
+  if(!v){ avisar('Revisão não encontrada.', true); return; }
+  visAtual = {doc:d.id, versao:v.id, foco:document.activeElement};
+  var pendente = v.status === 'pendente', mv = pendente ? fx.minha_vez : null;
+  var etapaTxt = pendente ? (ETAPA_DOC[d.etapa] || 'em aprovação') : ({aprovada:'vigente', reprovada:'devolvida', substituida:'substituída'}[v.status] || v.status);
+  $('visTopo').innerHTML = '<div class="meta"><span class="placa">'+esc(d.codigo)+'</span><span class="mudo peq">rev. '+v.versao+'</span>'+
+    selo(pendente ? 'pendente' : (v.status === 'aprovada' ? 'vigente' : 'cancelada'), etapaTxt)+'</div><h2 id="visTit">'+esc(d.titulo)+'</h2>';
+  $('visAcoes').innerHTML = (pd.imprimir && /\.pdf$/i.test(v.nome_original) ? '<a class="btn sm" target="_blank" rel="noopener" href="'+urlVersao(v.id, '&imprimir=1')+'">Imprimir</a>' : '')+
+    (pd.baixar ? '<a class="btn sm" href="'+urlVersao(v.id, '&baixar=1')+'">Baixar</a>' : '');
+
+  /* Painel lateral */
+  var pv = r.pareceres.filter(function(x){ return +x.versao_id === +v.id; });
+  var h = '<div class="bloco"><h4>O que mudou nesta revisão</h4><div>'+esc(v.alteracao || '—')+'</div>'+
+    '<div class="mudo peq" style="margin-top:6px">Enviada por '+esc(v.enviado_por_nome || '—')+' em '+dth(v.enviado_em)+'</div></div>';
+  if(pendente && fx.consensadores.length){
+    h += '<div class="bloco"><h4>Consenso</h4>'+fx.consensadores.map(function(c){
+      var x = pv.filter(function(p){ return p.etapa === 'consenso' && +p.usuario_id === +c.id; })[0];
+      return '<div class="par">'+(x ? selo(x.decisao === 'aceito' ? 'concluida' : 'vencida', x.decisao === 'aceito' ? 'de acordo' : 'devolveu') : selo('cancelada', 'aguardando'))+' '+esc(c.nome)+'</div>';
+    }).join('')+'<div class="par mudo">Aprovação: '+esc(fx.aprovador || 'Gestor do SGI')+'</div></div>';
+  }
+  var comTexto = pv.filter(function(p){ return p.texto; });
+  if(comTexto.length || (!pendente && v.parecer)){
+    h += '<div class="bloco"><h4>Pareceres</h4>'+(comTexto.length ? comTexto.map(function(p){
+      return '<div class="par"><b>'+esc(p.nome)+'</b> <span class="mudo">· '+(p.etapa === 'consenso' ? 'consenso' : 'aprovação')+' · '+dth(p.em)+'</span><div>'+esc(p.texto)+'</div></div>';
+    }).join('') : '<div class="par">'+esc(v.parecer)+'</div>')+'</div>';
+  }
+  if(mv === 'Dar consenso' || mv === 'Aprovar'){
+    var cons = mv === 'Dar consenso';
+    h += '<div class="bloco"><div class="vis-dec"><h4 style="color:var(--txt)">'+(cons ? 'Seu parecer' : 'Sua decisão')+'</h4>'+
+      '<label class="campo" style="margin:0"><span class="peq">Comentário · obrigatório para devolver</span><textarea id="visTxt" maxlength="2000" placeholder="'+(cons ? 'O que precisa mudar, ou um comentário' : 'Parecer da aprovação')+'"></textarea></label>'+
+      '<div class="botoes"><button class="btn ok" id="visSim">'+(cons ? 'Estou de acordo' : 'Aprovar e publicar')+'</button><button class="btn perigo" id="visNao">Devolver ao elaborador</button></div>'+
+      '<div class="mudo peq" style="margin-top:8px">'+(cons ? 'Quando todos concordarem, segue para a aprovação. Uma devolução volta para a elaboração.' : 'Aprovada, esta revisão passa a valer e a anterior fica como substituída.')+'</div></div></div>';
+  } else if(pendente){
+    h += '<div class="bloco mudo peq">'+(fx.minha_vez ? '' : 'Esta revisão está '+esc(etapaTxt)+'. Você está só consultando.')+'</div>';
+  }
+  if(v.status === 'aprovada' && +d.exige_ciencia){
+    h += '<div class="bloco">'+(r.li ? selo('vigente', '✓ Você deu ciência') : '<button class="btn ok" id="visLi">Li e estou ciente</button><div class="mudo peq" style="margin-top:6px">Confirme depois de ler o documento.</div>')+'</div>';
+  }
+  $('visLado').innerHTML = h;
+
+  var decidir = function(sim, b){
+    var txt = val('visTxt');
+    if(!sim && !txt){ avisar('Diga o que precisa mudar antes de devolver.', true); $('visTxt').focus(); return; }
+    var p = mv === 'Dar consenso' ? api('doc_consenso', {id:v.id, aceitar:sim ? 1 : 0, texto:txt})
+                                  : api('doc_versao_decidir', {id:v.id, aprovar:sim ? 1 : 0, parecer:txt});
+    executar(b, p, function(){
+      fecharVisor();
+      avisar(sim ? (mv === 'Aprovar' ? 'Revisão aprovada e vigente.' : 'Parecer registrado.') : 'Revisão devolvida ao elaborador.');
+      abrirDoc(d.id); if(S.aba === 'documentos') carregarDocs(); else if(S.aba === 'painel' || /_inicio$/.test(S.aba)) recarregar();
+    });
+  };
+  if($('visSim')) $('visSim').onclick = function(){ decidir(true, this); };
+  if($('visNao')) $('visNao').onclick = function(){ decidir(false, this); };
+  if($('visLi')) $('visLi').onclick = function(){
+    executar(this, api('doc_ciencia', {id:d.id}), function(){ avisar('Ciência registrada.'); r.li = true; abrirVisor(r, v.id); if(S.aba === 'documentos') carregarDocs(); });
+  };
+
+  $('visor').classList.add('on'); document.body.style.overflow = 'hidden';
+  $('visFechar').focus();
+  mostrarArquivo(v, pd);
+}
+function mostrarArquivo(v, pd){
+  var alvo = $('visArq'), nome = v.nome_original || '', ext = (nome.split('.').pop() || '').toLowerCase();
+  var semPrevia = function(msg){
+    alvo.innerHTML = '<div class="vis-vazio">'+IC('file')+'<div><b>'+esc(nome)+'</b><div class="peq">'+esc(msg)+'</div></div>'+
+      (pd.baixar ? '<a class="btn pri" href="'+urlVersao(v.id, '&baixar=1')+'">Baixar e abrir</a>' : '<div class="peq">Seu acesso a este documento não inclui baixar.</div>')+'</div>';
+  };
+  if(ext === 'pdf'){ alvo.innerHTML = '<iframe title="'+esc(nome)+'" src="'+urlVersao(v.id)+'#view=FitH"></iframe>'; return; }
+  if(/^(png|jpe?g|webp|gif)$/.test(ext)){ alvo.innerHTML = '<div class="img"><img alt="'+esc(nome)+'" src="'+urlVersao(v.id)+'"></div>'; return; }
+  if(!v.previa){ semPrevia(ext === 'doc' ? 'Word antigo (.doc) não abre aqui. Salve como .docx ou PDF na próxima revisão.' : 'Este tipo de arquivo não abre na tela.'); return; }
+  alvo.innerHTML = '<div class="vis-vazio">Abrindo '+esc(nome)+'…</div>';
+  var corrente = visAtual && visAtual.versao;
+  fetch(urlVersao(v.id, '&previa=1'), {credentials:'same-origin'}).then(function(res){
+    if(!res.ok || /json/.test(res.headers.get('Content-Type') || '')) return res.json().then(function(j){ throw new Error(j.erro || 'Não consegui abrir o arquivo.'); });
+    return res.arrayBuffer();
+  }).then(function(buf){
+    if(!visAtual || visAtual.versao !== corrente) return;
+    if(ext === 'docx') return carregarLib('mammoth', 'https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js').then(function(){
+      return mammoth.convertToHtml({arrayBuffer:buf});
+    }).then(function(out){
+      if(!visAtual || visAtual.versao !== corrente) return;
+      alvo.innerHTML = '<article class="vis-folha" id="visFolha"></article>';
+      $('visFolha').innerHTML = limparHtml(out.value || '<p>(documento vazio)</p>');
+    });
+    if(ext === 'txt'){ alvo.innerHTML = '<article class="vis-folha"><pre></pre></article>'; alvo.querySelector('pre').textContent = new TextDecoder('utf-8').decode(buf); return; }
+    return impCarregarLeitor().then(function(){
+      if(!visAtual || visAtual.versao !== corrente) return;
+      var wb = XLSX.read(buf, {type:'array'}), abas = wb.SheetNames;
+      var desenha = function(nomeAba){
+        var linhas = XLSX.utils.sheet_to_json(wb.Sheets[nomeAba], {header:1, raw:false, defval:''}).slice(0, 2000);
+        alvo.innerHTML = '<div class="vis-plan">'+(abas.length > 1 ? '<div class="abas">'+abas.map(function(a){ return '<button class="chip'+(a === nomeAba ? ' on' : '')+'" data-aba="'+esc(a)+'">'+esc(a)+'</button>'; }).join('')+'</div>' : '')+
+          '<div class="tab-wrap"><table><tbody>'+linhas.map(function(l){ return '<tr>'+l.map(function(c){ return '<td>'+esc(c)+'</td>'; }).join('')+'</tr>'; }).join('')+'</tbody></table></div></div>';
+        Array.prototype.forEach.call(alvo.querySelectorAll('[data-aba]'), function(b){ b.onclick = function(){ desenha(b.getAttribute('data-aba')); }; });
+      };
+      desenha(abas[0]);
+    });
+  }).catch(function(e){ semPrevia(e.message || 'Não consegui abrir o arquivo.'); });
+}
+function carregarLib(global, src){
+  if(window[global]) return Promise.resolve();
+  return new Promise(function(ok, falhou){
+    var s = document.createElement('script'); s.src = src;
+    s.onload = ok; s.onerror = function(){ falhou(new Error('Não consegui carregar o leitor do arquivo. Confira a internet.')); };
+    document.head.appendChild(s);
+  });
+}
+/* O Word vira HTML: fica só o que é texto, tabela e imagem embutida. */
+function limparHtml(html){
+  var t = document.createElement('template'); t.innerHTML = html;
+  Array.prototype.forEach.call(t.content.querySelectorAll('script,style,iframe,object,embed,link,meta,form,input,button'), function(n){ n.remove(); });
+  Array.prototype.forEach.call(t.content.querySelectorAll('*'), function(n){
+    Array.prototype.slice.call(n.attributes).forEach(function(a){
+      var k = a.name.toLowerCase();
+      if(k.indexOf('on') === 0 || k === 'style' || k === 'srcdoc') n.removeAttribute(a.name);
+      if((k === 'href' || k === 'src') && !/^(data:image\/|#|https?:)/i.test(a.value)) n.removeAttribute(a.name);
+    });
+    if(n.tagName === 'A'){ n.setAttribute('target', '_blank'); n.setAttribute('rel', 'noopener noreferrer'); }
+  });
+  var box = document.createElement('div'); box.appendChild(t.content); return box.innerHTML;
+}
+
 function formVersao(d){
   modal('Enviar revisão · '+d.codigo,
     '<label class="campo"><span>Arquivo</span><input type="file" id="vArq" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.txt,.csv,.jpg,.jpeg,.png"></label>'+
