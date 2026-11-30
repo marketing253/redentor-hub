@@ -142,8 +142,9 @@ td b{font-weight:500}
 /* Visão geral: a lista do que está com a pessoa manda na tela; ao lado,
    um quadro de situação em linhas (número só pesa quando há atraso);
    embaixo, uma barra única com as NCs por fase. */
-.vg{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start}
-@media(max-width:1000px){.vg{grid-template-columns:1fr}}
+.vg{display:grid;grid-template-columns:minmax(0,1fr) 340px;grid-template-areas:"com sit" "fase sit" "fora sit" "emp emp";grid-template-rows:auto auto auto 1fr;column-gap:24px;align-items:start}
+.vg>.a-com{grid-area:com}.vg>.a-sit{grid-area:sit}.vg>.a-fase{grid-area:fase}.vg>.a-fora{grid-area:fora}.vg>.a-emp{grid-area:emp}
+@media(max-width:1000px){.vg{grid-template-columns:minmax(0,1fr);grid-template-areas:"com" "sit" "fase" "fora" "emp";grid-template-rows:none}}
 .vg-sec{background:var(--sup);border:1px solid var(--borda);border-radius:12px;padding:20px 24px;margin-bottom:24px}
 .vg-cab{display:flex;align-items:baseline;gap:12px;margin-bottom:4px}
 .vg-cab h2{margin:0;font-size:16px;font-weight:500}
@@ -950,7 +951,9 @@ function telaPainel(){
   var c = $('conteudo'); c.classList.add('carregando');
   api('painel', {empresa:S.empresa}).then(function(p){
     c.classList.remove('carregando');
-    if($('cabSub')) $('cabSub').textContent = (S.empresa ? empNome(S.empresa) : 'Todas as empresas')+' · '+hojeExtenso();
+    var sub = (S.empresa ? empNome(S.empresa) : 'Todas as empresas')+' · '+hojeExtenso();
+    if($('cabSub')) $('cabSub').textContent = sub;
+    if($('faixaSub')) $('faixaSub').textContent = sub;
     var ab = p.abertas, rm = p.reclamacoes_mes, ra = p.reclamacoes_mes_anterior, ind = p.indicadores, m = p.minhas;
 
     /* Com você: tudo que espera a pessoa, por urgência. */
@@ -972,7 +975,7 @@ function telaPainel(){
       var gi = itens.filter(g[2]).sort(function(a, b){ return a.prazo < b.prazo ? -1 : (a.prazo > b.prazo ? 1 : 0); });
       return gi.length ? '<div class="vg-grupo '+g[0]+'">'+g[1]+'</div>'+gi.map(function(i){ return pend(i.ic, i.t, i.d, i.prazo, i.fn); }).join('') : '';
     }).join('');
-    var comVoce = '<section class="vg-sec" aria-labelledby="vgCom"><div class="vg-cab"><h2 id="vgCom">Com você</h2>'+
+    var comVoce = '<section class="vg-sec a-com" aria-labelledby="vgCom"><div class="vg-cab"><h2 id="vgCom">Com você</h2>'+
       (itens.length ? '<span class="q">'+itens.length+' '+(itens.length > 1 ? 'itens' : 'item')+(nVenc ? ' · <b>'+nVenc+' vencido'+(nVenc > 1 ? 's' : '')+'</b>' : '')+'</span>' : '')+'</div>'+
       (lista || '<div class="vg-vazio"><b>Nada esperando por você</b>Ações, documentos e verificações que dependerem de você aparecem aqui.</div>')+'</section>';
 
@@ -982,7 +985,7 @@ function telaPainel(){
         '<span class="sv'+(+v ? (ruim ? ' ruim' : '') : ' zero')+'">'+v+'</span></li>';
     };
     var difRec = rm - ra;
-    var situacao = '<section class="vg-sec" aria-labelledby="vgSit"><div class="vg-cab"><h2 id="vgSit">Situação</h2></div><ul class="sit">'+
+    var situacao = '<section class="vg-sec a-sit" aria-labelledby="vgSit"><div class="vg-cab"><h2 id="vgSit">Situação</h2></div><ul class="sit">'+
       linha(p.acoes_vencidas, 'Ações vencidas', p.acoes_semana ? p.acoes_semana+' vencem nos próximos 7 dias' : 'nenhuma vence nos próximos 7 dias', "irAcoes('vencidas')", true)+
       linha(ab.nc, 'Não conformidades abertas', (p.nc_por_status.verificacao || 0)+' em verificação de eficácia', "irOc('nc')")+
       linha(p.docs.revisao_vencida, 'Documentos com revisão vencida', p.docs.revisao_30+' vencem em 30 dias · '+p.docs.pendentes+' em aprovação', "irPara('documentos')", true)+
@@ -995,7 +998,7 @@ function telaPainel(){
     var fases = ['aberta','analise','acao','verificacao'], tot = 0, maxF = 0;
     fases.forEach(function(f){ var q = +(p.nc_por_status[f] || 0); tot += q; maxF = Math.max(maxF, q); });
     var topo = maxF ? fases.filter(function(f){ return +(p.nc_por_status[f] || 0) === maxF; })[0] : null;
-    var barra = '<section class="vg-sec" aria-labelledby="vgFase"><div class="vg-cab"><h2 id="vgFase">Não conformidades por fase</h2>'+
+    var barra = '<section class="vg-sec a-fase" aria-labelledby="vgFase"><div class="vg-cab"><h2 id="vgFase">Não conformidades por fase</h2>'+
       '<span class="q">'+(tot ? tot+' em andamento' : 'nenhuma em andamento')+'</span><a href="#" onclick="irOc(\'nc\');return false">Ver todas</a></div>'+
       (tot ? '<div class="fases" role="img" aria-label="'+fases.map(function(f){ return S.L.status[f]+': '+(p.nc_por_status[f] || 0); }).join(', ')+'">'+fases.map(function(f){
           var q = +(p.nc_por_status[f] || 0); return q ? '<i class="'+(f === topo ? 'top' : '')+'" style="flex:'+q+'"></i>' : ''; }).join('')+'</div>' : '<div class="fases"></div>')+
@@ -1007,13 +1010,13 @@ function telaPainel(){
         ' · valor '+numBR(r.valor, +r.casas)+' '+esc(r.unidade||'')+' · meta '+(r.sentido === 'menor' ? '≤ ' : '≥ ')+numBR(r.meta, +r.casas)+'</div></div>'+
         (nivel() >= 2 ? '<span class="pd"><button class="btn sm" onclick=\'rncDeIndicador('+JSON.stringify({n:r.nome, e:r.empresa_id, v:numBR(r.valor,+r.casas), m:numBR(r.meta,+r.casas), c:ind.competencia, u:r.unidade||''}).replace(/'/g,'&#39;')+')\'>Abrir RNC</button></span>' : '')+'</div>';
     }).join('');
-    var foraSec = fora ? '<section class="vg-sec"><div class="vg-cab"><h2>Indicadores fora da meta</h2><span class="q">'+mesNome(ind.competencia)+'</span></div>'+fora+'</section>' : '';
+    var foraSec = fora ? '<section class="vg-sec a-fora"><div class="vg-cab"><h2>Indicadores fora da meta</h2><span class="q">'+mesNome(ind.competencia)+'</span></div>'+fora+'</section>' : '';
 
-    var porEmp = p.por_empresa.length ? '<section class="vg-sec"><div class="vg-cab"><h2>Por empresa</h2></div><div class="tab-wrap" style="box-shadow:none;border:0"><table><thead><tr><th>Empresa</th><th class="num">NCs abertas</th><th class="num">Ações vencidas</th><th class="num">Reclamações no mês</th></tr></thead><tbody>'+
+    var porEmp = p.por_empresa.length ? '<section class="vg-sec a-emp"><div class="vg-cab"><h2>Por empresa</h2></div><div class="tab-wrap" style="box-shadow:none;border:0"><table><thead><tr><th>Empresa</th><th class="num">NCs abertas</th><th class="num">Ações vencidas</th><th class="num">Reclamações no mês</th></tr></thead><tbody>'+
         p.por_empresa.map(function(e){ return '<tr class="cl" onclick="filtrarEmpresa('+e.id+')"><td>'+esc(e.nome)+'</td><td class="num">'+e.nc+'</td><td class="num'+(+e.acoes_vencidas ? ' venc' : '')+'">'+e.acoes_vencidas+'</td><td class="num">'+e.rec_mes+'</td></tr>'; }).join('')+
         '</tbody></table></div></section>' : '';
 
-    c.innerHTML = '<div class="vg"><div>'+comVoce+barra+foraSec+'</div><div>'+situacao+'</div></div>'+porEmp;
+    c.innerHTML = '<div class="vg">'+comVoce+situacao+barra+foraSec+porEmp+'</div>';
   }).catch(function(e){ c.classList.remove('carregando'); c.innerHTML = '<div class="erro-caixa">'+esc(e.message)+'</div>'; });
 }
 function hojeExtenso(){
