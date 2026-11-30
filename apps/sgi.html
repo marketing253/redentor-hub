@@ -139,6 +139,42 @@ td b{font-weight:500}
 .fase-l .bar{height:8px;background:var(--sup2);border-radius:4px;overflow:hidden}
 .fase-l .bar i{display:block;height:100%;background:var(--azul);border-radius:4px}
 .fase-l .q{text-align:right;font:500 13px var(--mono)}
+/* Visão geral: a lista do que está com a pessoa manda na tela; ao lado,
+   um quadro de situação em linhas (número só pesa quando há atraso);
+   embaixo, uma barra única com as NCs por fase. */
+.vg{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start}
+@media(max-width:1000px){.vg{grid-template-columns:1fr}}
+.vg-sec{background:var(--sup);border:1px solid var(--borda);border-radius:12px;padding:20px 24px;margin-bottom:24px}
+.vg-cab{display:flex;align-items:baseline;gap:12px;margin-bottom:4px}
+.vg-cab h2{margin:0;font-size:16px;font-weight:500}
+.vg-cab .q{font-size:13px;color:var(--txt3);font-variant-numeric:tabular-nums}
+.vg-cab .q b{color:var(--ruim);font-weight:500}
+.vg-cab a{margin-left:auto;font-size:13px}
+.vg-grupo{font-size:12px;color:var(--txt3);margin:20px 0 0;padding-bottom:4px}
+.vg-grupo.venc{color:var(--ruim)}
+.vg-vazio{padding:32px 0 16px;color:var(--txt2)}
+.vg-vazio b{display:block;color:var(--txt);font-weight:500;margin-bottom:4px}
+.sit{margin:8px 0 0;padding:0;list-style:none}
+.sit li{display:flex;align-items:baseline;gap:12px;padding:10px 0;border-bottom:1px solid var(--borda);cursor:pointer}
+.sit li:last-child{border-bottom:0}
+.sit li:hover .sr{color:var(--azul)}
+.sit .sr{flex:1;min-width:0;font-size:14px;transition:color .15s var(--ease)}
+.sit .sd{display:block;font-size:12px;color:var(--txt3);margin-top:2px}
+.sit .sv{font-size:20px;font-weight:500;font-variant-numeric:tabular-nums;color:var(--txt2)}
+.sit .sv.zero{color:var(--txt3);font-size:16px}
+.sit .sv.ruim{color:var(--ruim)}
+html[data-tema="escuro"] .sit li:hover .sr{color:var(--info)}
+.fases{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--sup2);margin:16px 0 12px}
+.fases i{display:block;background:var(--borda2)}
+.fases i+i{border-left:2px solid var(--sup)}
+.fases i.top{background:var(--azul)}
+.fases-leg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.fases-leg div{font-size:13px;color:var(--txt2)}
+.fases-leg b{display:block;font-size:20px;font-weight:500;color:var(--txt);font-variant-numeric:tabular-nums}
+.fases-leg .top b{color:var(--azul)}
+html[data-tema="escuro"] .fases i.top{background:var(--info)} html[data-tema="escuro"] .fases-leg .top b{color:var(--info)}
+@media(max-width:600px){.fases-leg{grid-template-columns:repeat(2,minmax(0,1fr))} .vg-sec{padding:16px}}
+
 /* Painel: faixa única de números (como o painel de bordo), o trajeto
    das NC como gráfico principal e a lista "Com você" mais estreita. */
 .kpis.faixa{gap:1px;background:var(--borda);border:1px solid var(--borda);border-radius:12px;overflow:hidden;box-shadow:var(--sombra)}
@@ -451,7 +487,7 @@ html[data-tema="escuro"] .sub button.on{color:var(--info)}
 .usu-menu{left:auto;right:0;min-width:220px}
 .usu-menu .pp{padding:8px 12px 10px;font-size:12px;color:var(--txt3);border-bottom:1px solid var(--borda);margin-bottom:4px}
 .usu-menu .pp b{display:block;font-size:14px;font-weight:500;color:var(--txt)}
-body.solo .mfaixa{display:block;background:linear-gradient(180deg,var(--sup) 0%,var(--info-bg) 100%);border-bottom:1px solid var(--borda)}
+body.solo .mfaixa{display:block;background:var(--sup);border-bottom:1px solid var(--borda)}
 .faixa-in{max-width:1240px;margin:0 auto;padding:20px 32px;display:flex;align-items:center;gap:16px}
 .faixa-ic{width:48px;height:48px;border-radius:12px;background:var(--sup);border:1px solid var(--borda2);display:flex;align-items:center;justify-content:center;color:var(--azul);flex:none}
 .faixa-ic svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
@@ -740,7 +776,7 @@ document.addEventListener('keydown', function(e){
 /* Fora do Hub (endereço próprio do SGI) a página é a janela principal. */
 var SOLO = window.top === window;
 var ABAS = [
-  {k:'painel', t:'Painel', st:'Visão geral e o que depende de você', ic:'<path d="M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z"/>'},
+  {k:'painel', t:'Painel', st:'', ic:'<path d="M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z"/>'},
   {k:'nc_inicio', t:'Minhas pendências', st:'O que depende de você em não conformidades', solo:true, ic:'<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>'},
   {k:'doc_inicio', t:'Minhas pendências', st:'Documentos para elaborar, avaliar, aprovar ou ler', solo:true, ic:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>'},
   {k:'ocorrencias', t:'Ocorrências', st:'Não conformidades, reclamações e melhorias', ic:'<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>'},
@@ -914,53 +950,76 @@ function telaPainel(){
   var c = $('conteudo'); c.classList.add('carregando');
   api('painel', {empresa:S.empresa}).then(function(p){
     c.classList.remove('carregando');
-    var ab = p.abertas, rm = p.reclamacoes_mes, ra = p.reclamacoes_mes_anterior;
-    var dif = rm - ra, difTxt = ra || rm ? (dif === 0 ? 'igual ao mês anterior' : (dif > 0 ? '+' : '') + dif + ' em relação ao mês anterior') : 'nenhuma no mês anterior';
-    var ind = p.indicadores;
-    var h = '<div class="kpis faixa">'+
-      kpi(ab.nc, 'Não conformidades abertas', (p.nc_por_status.verificacao || 0)+' em verificação de eficácia', ab.nc ? 'alerta' : 'ok', "irOc('nc')")+
-      kpi(p.acoes_vencidas, 'Ações vencidas', p.acoes_semana+' vencem nos próximos 7 dias', p.acoes_vencidas ? 'ruim' : 'ok', "irAcoes('vencidas')")+
-      kpi(rm, 'Reclamações no mês', difTxt, dif > 0 ? 'alerta' : '', "irOc('reclamacao')")+
-      kpi(ab.melhoria, 'Melhorias em andamento', 'oportunidades registradas', '', "irOc('melhoria')")+
-      kpi(p.docs.revisao_vencida, 'Documentos com revisão vencida', p.docs.revisao_30+' vencem em 30 dias · '+p.docs.pendentes+' aguardando aprovação', p.docs.revisao_vencida ? 'ruim' : 'ok', "irPara('documentos')")+
-      kpi(ind.fora, 'Indicadores fora da meta', ind.competencia ? 'em '+mesNome(ind.competencia)+' · '+ind.dentro+' dentro da meta' : 'nenhum lançamento ainda', ind.fora ? 'ruim' : 'ok', "irPara('indicadores')")+
-      '</div>';
+    if($('cabSub')) $('cabSub').textContent = (S.empresa ? empNome(S.empresa) : 'Todas as empresas')+' · '+hojeExtenso();
+    var ab = p.abertas, rm = p.reclamacoes_mes, ra = p.reclamacoes_mes_anterior, ind = p.indicadores, m = p.minhas;
 
-    var m = p.minhas, itens = '';
-    m.aprovar.forEach(function(d){ itens += pend('file', d.acao+' · '+d.codigo+(d.versao ? ' rev. '+d.versao : ''), d.titulo, d.prazo, (d.acao === 'Elaborar' ? 'abrirDoc(' : 'verDoc(')+d.id+")"); });
-    m.verificar.forEach(function(o){ itens += pend('check', 'Verificar eficácia · '+o.numero, o.titulo, '', "abrirOc("+o.id+")"); });
-    m.acoes.forEach(function(a){ itens += pend('wrench', a.descricao, a.numero+' · '+a.titulo, a.prazo, "abrirOc("+a.ocorrencia_id+")"); });
-    m.ocorrencias.forEach(function(o){ itens += pend('flag', o.numero+' · '+o.titulo, 'Você é o responsável · '+rotStatus(o), o.prazo, "abrirOc("+o.id+")"); });
-    m.ciencia.forEach(function(d){ itens += pend('eye', 'Ler e dar ciência: '+d.codigo, d.titulo+' · rev. '+d.versao_vigente, '', "verDoc("+d.id+")"); });
-    (m.registros || []).forEach(function(x){ itens += pend('check', x.acao+' · '+x.numero, x.titulo, x.prazo, "abrirReg("+x.id+")"); });
+    /* Com você: tudo que espera a pessoa, por urgência. */
+    var itens = [];
+    var add = function(ic, t, d, prazo, fn){ itens.push({ic:ic, t:t, d:d, prazo:prazo || '', fn:fn}); };
+    m.aprovar.forEach(function(d){ add('file', d.acao+' · '+d.codigo+(d.versao ? ' rev. '+d.versao : ''), d.titulo, d.prazo, (d.acao === 'Elaborar' ? 'abrirDoc(' : 'verDoc(')+d.id+')'); });
+    m.verificar.forEach(function(o){ add('check', 'Verificar eficácia · '+o.numero, o.titulo, '', 'abrirOc('+o.id+')'); });
+    m.acoes.forEach(function(a){ add('wrench', a.descricao, 'Ação da '+a.numero+' · '+a.titulo, a.prazo, 'abrirOc('+a.ocorrencia_id+')'); });
+    m.ocorrencias.forEach(function(o){ add('flag', o.numero+' · '+o.titulo, 'Você é o responsável · '+rotStatus(o), o.prazo, 'abrirOc('+o.id+')'); });
+    m.ciencia.forEach(function(d){ add('eye', 'Ler e dar ciência · '+d.codigo, d.titulo+' · rev. '+d.versao_vigente, '', 'verDoc('+d.id+')'); });
+    (m.registros || []).forEach(function(x){ add('check', x.acao+' · '+x.numero, x.titulo, x.prazo, 'abrirReg('+x.id+')'); });
+    var em7 = new Date(Date.now() + 7*864e5).toISOString().slice(0, 10);
+    var grupos = [['venc', 'Vencidos', function(i){ return i.prazo && vencido(i.prazo); }],
+                  ['', 'Até 7 dias', function(i){ return i.prazo && !vencido(i.prazo) && i.prazo <= em7; }],
+                  ['', 'Mais adiante', function(i){ return i.prazo && i.prazo > em7; }],
+                  ['', 'Sem prazo', function(i){ return !i.prazo; }]];
+    var nVenc = itens.filter(grupos[0][2]).length;
+    var lista = grupos.map(function(g){
+      var gi = itens.filter(g[2]).sort(function(a, b){ return a.prazo < b.prazo ? -1 : (a.prazo > b.prazo ? 1 : 0); });
+      return gi.length ? '<div class="vg-grupo '+g[0]+'">'+g[1]+'</div>'+gi.map(function(i){ return pend(i.ic, i.t, i.d, i.prazo, i.fn); }).join('') : '';
+    }).join('');
+    var comVoce = '<section class="vg-sec" aria-labelledby="vgCom"><div class="vg-cab"><h2 id="vgCom">Com você</h2>'+
+      (itens.length ? '<span class="q">'+itens.length+' '+(itens.length > 1 ? 'itens' : 'item')+(nVenc ? ' · <b>'+nVenc+' vencido'+(nVenc > 1 ? 's' : '')+'</b>' : '')+'</span>' : '')+'</div>'+
+      (lista || '<div class="vg-vazio"><b>Nada esperando por você</b>Ações, documentos e verificações que dependerem de você aparecem aqui.</div>')+'</section>';
 
-    var fases = ['aberta','analise','acao','verificacao'], maxF = 1;
-    fases.forEach(function(f){ maxF = Math.max(maxF, p.nc_por_status[f] || 0); });
-    var fh = fases.map(function(f){ var q = p.nc_por_status[f] || 0;
-      return '<div class="parada'+(q && q === maxF ? ' gargalo' : '')+'"><b>'+q+'</b><i></i><span>'+esc(S.L.status[f])+'</span></div>'; }).join('');
-    var gargalo = fases.filter(function(f){ return (p.nc_por_status[f] || 0) === maxF && maxF > 0 && p.nc_por_status[f]; })[0];
+    /* Situação: uma linha por assunto; o número só ganha cor quando há atraso. */
+    var linha = function(v, rot, det, fn, ruim){
+      return '<li tabindex="0" role="link" onclick="'+fn+'" onkeydown="if(event.key===\'Enter\')'+fn.replace(/"/g, '&quot;')+'"><span class="sr">'+esc(rot)+(det ? '<span class="sd">'+esc(det)+'</span>' : '')+'</span>'+
+        '<span class="sv'+(+v ? (ruim ? ' ruim' : '') : ' zero')+'">'+v+'</span></li>';
+    };
+    var difRec = rm - ra;
+    var situacao = '<section class="vg-sec" aria-labelledby="vgSit"><div class="vg-cab"><h2 id="vgSit">Situação</h2></div><ul class="sit">'+
+      linha(p.acoes_vencidas, 'Ações vencidas', p.acoes_semana ? p.acoes_semana+' vencem nos próximos 7 dias' : 'nenhuma vence nos próximos 7 dias', "irAcoes('vencidas')", true)+
+      linha(ab.nc, 'Não conformidades abertas', (p.nc_por_status.verificacao || 0)+' em verificação de eficácia', "irOc('nc')")+
+      linha(p.docs.revisao_vencida, 'Documentos com revisão vencida', p.docs.revisao_30+' vencem em 30 dias · '+p.docs.pendentes+' em aprovação', "irPara('documentos')", true)+
+      linha(ind.fora, 'Indicadores fora da meta', ind.competencia ? mesNome(ind.competencia)+' · '+ind.dentro+' dentro da meta' : 'nenhum mês lançado', "irPara('indicadores')", true)+
+      linha(rm, 'Reclamações no mês', ra || rm ? (difRec === 0 ? 'igual ao mês anterior' : (difRec > 0 ? '+' : '')+difRec+' em relação ao mês anterior') : 'nenhuma no mês anterior', "irOc('reclamacao')")+
+      linha(ab.melhoria, 'Melhorias em andamento', '', "irOc('melhoria')")+
+      '</ul></section>';
+
+    /* NCs por fase: uma barra só, a fase com mais NCs em azul. */
+    var fases = ['aberta','analise','acao','verificacao'], tot = 0, maxF = 0;
+    fases.forEach(function(f){ var q = +(p.nc_por_status[f] || 0); tot += q; maxF = Math.max(maxF, q); });
+    var topo = maxF ? fases.filter(function(f){ return +(p.nc_por_status[f] || 0) === maxF; })[0] : null;
+    var barra = '<section class="vg-sec" aria-labelledby="vgFase"><div class="vg-cab"><h2 id="vgFase">Não conformidades por fase</h2>'+
+      '<span class="q">'+(tot ? tot+' em andamento' : 'nenhuma em andamento')+'</span><a href="#" onclick="irOc(\'nc\');return false">Ver todas</a></div>'+
+      (tot ? '<div class="fases" role="img" aria-label="'+fases.map(function(f){ return S.L.status[f]+': '+(p.nc_por_status[f] || 0); }).join(', ')+'">'+fases.map(function(f){
+          var q = +(p.nc_por_status[f] || 0); return q ? '<i class="'+(f === topo ? 'top' : '')+'" style="flex:'+q+'"></i>' : ''; }).join('')+'</div>' : '<div class="fases"></div>')+
+      '<div class="fases-leg">'+fases.map(function(f){ return '<div class="'+(f === topo ? 'top' : '')+'"><b>'+(p.nc_por_status[f] || 0)+'</b>'+esc(S.L.status[f])+'</div>'; }).join('')+'</div>'+
+      (topo && tot > 1 ? '<p class="mudo peq" style="margin:12px 0 0">Mais paradas na fase '+esc(S.L.status[topo].toLowerCase())+'.</p>' : '')+'</section>';
 
     var fora = ind.fora_lista.map(function(r){
       return '<div class="pend" style="cursor:default"><span class="pi">'+IC('down')+'</span><div><div class="pt">'+esc(r.nome)+'</div><div class="mudo peq">'+esc(empNome(r.empresa_id))+
         ' · valor '+numBR(r.valor, +r.casas)+' '+esc(r.unidade||'')+' · meta '+(r.sentido === 'menor' ? '≤ ' : '≥ ')+numBR(r.meta, +r.casas)+'</div></div>'+
         (nivel() >= 2 ? '<span class="pd"><button class="btn sm" onclick=\'rncDeIndicador('+JSON.stringify({n:r.nome, e:r.empresa_id, v:numBR(r.valor,+r.casas), m:numBR(r.meta,+r.casas), c:ind.competencia, u:r.unidade||''}).replace(/'/g,'&#39;')+')\'>Abrir RNC</button></span>' : '')+'</div>';
     }).join('');
+    var foraSec = fora ? '<section class="vg-sec"><div class="vg-cab"><h2>Indicadores fora da meta</h2><span class="q">'+mesNome(ind.competencia)+'</span></div>'+fora+'</section>' : '';
 
-    var totF = 0; fases.forEach(function(f){ totF += +(p.nc_por_status[f] || 0); });
-    h += '<div class="linha-p"><div class="cartao destaque"><div class="dest-t"><div><h3>Não conformidades em andamento</h3>'+
-        '<p class="mudo peq">'+(totF ? (gargalo ? 'A maior parte está parada em <b>'+esc(S.L.status[gargalo].toLowerCase())+'</b>' : 'Distribuídas por fase') : 'Nenhuma NC em andamento')+'</p></div>'+
-        '<div class="dest-n">'+totF+'</div></div><div class="trajeto">'+fh+'</div>'+
-        '<button class="btn sm" style="margin-top:16px" onclick="irOc(\'nc\')">Ver não conformidades</button></div>'+
-      '<div class="cartao"><h3>Com você <small>o que depende da sua ação</small></h3>'+(itens || '<div class="vazio">Nada pendente com você</div>')+'</div></div>'+
-      (fora ? '<div class="cartao"><h3>Fora da meta <small>'+mesNome(ind.competencia)+'</small></h3>'+fora+'</div>' : '');
+    var porEmp = p.por_empresa.length ? '<section class="vg-sec"><div class="vg-cab"><h2>Por empresa</h2></div><div class="tab-wrap" style="box-shadow:none;border:0"><table><thead><tr><th>Empresa</th><th class="num">NCs abertas</th><th class="num">Ações vencidas</th><th class="num">Reclamações no mês</th></tr></thead><tbody>'+
+        p.por_empresa.map(function(e){ return '<tr class="cl" onclick="filtrarEmpresa('+e.id+')"><td>'+esc(e.nome)+'</td><td class="num">'+e.nc+'</td><td class="num'+(+e.acoes_vencidas ? ' venc' : '')+'">'+e.acoes_vencidas+'</td><td class="num">'+e.rec_mes+'</td></tr>'; }).join('')+
+        '</tbody></table></div></section>' : '';
 
-    if(p.por_empresa.length){
-      h += '<div class="cartao"><h3>Por empresa</h3><div class="tab-wrap" style="box-shadow:none"><table><thead><tr><th>Empresa</th><th>RNC abertas</th><th>Ações vencidas</th><th>Reclamações no mês</th></tr></thead><tbody>'+
-        p.por_empresa.map(function(e){ return '<tr class="cl" onclick="filtrarEmpresa('+e.id+')"><td><b>'+esc(e.nome)+'</b></td><td class="num">'+e.nc+'</td><td class="num'+(+e.acoes_vencidas ? ' venc' : '')+'">'+e.acoes_vencidas+'</td><td class="num">'+e.rec_mes+'</td></tr>'; }).join('')+
-        '</tbody></table></div></div>';
-    }
-    c.innerHTML = h;
+    c.innerHTML = '<div class="vg"><div>'+comVoce+barra+foraSec+'</div><div>'+situacao+'</div></div>'+porEmp;
   }).catch(function(e){ c.classList.remove('carregando'); c.innerHTML = '<div class="erro-caixa">'+esc(e.message)+'</div>'; });
+}
+function hojeExtenso(){
+  var d = new Date(S.hoje+'T12:00:00');
+  return ['domingo','segunda','terça','quarta','quinta','sexta','sábado'][d.getDay()]+', '+d.getDate()+' de '+
+    ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'][d.getMonth()];
 }
 function kpi(v, r, d, cls, fn){ return '<div class="kpi '+cls+'" onclick="'+fn+'"><div class="v">'+v+'</div><div class="r">'+esc(r)+'</div><div class="d">'+esc(d)+'</div></div>'; }
 function pend(ic, t, d, prazo, fn){
