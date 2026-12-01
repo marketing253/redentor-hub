@@ -36,7 +36,7 @@ date_default_timezone_set('America/Sao_Paulo');
    (testes/sgi_teste.php).
    ============================================================ */
 
-define('SGI_SCHEMA', 10);
+define('SGI_SCHEMA', 11);
 define('SGI_MAX_BYTES', 25 * 1024 * 1024);
 
 class SgiErro extends Exception {}
@@ -444,6 +444,10 @@ function sgi_estrutura(SgiDb $db){
     KEY ix_sgi_falha (ip, quando)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
   if(!(int)$db->valor("SELECT COUNT(*) FROM sgi_usuarios")) sgi_migrar_usuarios($db);
+  /* Esquema 11: a senha do Hub não vale no SGI (muita gente nem sabia a
+     dela). Quem nunca criou senha no próprio SGI cria no próximo acesso. */
+  if((int)$db->valor("SELECT valor FROM sgi_config WHERE chave='schema'") < 11)
+    $db->q("UPDATE sgi_usuarios SET senha_hash='' WHERE senha_em IS NULL");
   /* Esquema 10: mapa de processos. Cada processo tem tipo (gestão,
      principal, apoio), dono, objetivo, entradas, saídas, recursos e o
      fluxograma anexado (PDF ou imagem). */
@@ -521,7 +525,7 @@ function sgi_migrar_usuarios(SgiDb $db){
     foreach($db->q($sel) as $u){
       $admin = ($u['role'] ?? '') === 'admin';
       $db->inserir('sgi_usuarios', array('id'=>(int)$u['id'], 'username'=>mb_strtolower(trim($u['username']), 'UTF-8'),
-        'name'=>$u['name'] ?: $u['username'], 'email'=>null, 'senha_hash'=>(string)($u['senha_hash'] ?? ''),
+        'name'=>$u['name'] ?: $u['username'], 'email'=>null, 'senha_hash'=>'',
         'role'=>$admin ? 'admin' : 'user', 'telefone'=>(string)($u['telefone'] ?? ''),
         'ativo'=>$admin || in_array((int)$u['id'], $acesso, true) ? 1 : 0, 'criado_em'=>sgi_agora()));
     }

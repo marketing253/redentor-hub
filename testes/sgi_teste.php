@@ -61,7 +61,14 @@ confere('convite migrado leva o acesso e o superior', $db2->valor("SELECT papel 
   && (int)$db2->valor("SELECT superior_id FROM sgi_acessos WHERE usuario_id=?", array($j['id'])) === 1
   && (int)$db2->valor("SELECT superior_id FROM sgi_acessos WHERE usuario_id=(SELECT id FROM sgi_usuarios WHERE name='Maria Souza')") === (int)$j['id']);
 confere('convites antigos apagados', !(int)$db2->valor("SELECT COUNT(*) FROM sgi_convites") && !(int)$db2->valor("SELECT COUNT(*) FROM portal_convites"));
-confere('senha do Hub continua valendo e usuário vira minúsculo', isset(sgi_login($db2, array('login'=>'CHEFE', 'senha'=>'segredo1'), 'ip')['uid']));
+confere('senha do Hub não é copiada: o 1º acesso cria a senha (e o usuário vira minúsculo)', !empty(sgi_login($db2, array('login'=>'CHEFE', 'senha'=>'segredo1'), 'ip')['criar_senha']));
+/* Banco que já tinha migrado no esquema 10 com a senha do Hub copiada. */
+$db2->q("UPDATE sgi_usuarios SET senha_hash=? WHERE username='chefe'", array(password_hash('segredo1', PASSWORD_DEFAULT)));
+$db2->q("INSERT INTO sgi_usuarios (username, name, senha_hash, senha_em, ativo) VALUES ('ja.criou', 'Já Criou', ?, ?, 1)", array(password_hash('minha123', PASSWORD_DEFAULT), date('Y-m-d H:i:s')));
+$db2->q("UPDATE sgi_config SET valor='10' WHERE chave='schema'");
+sgi_estrutura($db2);
+confere('esquema 11 apaga a senha copiada do Hub', !empty(sgi_login($db2, array('login'=>'chefe', 'senha'=>'segredo1'), 'ip')['criar_senha']));
+confere('esquema 11 mantém a senha criada no SGI', isset(sgi_login($db2, array('login'=>'ja.criou', 'senha'=>'minha123'), 'ip')['uid']));
 
 echo "Estrutura\n";
 confere('indicadores de partida', (int)$db->valor("SELECT COUNT(*) FROM sgi_indicadores") === 8);
