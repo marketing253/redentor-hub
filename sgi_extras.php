@@ -156,38 +156,6 @@ function sgi_mods_def(){
           'documentacao'=>array('Documentação', 'numero')),
         'texto'=>'Comentário', 'notas'=>true, 'abre_oc'=>true)),
 
-    /* Análise crítica pela direção (ISO 9001 9.3, 14001 9.3, 45001 9.3):
-       a reunião é o registro; as entradas da norma são os campos, e o SGI
-       sugere o texto de cada uma com os dados do período (reg_acd_dados).
-       As decisões são os itens e viram ocorrência de melhoria. */
-    'acd' => array('titulo'=>'Análise crítica', 'singular'=>'análise crítica', 'prefixo'=>'ACD',
-      'sub'=>'Análise crítica pela direção: pauta com os dados do SGI, decisões e ações',
-      'status'=>array('planejada'=>'Planejada', 'realizada'=>'Realizada', 'cancelada'=>'Cancelada'),
-      'fluxo'=>array('planejada'=>array('realizada','cancelada'), 'realizada'=>array('planejada'), 'cancelada'=>array('planejada')),
-      'data_ref'=>'Data da reunião', 'resp'=>'Coordenador', 'pauta'=>true,
-      'campos'=>array(
-        'periodo_de'=>array('Período analisado: de', 'data'),
-        'periodo_ate'=>array('Período analisado: até', 'data'),
-        'participantes'=>array('Participantes', 'longo'),
-        'e_acoes'=>array('a) Situação das ações de análises críticas anteriores', 'longo'),
-        'e_contexto'=>array('b) Mudanças em questões externas e internas', 'longo'),
-        'e_cliente'=>array('c1) Satisfação do cliente e retorno das partes interessadas', 'longo'),
-        'e_objetivos'=>array('c2) Objetivos e indicadores', 'longo'),
-        'e_processos'=>array('c3) Desempenho dos processos e conformidade', 'longo'),
-        'e_nc'=>array('c4) Não conformidades e ações corretivas', 'longo'),
-        'e_auditorias'=>array('c5) Resultados de auditorias', 'longo'),
-        'e_fornecedores'=>array('c6) Desempenho de fornecedores', 'longo'),
-        'e_recursos'=>array('d) Adequação de recursos', 'longo'),
-        'e_riscos'=>array('e) Eficácia das ações para riscos e oportunidades', 'longo'),
-        'e_melhoria'=>array('f) Oportunidades de melhoria', 'longo'),
-        'conclusao'=>array('Conclusão: o sistema de gestão continua adequado, suficiente e eficaz?', 'longo')),
-      'lista'=>array(),
-      'item'=>array('tipo'=>'decisao', 'titulo'=>'Decisões e ações', 'botao'=>'Registrar decisão',
-        'campos'=>array(
-          'saida'=>array('Tipo de decisão', 'escolha', array('melhoria'=>'Oportunidade de melhoria', 'mudanca'=>'Mudança no sistema de gestão', 'recurso'=>'Necessidade de recurso')),
-          'quem'=>array('Responsável', 'texto'),
-          'prazo'=>array('Prazo', 'data')),
-        'texto'=>'Decisão', 'abre_oc'=>true)),
   );
 }
 
@@ -204,8 +172,6 @@ function sgi_mods_perms(){
       'abrir_oc'=>'Abrir ocorrência a partir da oportunidade', 'status'=>'Mudar a situação', 'excluir'=>'Excluir oportunidade', 'pendencia_outros'=>'Ver pendências dos outros')),
     'forn'=>array('titulo'=>'Fornecedores', 'itens'=>array('cadastrar'=>'Cadastrar e editar fornecedores', 'itens'=>'Avaliar fornecedor',
       'abrir_oc'=>'Abrir NC de fornecedor', 'status'=>'Homologar ou bloquear', 'excluir'=>'Excluir fornecedor', 'pendencia_outros'=>'Ver pendências dos outros')),
-    'acd'=>array('titulo'=>'Análise crítica', 'itens'=>array('cadastrar'=>'Planejar e editar análises críticas', 'itens'=>'Registrar decisões',
-      'abrir_oc'=>'Abrir ocorrência a partir de decisão', 'status'=>'Mudar a situação', 'excluir'=>'Excluir análise crítica', 'pendencia_outros'=>'Ver pendências dos outros')),
   );
 }
 
@@ -225,7 +191,7 @@ function sgi_reg_situacao($r, $def){
   $hoje = sgi_hoje();
   $parado = array('cancelada','concluida','inativo','encerrado','bloqueado');
   if(in_array($r['status'], $parado, true) || !$r['data_ref']) return null;
-  if(in_array($r['modulo'], array('aud','acd'), true) && $r['status'] !== 'planejada') return null;
+  if($r['modulo'] === 'aud' && $r['status'] !== 'planejada') return null;
   if($r['data_ref'] < $hoje) return 'vencido';
   if($r['data_ref'] <= date('Y-m-d', strtotime('+30 days'))) return 'vencendo';
   return 'em_dia';
@@ -295,18 +261,6 @@ function sgi_reg_proxima($r, $def, $dados, $data){
 function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
   $L = sgi_listas();
   switch($acao){
-
-  /* Pauta da análise crítica: texto sugerido para cada entrada da norma
-     com o que o SGI registrou no período. b) e d) ficam para a reunião. */
-  case 'reg_acd_dados': {
-    sgi_exige_modulo($me, 'acd');
-    $emp = (int)($b['empresa_id'] ?? 0);
-    if(!$emp) sgi_erro('Escolha a empresa.');
-    sgi_empresa_ok($me, $emp);
-    $de = sgi_data($b, 'de', true, 'início do período'); $ate = sgi_data($b, 'ate', true, 'fim do período');
-    if($de > $ate) sgi_erro('O início do período é depois do fim.');
-    return array('dados'=>sgi_acd_pauta($db, $emp, $de, $ate, (int)($b['id'] ?? 0)));
-  }
 
   case 'reg_lista': {
     $mod = (string)($b['modulo'] ?? ''); $def = sgi_reg_def($mod);
@@ -403,7 +357,7 @@ function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
     if(in_array($r['status'], array('cancelada','inativo','encerrado'), true)) sgi_erro('Reabra o registro antes.');
     if($r['modulo'] === 'aud' && $r['status'] === 'planejada') sgi_erro('Inicie a auditoria (Em execução) antes de registrar constatações.');
     $dados = sgi_reg_limpar($db, $it['campos'], (array)($b['dados'] ?? array()));
-    $texto = sgi_txt($b, 'texto', 4000, in_array($r['modulo'], array('aud','acd'), true), $it['texto']);
+    $texto = sgi_txt($b, 'texto', 4000, $r['modulo'] === 'aud', $it['texto']);
     $data = sgi_data($b, 'data', !empty($it['data']), $it['data'] ?? 'data') ?: sgi_hoje();
     if($data > sgi_hoje()) sgi_erro('A data não pode ser no futuro.');
     $nota = null;
@@ -436,8 +390,6 @@ function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
       } elseif($r['modulo'] === 'forn'){
         $upd['nota'] = $nota; $upd['data_ref'] = sgi_reg_proxima($r, $def, $rd, $data);
         $txt = 'Avaliação com nota '.number_format($nota, 1, ',', '').'. '.($nota >= 7 ? 'Sugestão: homologar.' : ($nota >= 5 ? 'Sugestão: homologar com restrição.' : 'Sugestão: bloquear.'));
-      } elseif($r['modulo'] === 'acd'){
-        $txt = 'Decisão registrada ('.$it['campos']['saida'][2][$dados['saida']].'): '.mb_substr($texto, 0, 160, 'UTF-8');
       } else {
         $txt = 'Constatação: '.$def['item']['campos']['classe'][2][$dados['classe']].'.';
       }
@@ -463,14 +415,13 @@ function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
     sgi_exige_perm($me, 'nc.nova', 'leitor');
     if($i['oc_id']) sgi_erro('Já existe uma ocorrência ligada a este item.');
     $d = json_decode($i['dados'] ?: '{}', true) ?: array();
-    $tipo = in_array($r['modulo'], array('oport','acd'), true) || in_array($d['classe'] ?? '', array('oportunidade','observacao'), true) ? 'melhoria' : 'nc';
-    $origem = array('aud'=>'Auditoria interna', 'cal'=>'Processo interno', 'risco'=>'Processo interno', 'oport'=>'Sugestão de colaborador', 'forn'=>'Fornecedor', 'acd'=>'Análise crítica pela direção')[$r['modulo']];
+    $tipo = $r['modulo'] === 'oport' || in_array($d['classe'] ?? '', array('oportunidade','observacao'), true) ? 'melhoria' : 'nc';
+    $origem = array('aud'=>'Auditoria interna', 'cal'=>'Processo interno', 'risco'=>'Processo interno', 'oport'=>'Sugestão de colaborador', 'forn'=>'Fornecedor')[$r['modulo']];
     $desc = $r['numero'].' · '.$r['titulo']."\n".($i['texto'] ?: '');
     if($r['modulo'] === 'aud') $desc .= ($d['requisito'] ? "\nRequisito: ".$d['requisito'] : '').($d['evidencia'] ? "\nEvidência: ".$d['evidencia'] : '');
     if($r['modulo'] === 'forn') $desc .= "\nNota da avaliação: ".number_format((float)$i['nota'], 1, ',', '');
-    if($r['modulo'] === 'acd') $desc .= (!empty($d['quem']) ? "\nResponsável definido na reunião: ".$d['quem'] : '').(!empty($d['prazo']) ? "\nPrazo: ".date('d/m/Y', strtotime($d['prazo'])) : '');
     $grav = ($d['classe'] ?? '') === 'nc_maior' ? 'alta' : 'media';
-    $titulo = sgi_txt($b, 'titulo', 200) ?: mb_substr(($r['modulo'] === 'aud' ? 'Auditoria '.$r['numero'].': ' : ($r['modulo'] === 'acd' ? 'Análise crítica '.$r['numero'].': ' : $r['numero'].': ')).($i['texto'] ?: $r['titulo']), 0, 200, 'UTF-8');
+    $titulo = sgi_txt($b, 'titulo', 200) ?: mb_substr(($r['modulo'] === 'aud' ? 'Auditoria '.$r['numero'].': ' : $r['numero'].': ').($i['texto'] ?: $r['titulo']), 0, 200, 'UTF-8');
     $c = sgi_oc_campos($db, array('titulo'=>$titulo, 'descricao'=>$desc, 'origem'=>$origem, 'gravidade'=>$grav, 'processo'=>$r['processo']), $tipo);
     list($novo, $numero) = sgi_oc_criar($db, $me, $r['empresa_id'], $tipo, $c);
     $db->atualizar('sgi_reg_itens', array('oc_id'=>$novo), $i['id']);
@@ -494,117 +445,6 @@ function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
   sgi_erro('Ação desconhecida: '.$acao);
 }
 
-/* ── Pauta automática da análise crítica ── */
-function sgi_acd_pauta(SgiDb $db, $emp, $de, $ate, $id_atual = 0){
-  $f = function($d){ return date('d/m/Y', strtotime($d)); };
-  $n = function($v, $casas = 1){ return number_format((float)$v, $casas, ',', '.'); };
-  $ateFim = $ate.' 23:59:59';
-  $hoje = sgi_hoje();
-  $L = sgi_listas();
-  $out = array();
-
-  /* a) Ações de análises anteriores */
-  $ant = $db->linha("SELECT * FROM sgi_reg WHERE modulo='acd' AND empresa_id=? AND id<>? AND status='realizada' ORDER BY data_ref DESC, id DESC LIMIT 1", array($emp, $id_atual));
-  if($ant){
-    $its = $db->q("SELECT i.texto, i.dados, o.numero, o.status FROM sgi_reg_itens i LEFT JOIN sgi_ocorrencias o ON o.id=i.oc_id WHERE i.reg_id=? ORDER BY i.id", array((int)$ant['id']));
-    $t = 'Análise anterior: '.$ant['numero'].($ant['data_ref'] ? ' de '.$f($ant['data_ref']) : '').' — '.count($its).' decisão(ões).';
-    $feitas = 0;
-    foreach($its as $i){
-      $d = json_decode($i['dados'] ?: '{}', true) ?: array();
-      $sit = $i['numero'] ? $i['numero'].' · '.($L['status'][$i['status']] ?? $i['status']) : 'sem ocorrência aberta';
-      if(in_array($i['status'], array('encerrada'), true)) $feitas++;
-      $t .= "\n• ".mb_substr((string)$i['texto'], 0, 160, 'UTF-8').(!empty($d['prazo']) ? ' (prazo '.$f($d['prazo']).')' : '').' — '.$sit;
-    }
-    if($its) $t .= "\nConcluídas: ".$feitas.' de '.count($its).'.';
-    $out['e_acoes'] = $t;
-  } else $out['e_acoes'] = 'Primeira análise crítica registrada no SGI para esta empresa.';
-
-  /* c1) Reclamações */
-  $rec = $db->linha("SELECT COUNT(*) total, SUM(CASE WHEN status IN ('encerrada','cancelada') THEN 1 ELSE 0 END) fechadas
-    FROM sgi_ocorrencias WHERE empresa_id=? AND tipo='reclamacao' AND criado_em BETWEEN ? AND ?", array($emp, $de, $ateFim));
-  $t = 'Reclamações registradas no período: '.(int)$rec['total'].' ('.(int)$rec['fechadas'].' encerradas, '.((int)$rec['total'] - (int)$rec['fechadas']).' em aberto).';
-  $can = $db->q("SELECT canal, COUNT(*) n FROM sgi_ocorrencias WHERE empresa_id=? AND tipo='reclamacao' AND criado_em BETWEEN ? AND ? AND canal IS NOT NULL AND canal<>'' GROUP BY canal ORDER BY n DESC", array($emp, $de, $ateFim));
-  if($can) $t .= "\nPor canal: ".implode(', ', array_map(function($c){ return $c['canal'].' '.$c['n']; }, $can)).'.';
-  $out['e_cliente'] = $t;
-
-  /* c2) Indicadores */
-  $c0 = substr($de, 0, 7); $c1 = substr($ate, 0, 7);
-  $linhas = array(); $comValor = 0; $fora = 0;
-  foreach($db->q("SELECT * FROM sgi_indicadores WHERE ativo=1 ORDER BY ordem, nome") as $ind){
-    $vals = $db->q("SELECT competencia, valor FROM sgi_ind_valores WHERE indicador_id=? AND empresa_id=? AND competencia BETWEEN ? AND ? ORDER BY competencia",
-                   array((int)$ind['id'], $emp, $c0, $c1));
-    if(!$vals) continue;
-    $comValor++;
-    if($ind['meta'] === null){ $linhas[] = '• '.$ind['nome'].': '.count($vals).' mês(es) lançados, sem meta.'; continue; }
-    $ok = 0;
-    foreach($vals as $v) if($ind['sentido'] === 'menor' ? (float)$v['valor'] <= (float)$ind['meta'] : (float)$v['valor'] >= (float)$ind['meta']) $ok++;
-    $ult = end($vals);
-    if($ok < count($vals)) $fora++;
-    $linhas[] = '• '.$ind['nome'].': '.$ok.' de '.count($vals).' mês(es) na meta ('.($ind['sentido'] === 'menor' ? '≤ ' : '≥ ').$n($ind['meta'], (int)$ind['casas']).
-      '); último '.substr($ult['competencia'], 5, 2).'/'.substr($ult['competencia'], 0, 4).': '.$n($ult['valor'], (int)$ind['casas']).'.';
-  }
-  $out['e_objetivos'] = $comValor ? $comValor.' indicador(es) com resultado no período; '.$fora.' ficaram fora da meta em algum mês.'."\n".implode("\n", $linhas)
-                                  : 'Nenhum resultado de indicador lançado no período.';
-
-  /* c3) Processos e conformidade */
-  $docVenc = (int)$db->valor("SELECT COUNT(*) FROM sgi_documentos WHERE status='vigente' AND (empresa_id=? OR empresa_id IS NULL) AND revisar_em IS NOT NULL AND revisar_em < ?", array($emp, $hoje));
-  $docVig = (int)$db->valor("SELECT COUNT(*) FROM sgi_documentos WHERE status='vigente' AND (empresa_id=? OR empresa_id IS NULL)", array($emp));
-  $calV = (int)$db->valor("SELECT COUNT(*) FROM sgi_reg WHERE modulo='cal' AND empresa_id=? AND status IN ('ativo','reprovado') AND data_ref IS NOT NULL AND data_ref < ?", array($emp, $hoje));
-  $calT = (int)$db->valor("SELECT COUNT(*) FROM sgi_reg WHERE modulo='cal' AND empresa_id=? AND status<>'inativo'", array($emp));
-  $out['e_processos'] = 'Documentos vigentes: '.$docVig.'; com revisão vencida: '.$docVenc.'.'."\n".'Instrumentos de medição: '.$calT.'; com calibração vencida: '.$calV.'.';
-
-  /* c4) Não conformidades */
-  $nc = $db->linha("SELECT COUNT(*) total, SUM(CASE WHEN gravidade IN ('alta','critica') THEN 1 ELSE 0 END) graves FROM sgi_ocorrencias
-    WHERE empresa_id=? AND tipo='nc' AND criado_em BETWEEN ? AND ?", array($emp, $de, $ateFim));
-  $enc = (int)$db->valor("SELECT COUNT(*) FROM sgi_ocorrencias WHERE empresa_id=? AND tipo='nc' AND status='encerrada' AND encerrada_em BETWEEN ? AND ?", array($emp, $de, $ateFim));
-  $abertas = (int)$db->valor("SELECT COUNT(*) FROM sgi_ocorrencias WHERE empresa_id=? AND tipo='nc' AND status NOT IN ('encerrada','cancelada')", array($emp));
-  $atr = (int)$db->valor("SELECT COUNT(*) FROM sgi_acoes a JOIN sgi_ocorrencias o ON o.id=a.ocorrencia_id WHERE o.empresa_id=? AND a.status='pendente' AND a.prazo < ?", array($emp, $hoje));
-  $t = 'NC abertas no período: '.(int)$nc['total'].' ('.(int)$nc['graves'].' de gravidade alta ou crítica). Encerradas no período: '.$enc.'.'."\n".
-       'Em aberto hoje: '.$abertas.'. Ações de plano em atraso: '.$atr.'.';
-  $orig = $db->q("SELECT origem, COUNT(*) n FROM sgi_ocorrencias WHERE empresa_id=? AND tipo='nc' AND criado_em BETWEEN ? AND ? AND origem IS NOT NULL AND origem<>'' GROUP BY origem ORDER BY n DESC LIMIT 5", array($emp, $de, $ateFim));
-  if($orig) $t .= "\nPrincipais origens: ".implode(', ', array_map(function($o){ return $o['origem'].' '.$o['n']; }, $orig)).'.';
-  $out['e_nc'] = $t;
-
-  /* c5) Auditorias */
-  $auds = $db->q("SELECT id, numero, titulo, status, data_ref FROM sgi_reg WHERE modulo='aud' AND empresa_id=? AND data_ref BETWEEN ? AND ? ORDER BY data_ref", array($emp, $de, $ate));
-  if($auds){
-    $def = sgi_mods_def()['aud'];
-    list($inA, $pA) = sgi_in(array_map(function($a){ return (int)$a['id']; }, $auds));
-    $cl = array();
-    foreach($db->q("SELECT dados FROM sgi_reg_itens WHERE tipo='constatacao' AND reg_id IN $inA", $pA) as $i){
-      $d = json_decode($i['dados'] ?: '{}', true) ?: array(); $k = $d['classe'] ?? ''; if($k) $cl[$k] = ($cl[$k] ?? 0) + 1;
-    }
-    $t = count($auds).' auditoria(s) no período:'."\n".implode("\n", array_map(function($a) use ($def, $f){ return '• '.$a['numero'].' '.$a['titulo'].' ('.$f($a['data_ref']).') — '.$def['status'][$a['status']]; }, $auds));
-    if($cl) $t .= "\nConstatações: ".implode(', ', array_map(function($k) use ($def, $cl){ return $def['item']['campos']['classe'][2][$k].' '.$cl[$k]; }, array_keys($cl))).'.';
-    $out['e_auditorias'] = $t;
-  } else $out['e_auditorias'] = 'Nenhuma auditoria com data no período.';
-
-  /* c6) Fornecedores */
-  $av = $db->linha("SELECT COUNT(*) n, AVG(i.nota) media FROM sgi_reg_itens i JOIN sgi_reg r ON r.id=i.reg_id
-    WHERE r.modulo='forn' AND r.empresa_id=? AND i.tipo='avaliacao' AND i.data BETWEEN ? AND ?", array($emp, $de, $ate));
-  $st = array(); foreach($db->q("SELECT status, COUNT(*) n FROM sgi_reg WHERE modulo='forn' AND empresa_id=? GROUP BY status", array($emp)) as $x) $st[$x['status']] = (int)$x['n'];
-  $fd = sgi_mods_def()['forn'];
-  $out['e_fornecedores'] = 'Avaliações no período: '.(int)$av['n'].($av['n'] ? ' (nota média '.$n($av['media']).')' : '').'.'.
-    ($st ? "\nSituação atual: ".implode(', ', array_map(function($k) use ($fd, $st){ return $fd['status'][$k].' '.$st[$k]; }, array_keys($st))).'.' : "\nNenhum fornecedor cadastrado no SGI.");
-
-  /* e) Riscos e oportunidades */
-  $niv = array('baixo'=>0, 'medio'=>0, 'alto'=>0, 'critico'=>0); $ativos = 0;
-  foreach($db->q("SELECT nota FROM sgi_reg WHERE modulo='risco' AND empresa_id=? AND status<>'encerrado'", array($emp)) as $x){
-    $ativos++; $k = sgi_reg_nivel_matriz($x['nota']); if($k) $niv[$k]++;
-  }
-  $reav = (int)$db->valor("SELECT COUNT(*) FROM sgi_reg_itens i JOIN sgi_reg r ON r.id=i.reg_id WHERE r.modulo='risco' AND r.empresa_id=? AND i.data BETWEEN ? AND ?", array($emp, $de, $ate));
-  $opImp = (int)$db->valor("SELECT COUNT(*) FROM sgi_reg WHERE modulo='oport' AND empresa_id=? AND status='monitorado'", array($emp));
-  $opAnd = (int)$db->valor("SELECT COUNT(*) FROM sgi_reg WHERE modulo='oport' AND empresa_id=? AND status='tratamento'", array($emp));
-  $out['e_riscos'] = 'Riscos ativos: '.$ativos.' (crítico '.$niv['critico'].', alto '.$niv['alto'].', médio '.$niv['medio'].', baixo '.$niv['baixo'].'). Reavaliações no período: '.$reav.'.'."\n".
-    'Oportunidades: '.$opImp.' implantada(s), '.$opAnd.' em implantação.';
-
-  /* f) Melhorias */
-  $mel = (int)$db->valor("SELECT COUNT(*) FROM sgi_ocorrencias WHERE empresa_id=? AND tipo='melhoria' AND criado_em BETWEEN ? AND ?", array($emp, $de, $ateFim));
-  $opAb = (int)$db->valor("SELECT COUNT(*) FROM sgi_reg WHERE modulo='oport' AND empresa_id=? AND status='aberto'", array($emp));
-  $out['e_melhoria'] = 'Melhorias registradas no período: '.$mel.'. Oportunidades identificadas ainda não avaliadas: '.$opAb.'.';
-  return $out;
-}
-
 /* Pendências dos módulos novos para o painel ("Com você"). */
 function sgi_reg_pendencias(SgiDb $db, $me){
   $out = array(); $def = sgi_mods_def();
@@ -612,11 +452,12 @@ function sgi_reg_pendencias(SgiDb $db, $me){
   $lim = date('Y-m-d', strtotime('+30 days'));
   foreach($db->q("SELECT id, modulo, numero, titulo, status, data_ref FROM sgi_reg WHERE responsavel_id=? AND empresa_id IN $in
                   AND data_ref IS NOT NULL AND data_ref <= ? ORDER BY data_ref", array_merge(array($me['id']), $p, array($lim))) as $r){
+    if(!isset($def[$r['modulo']])) continue;
     if(!empty($me['mods_off']) && in_array($r['modulo'], $me['mods_off'], true)) continue;
     if(!sgi_pode_modulo($me, $r['modulo'])) continue;
     $r['situacao'] = sgi_reg_situacao($r, $def[$r['modulo']]);
     if(!$r['situacao']) continue;
-    $acao = array('aud'=>'Realizar auditoria', 'cal'=>'Calibrar', 'risco'=>'Reavaliar risco', 'oport'=>'Revisar oportunidade', 'forn'=>'Avaliar fornecedor', 'acd'=>'Realizar análise crítica')[$r['modulo']];
+    $acao = array('aud'=>'Realizar auditoria', 'cal'=>'Calibrar', 'risco'=>'Reavaliar risco', 'oport'=>'Revisar oportunidade', 'forn'=>'Avaliar fornecedor')[$r['modulo']];
     $out[] = array('id'=>(int)$r['id'], 'modulo'=>$r['modulo'], 'numero'=>$r['numero'], 'titulo'=>$r['titulo'], 'acao'=>$acao, 'prazo'=>$r['data_ref']);
   }
   return $out;

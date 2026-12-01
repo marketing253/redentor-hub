@@ -45,7 +45,6 @@ define('SGI_MAX_BYTES', 25 * 1024 * 1024);
 class SgiErro extends Exception {}
 function sgi_erro($m){ throw new SgiErro($m); }
 require_once __DIR__.'/sgi_extras.php';
-require_once __DIR__.'/sgi_trein.php';
 
 /* ══════════════ BANCO ══════════════ */
 
@@ -452,34 +451,11 @@ function sgi_estrutura(SgiDb $db){
      dela). Quem nunca criou senha no próprio SGI cria no próximo acesso. */
   if((int)$db->valor("SELECT valor FROM sgi_config WHERE chave='schema'") < 11)
     $db->q("UPDATE sgi_usuarios SET senha_hash='' WHERE senha_em IS NULL");
-  /* Esquema 12: módulo Análise crítica. Cada nível ganha nele o mesmo
-     que já tinha em Auditorias (quem planeja auditoria planeja reunião). */
-  if((int)$db->valor("SELECT valor FROM sgi_config WHERE chave='schema'") < 12){
-    foreach($db->q("SELECT id, permissoes FROM sgi_niveis") as $nv){
-      $p = json_decode($nv['permissoes'] ?: '[]', true) ?: array(); $novas = $p;
-      foreach($p as $k) if(strpos($k, 'aud.') === 0 && !in_array('acd.'.substr($k, 4), $p, true)) $novas[] = 'acd.'.substr($k, 4);
-      $novas = sgi_limpar_perms($novas);
-      if(count($novas) !== count($p)) $db->q("UPDATE sgi_niveis SET permissoes=? WHERE id=?", array(json_encode($novas), (int)$nv['id']));
-    }
-  }
   /* Esquema 13: conta sem senha deixa de ficar aberta. Quem ainda não tem
      senha recebe a de primeiro acesso (12345678) e troca ao entrar. */
   try { $db->ddl("ALTER TABLE sgi_usuarios ADD COLUMN trocar_senha TINYINT(1) NOT NULL DEFAULT 0"); } catch(Throwable $e){}
   if((int)$db->valor("SELECT valor FROM sgi_config WHERE chave='schema'") < 13)
     $db->q("UPDATE sgi_usuarios SET senha_hash=?, trocar_senha=1 WHERE senha_hash=''", array(password_hash(SGI_SENHA_INICIAL, PASSWORD_DEFAULT)));
-  /* Esquema 14: Treinamentos. Cada nível ganha no módulo o equivalente ao
-     que tinha em Auditorias. */
-  sgi_trein_estrutura($db);
-  if((int)$db->valor("SELECT valor FROM sgi_config WHERE chave='schema'") < 14){
-    $mapa = array('aud._modulo'=>array('trein._modulo'), 'aud.cadastrar'=>array('trein.cadastrar','trein.turmas'), 'aud.itens'=>array('trein.turmas'),
-                  'aud.status'=>array('trein.eficacia'), 'aud.excluir'=>array('trein.excluir'));
-    foreach($db->q("SELECT id, permissoes FROM sgi_niveis") as $nv){
-      $p = json_decode($nv['permissoes'] ?: '[]', true) ?: array(); $novas = $p;
-      foreach($mapa as $de => $para) if(in_array($de, $p, true)) $novas = array_merge($novas, $para);
-      $novas = sgi_limpar_perms(array_values(array_unique($novas)));
-      if(count($novas) !== count($p)) $db->q("UPDATE sgi_niveis SET permissoes=? WHERE id=?", array(json_encode($novas), (int)$nv['id']));
-    }
-  }
   /* Esquema 10: mapa de processos. Cada processo tem tipo (gestão,
      principal, apoio), dono, objetivo, entradas, saídas, recursos e o
      fluxograma anexado (PDF ou imagem). */
@@ -510,7 +486,7 @@ function sgi_listas(){
       'reclamacao' => 'Reclamação de passageiro',
       'melhoria'   => 'Oportunidade de melhoria',
     ),
-    'origens' => array('Auditoria interna', 'Auditoria externa', 'Análise crítica pela direção', 'Reclamação de cliente',
+    'origens' => array('Auditoria interna', 'Auditoria externa', 'Reclamação de cliente',
       'Inspeção / fiscalização', 'Indicador fora da meta', 'Processo interno', 'Fornecedor',
       'Acidente / incidente', 'Sugestão de colaborador', 'Requisito legal'),
     'canais' => array('SAC / telefone', '156 / Prefeitura', 'URBS', 'E-mail', 'Redes sociais',
@@ -711,12 +687,12 @@ function sgi_permissoes(){
       'excluir'=>'Excluir ocorrência', 'acoes_iniciais'=>'Responsável por ações iniciais', 'consulta'=>'Acesso à consulta',
       'visao_geral'=>'Acesso à visão geral', 'planejamento'=>'Planejamento anual', 'cancelar'=>'Cancelar',
       'alterar_plano'=>'Sempre alterar o plano de ação', 'total'=>'Acesso total ao módulo')),
-  ) + sgi_mods_perms() + sgi_trein_perms();
+  ) + sgi_mods_perms();
 }
 /* Módulos que o administrador pode ligar e desligar em Configurações. */
 function sgi_modulos_lista(){
   return array('doc'=>'Documentos', 'ind'=>'Indicadores', 'nc'=>'Não conformidades', 'aud'=>'Auditorias',
-               'cal'=>'Calibração', 'risco'=>'Riscos', 'oport'=>'Oportunidades', 'forn'=>'Fornecedores', 'acd'=>'Análise crítica', 'trein'=>'Treinamentos');
+               'cal'=>'Calibração', 'risco'=>'Riscos', 'oport'=>'Oportunidades', 'forn'=>'Fornecedores');
 }
 function sgi_todas_perms(){
   $r = array();
@@ -807,7 +783,7 @@ function sgi_cfg(SgiDb $db){
     'ishikawa'=>'Método|Máquina|Mão de obra|Material|Meio ambiente|Medição', 'doc_revisao'=>'numero',
     'doc_restricao_obrigatoria'=>'0', 'ind_dias_pendencia'=>'0', 'ind_bsc'=>'0',
     'doc_prefixos'=>json_encode(sgi_prefixos_padrao(), JSON_UNESCAPED_UNICODE),
-    'mod_doc'=>'1', 'mod_ind'=>'1', 'mod_nc'=>'1', 'mod_aud'=>'1', 'mod_cal'=>'1', 'mod_risco'=>'1', 'mod_oport'=>'1', 'mod_forn'=>'1', 'mod_acd'=>'1', 'mod_trein'=>'1');
+    'mod_doc'=>'1', 'mod_ind'=>'1', 'mod_nc'=>'1', 'mod_aud'=>'1', 'mod_cal'=>'1', 'mod_risco'=>'1', 'mod_oport'=>'1', 'mod_forn'=>'1');
 }
 
 function sgi_nivel($papel){ return array('leitor'=>1, 'membro'=>2, 'gestor'=>3)[$papel] ?? 0; }
@@ -2365,7 +2341,6 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
 
   }
   if(strpos($acao, 'reg_') === 0) return sgi_reg_executar($db, $me, $acao, $b, $arquivos);
-  if(strpos($acao, 'tr_') === 0) return sgi_trein_executar($db, $me, $acao, $b, $arquivos);
   sgi_erro('Ação desconhecida: '.$acao);
 }
 
@@ -2476,11 +2451,6 @@ function sgi_arquivo_permitido(SgiDb $db, $uid, $tipo, $id, $modo = 'ver'){
   }
   $a = $db->linha("SELECT * FROM sgi_anexos WHERE id=?", array((int)$id));
   if(!$a) sgi_erro('Arquivo não encontrado.');
-  if($a['ref_tipo'] === 'turma'){
-    sgi_exige_modulo($me, 'trein');
-    sgi_tr_turma($db, $me, $a['ref_id']);
-    return $a;
-  }
   if($a['ref_tipo'] === 'reg_item'){
     $i = $db->linha("SELECT reg_id FROM sgi_reg_itens WHERE id=?", array((int)$a['ref_id']));
     if(!$i) sgi_erro('Arquivo não encontrado.');
