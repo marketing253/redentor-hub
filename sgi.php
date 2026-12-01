@@ -36,7 +36,10 @@ date_default_timezone_set('America/Sao_Paulo');
    (testes/sgi_teste.php).
    ============================================================ */
 
-define('SGI_SCHEMA', 11);
+define('SGI_SCHEMA', 13);
+/* Senha de primeiro acesso (e de quando o gestor reseta). Quem entra com
+   ela é obrigado a criar a própria senha antes de continuar. */
+define('SGI_SENHA_INICIAL', '12345678');
 define('SGI_MAX_BYTES', 25 * 1024 * 1024);
 
 class SgiErro extends Exception {}
@@ -448,6 +451,21 @@ function sgi_estrutura(SgiDb $db){
      dela). Quem nunca criou senha no próprio SGI cria no próximo acesso. */
   if((int)$db->valor("SELECT valor FROM sgi_config WHERE chave='schema'") < 11)
     $db->q("UPDATE sgi_usuarios SET senha_hash='' WHERE senha_em IS NULL");
+  /* Esquema 12: módulo Análise crítica. Cada nível ganha nele o mesmo
+     que já tinha em Auditorias (quem planeja auditoria planeja reunião). */
+  if((int)$db->valor("SELECT valor FROM sgi_config WHERE chave='schema'") < 12){
+    foreach($db->q("SELECT id, permissoes FROM sgi_niveis") as $nv){
+      $p = json_decode($nv['permissoes'] ?: '[]', true) ?: array(); $novas = $p;
+      foreach($p as $k) if(strpos($k, 'aud.') === 0 && !in_array('acd.'.substr($k, 4), $p, true)) $novas[] = 'acd.'.substr($k, 4);
+      $novas = sgi_limpar_perms($novas);
+      if(count($novas) !== count($p)) $db->q("UPDATE sgi_niveis SET permissoes=? WHERE id=?", array(json_encode($novas), (int)$nv['id']));
+    }
+  }
+  /* Esquema 13: conta sem senha deixa de ficar aberta. Quem ainda não tem
+     senha recebe a de primeiro acesso (12345678) e troca ao entrar. */
+  try { $db->ddl("ALTER TABLE sgi_usuarios ADD COLUMN trocar_senha TINYINT(1) NOT NULL DEFAULT 0"); } catch(Throwable $e){}
+  if((int)$db->valor("SELECT valor FROM sgi_config WHERE chave='schema'") < 13)
+    $db->q("UPDATE sgi_usuarios SET senha_hash=?, trocar_senha=1 WHERE senha_hash=''", array(password_hash(SGI_SENHA_INICIAL, PASSWORD_DEFAULT)));
   /* Esquema 10: mapa de processos. Cada processo tem tipo (gestão,
      principal, apoio), dono, objetivo, entradas, saídas, recursos e o
      fluxograma anexado (PDF ou imagem). */
@@ -478,7 +496,7 @@ function sgi_listas(){
       'reclamacao' => 'Reclamação de passageiro',
       'melhoria'   => 'Oportunidade de melhoria',
     ),
-    'origens' => array('Auditoria interna', 'Auditoria externa', 'Reclamação de cliente',
+    'origens' => array('Auditoria interna', 'Auditoria externa', 'Análise crítica pela direção', 'Reclamação de cliente',
       'Inspeção / fiscalização', 'Indicador fora da meta', 'Processo interno', 'Fornecedor',
       'Acidente / incidente', 'Sugestão de colaborador', 'Requisito legal'),
     'canais' => array('SAC / telefone', '156 / Prefeitura', 'URBS', 'E-mail', 'Redes sociais',
@@ -581,14 +599,15 @@ function sgi_achar_login(SgiDb $db, $login){
   return $db->linha("SELECT * FROM sgi_usuarios WHERE ativo=1 AND (LOWER(username)=? OR LOWER(email)=?) ORDER BY id LIMIT 1", array($login, $login));
 }
 
-/* Entrar: usuário ou e-mail + senha. Sem senha cadastrada (primeiro
-   acesso ou o administrador pediu uma nova), devolve criar_senha. */
+/* Entrar: usuário ou e-mail + senha. Com a senha de primeiro acesso, ou
+   quando o gestor pediu a troca, a senha confere mas a pessoa ainda não
+   entra: devolve criar_senha e ela cria a nova (sgi_criar_senha). */
 function sgi_login(SgiDb $db, $b, $ip){
   sgi_login_travado($db, $ip);
   $u = sgi_achar_login($db, $b['login'] ?? '');
-  if(!$u) sgi_login_falhou($db, $ip, 'Usuário, e-mail ou senha incorretos.');
-  if($u['senha_hash'] === '') return array('criar_senha'=>true, 'nome'=>$u['name']);
-  if(!password_verify((string)($b['senha'] ?? ''), $u['senha_hash'])) sgi_login_falhou($db, $ip, 'Usuário, e-mail ou senha incorretos.');
+  if(!$u || $u['senha_hash'] === '' || !password_verify((string)($b['senha'] ?? ''), $u['senha_hash']))
+    sgi_login_falhou($db, $ip, 'Usuário, e-mail ou senha incorretos.');
+  if((int)($u['trocar_senha'] ?? 0)) return array('criar_senha'=>true, 'nome'=>$u['name'], 'primeiro'=>$u['senha_em'] === null);
   if(password_needs_rehash($u['senha_hash'], PASSWORD_DEFAULT))
     $db->q("UPDATE sgi_usuarios SET senha_hash=? WHERE id=?", array(password_hash((string)$b['senha'], PASSWORD_DEFAULT), (int)$u['id']));
   return array('uid'=>(int)$u['id'], 'user'=>sgi_usuario_publico($u));
@@ -601,11 +620,15 @@ function sgi_senha_valida($s1, $s2){
 function sgi_criar_senha(SgiDb $db, $b, $ip){
   sgi_login_travado($db, $ip);
   $u = sgi_achar_login($db, $b['login'] ?? '');
-  if(!$u) sgi_login_falhou($db, $ip, 'Usuário ou e-mail não encontrado.');
-  if($u['senha_hash'] !== '') sgi_erro('Este usuário já tem senha. Entre com ela ou peça uma nova ao administrador.');
+  $atual = (string)($b['atual'] ?? '');
+  if(!$u || $u['senha_hash'] === '' || !password_verify($atual, $u['senha_hash']))
+    sgi_login_falhou($db, $ip, 'Usuário, e-mail ou senha incorretos.');
+  if(!(int)($u['trocar_senha'] ?? 0)) sgi_erro('Esta senha já é a definitiva. Para trocar, entre e use "Trocar minha senha".');
   $s = (string)($b['senha'] ?? '');
   sgi_senha_valida($s, (string)($b['senha2'] ?? ''));
-  $db->q("UPDATE sgi_usuarios SET senha_hash=?, senha_em=? WHERE id=? AND senha_hash=''", array(password_hash($s, PASSWORD_DEFAULT), sgi_agora(), (int)$u['id']));
+  if($s === SGI_SENHA_INICIAL) sgi_erro('Escolha uma senha diferente da senha de primeiro acesso.');
+  if($s === $atual) sgi_erro('A senha nova precisa ser diferente da atual.');
+  $db->q("UPDATE sgi_usuarios SET senha_hash=?, senha_em=?, trocar_senha=0 WHERE id=?", array(password_hash($s, PASSWORD_DEFAULT), sgi_agora(), (int)$u['id']));
   return array('uid'=>(int)$u['id'], 'user'=>sgi_usuario_publico($u));
 }
 function sgi_sessao_usuario(SgiDb $db, $uid){
@@ -680,7 +703,7 @@ function sgi_permissoes(){
 /* Módulos que o administrador pode ligar e desligar em Configurações. */
 function sgi_modulos_lista(){
   return array('doc'=>'Documentos', 'ind'=>'Indicadores', 'nc'=>'Não conformidades', 'aud'=>'Auditorias',
-               'cal'=>'Calibração', 'risco'=>'Riscos', 'oport'=>'Oportunidades', 'forn'=>'Fornecedores');
+               'cal'=>'Calibração', 'risco'=>'Riscos', 'oport'=>'Oportunidades', 'forn'=>'Fornecedores', 'acd'=>'Análise crítica');
 }
 function sgi_todas_perms(){
   $r = array();
@@ -771,7 +794,7 @@ function sgi_cfg(SgiDb $db){
     'ishikawa'=>'Método|Máquina|Mão de obra|Material|Meio ambiente|Medição', 'doc_revisao'=>'numero',
     'doc_restricao_obrigatoria'=>'0', 'ind_dias_pendencia'=>'0', 'ind_bsc'=>'0',
     'doc_prefixos'=>json_encode(sgi_prefixos_padrao(), JSON_UNESCAPED_UNICODE),
-    'mod_doc'=>'1', 'mod_ind'=>'1', 'mod_nc'=>'1', 'mod_aud'=>'1', 'mod_cal'=>'1', 'mod_risco'=>'1', 'mod_oport'=>'1', 'mod_forn'=>'1');
+    'mod_doc'=>'1', 'mod_ind'=>'1', 'mod_nc'=>'1', 'mod_aud'=>'1', 'mod_cal'=>'1', 'mod_risco'=>'1', 'mod_oport'=>'1', 'mod_forn'=>'1', 'mod_acd'=>'1');
 }
 
 function sgi_nivel($papel){ return array('leitor'=>1, 'membro'=>2, 'gestor'=>3)[$papel] ?? 0; }
@@ -2221,15 +2244,17 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     if($db->valor("SELECT id FROM sgi_usuarios WHERE LOWER(email)=? AND id<>? AND ativo=1", array($email, $id))) sgi_erro('Já existe alguém com o e-mail '.$email.'.');
     $dados = array('name'=>$nome, 'username'=>$login, 'email'=>$email, 'role'=>$admin ? 'admin' : 'user', 'ativo'=>1);
     if($atual){
-      if(!(int)$atual['ativo']) $dados['senha_hash'] = '';
+      if(!(int)$atual['ativo']){ $dados['senha_hash'] = password_hash(SGI_SENHA_INICIAL, PASSWORD_DEFAULT); $dados['trocar_senha'] = 1; $dados['senha_em'] = null; }
       $db->atualizar('sgi_usuarios', $dados, $id);
     } else {
-      $id = $db->inserir('sgi_usuarios', $dados + array('senha_hash'=>'', 'telefone'=>'', 'criado_em'=>sgi_agora()));
+      $id = $db->inserir('sgi_usuarios', $dados + array('senha_hash'=>password_hash(SGI_SENHA_INICIAL, PASSWORD_DEFAULT), 'trocar_senha'=>1, 'telefone'=>'', 'criado_em'=>sgi_agora()));
     }
-    return array('id'=>$id, 'sem_senha'=>(string)$db->valor("SELECT senha_hash FROM sgi_usuarios WHERE id=?", array($id)) === '');
+    return array('id'=>$id, 'trocar'=>(bool)(int)$db->valor("SELECT trocar_senha FROM sgi_usuarios WHERE id=?", array($id)));
   }
 
-  /* "Solicitar nova senha": apaga a senha; a pessoa cria outra ao entrar. */
+  /* "Resetar senha": volta para a de primeiro acesso (12345678) e a pessoa
+     troca ao entrar. "Pedir troca" (troca=1) mantém a senha atual e só
+     obriga a criar outra no próximo acesso. */
   case 'usuario_nova_senha': {
     sgi_exige_perm($me, 'geral.usuarios', 'gestor');
     $id = (int)($b['id'] ?? 0);
@@ -2237,7 +2262,8 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     if(!$u) sgi_erro('Usuário não encontrado.');
     if($id === (int)$me['id']) sgi_erro('Para a sua própria senha, use "Trocar minha senha".');
     if($u['role'] === 'admin' && empty($me['admin_hub'])) sgi_erro('Só um administrador do SGI pede nova senha para outro administrador.');
-    $db->q("UPDATE sgi_usuarios SET senha_hash='', senha_em=NULL WHERE id=?", array($id));
+    if(!empty($b['troca'])) $db->q("UPDATE sgi_usuarios SET trocar_senha=1 WHERE id=?", array($id));
+    else $db->q("UPDATE sgi_usuarios SET senha_hash=?, senha_em=NULL, trocar_senha=1 WHERE id=?", array(password_hash(SGI_SENHA_INICIAL, PASSWORD_DEFAULT), $id));
     return array();
   }
 
@@ -2276,10 +2302,10 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
   case 'acessos_lista': {
     sgi_exige_perm($me, 'geral.usuarios', 'gestor');
     $r = array();
-    foreach($db->q("SELECT u.id, u.name, u.username, u.email, u.role, u.senha_hash, a.papel, a.empresas, a.nivel_id, a.superior_id FROM sgi_usuarios u
+    foreach($db->q("SELECT u.id, u.name, u.username, u.email, u.role, u.senha_hash, u.trocar_senha, u.senha_em, a.papel, a.empresas, a.nivel_id, a.superior_id FROM sgi_usuarios u
                     LEFT JOIN sgi_acessos a ON a.usuario_id=u.id WHERE u.ativo=1 ORDER BY u.name") as $u){
       $r[] = array('id'=>(int)$u['id'], 'nome'=>$u['name'] ?: $u['username'], 'usuario'=>$u['username'], 'email'=>$u['email'],
-        'sem_senha'=>$u['senha_hash'] === '',
+        'trocar'=>(bool)(int)$u['trocar_senha'], 'provisoria'=>(bool)(int)$u['trocar_senha'] && $u['senha_em'] === null,
         'admin_hub'=>$u['role'] === 'admin', 'papel'=>$u['role'] === 'admin' ? 'gestor' : $u['papel'],
         'nivel_id'=>$u['nivel_id'] ? (int)$u['nivel_id'] : null, 'superior_id'=>$u['superior_id'] ? (int)$u['superior_id'] : null,
         'empresas'=>array_map('intval', (array)json_decode($u['empresas'] ?: '[]', true)));

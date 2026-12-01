@@ -56,18 +56,19 @@ $pdo2->exec("INSERT INTO portal_convites (token, usado_por) VALUES ('t1', NULL),
 $pdo2->exec("INSERT INTO sgi_convites VALUES ('t1','João da Silva',NULL,'[1]','José da Silva',NULL), ('t2','Maria Souza',NULL,'[1]','João da Silva',NULL)");
 sgi_estrutura($db2);
 $j = $db2->linha("SELECT * FROM sgi_usuarios WHERE name='João da Silva'");
-confere('convite pendente vira usuário sem senha', $j && $j['username'] === 'joao.silva' && $j['senha_hash'] === '' && (int)$j['ativo'] === 1);
+confere('convite pendente vira usuário com senha provisória', $j && $j['username'] === 'joao.silva' && password_verify('12345678', $j['senha_hash']) && (int)$j['trocar_senha'] === 1 && (int)$j['ativo'] === 1);
 confere('convite migrado leva o acesso e o superior', $db2->valor("SELECT papel FROM sgi_acessos WHERE usuario_id=?", array($j['id'])) === 'leitor'
   && (int)$db2->valor("SELECT superior_id FROM sgi_acessos WHERE usuario_id=?", array($j['id'])) === 1
   && (int)$db2->valor("SELECT superior_id FROM sgi_acessos WHERE usuario_id=(SELECT id FROM sgi_usuarios WHERE name='Maria Souza')") === (int)$j['id']);
 confere('convites antigos apagados', !(int)$db2->valor("SELECT COUNT(*) FROM sgi_convites") && !(int)$db2->valor("SELECT COUNT(*) FROM portal_convites"));
-confere('senha do Hub não é copiada: o 1º acesso cria a senha (e o usuário vira minúsculo)', !empty(sgi_login($db2, array('login'=>'CHEFE', 'senha'=>'segredo1'), 'ip')['criar_senha']));
+confere('senha do Hub não é copiada', (function() use ($db2){ try { sgi_login($db2, array('login'=>'chefe', 'senha'=>'segredo1'), 'ip'); return false; } catch(SgiErro $e){ return true; } })());
+confere('migrado entra com 12345678 e tem de trocar (usuário vira minúsculo)', !empty(sgi_login($db2, array('login'=>'CHEFE', 'senha'=>'12345678'), 'ip')['criar_senha']));
 /* Banco que já tinha migrado no esquema 10 com a senha do Hub copiada. */
 $db2->q("UPDATE sgi_usuarios SET senha_hash=? WHERE username='chefe'", array(password_hash('segredo1', PASSWORD_DEFAULT)));
 $db2->q("INSERT INTO sgi_usuarios (username, name, senha_hash, senha_em, ativo) VALUES ('ja.criou', 'Já Criou', ?, ?, 1)", array(password_hash('minha123', PASSWORD_DEFAULT), date('Y-m-d H:i:s')));
 $db2->q("UPDATE sgi_config SET valor='10' WHERE chave='schema'");
 sgi_estrutura($db2);
-confere('esquema 11 apaga a senha copiada do Hub', !empty(sgi_login($db2, array('login'=>'chefe', 'senha'=>'segredo1'), 'ip')['criar_senha']));
+confere('esquema 11 apaga a senha copiada do Hub e o 13 põe a provisória', !empty(sgi_login($db2, array('login'=>'chefe', 'senha'=>'12345678'), 'ip')['criar_senha']));
 confere('esquema 11 mantém a senha criada no SGI', isset(sgi_login($db2, array('login'=>'ja.criou', 'senha'=>'minha123'), 'ip')['uid']));
 
 echo "Estrutura\n";
@@ -392,7 +393,7 @@ $IP = '10.0.0.1';
 function falha_login($f){ try { $f(); return null; } catch(SgiErro $e){ return $e->getMessage(); } }
 confere('membro não cadastra usuário', erro(3, 'usuario_salvar', array('nome'=>'X Y', 'usuario'=>'xy', 'email'=>'xy@x.com')) !== null);
 $chefe = api(2, 'usuario_salvar', array('nome'=>'Chefe Novo', 'usuario'=>'Chefe', 'email'=>'Chefe@Empresa.com'));
-confere('usuário novo nasce sem senha', $chefe['sem_senha'] === true
+confere('usuário novo nasce com a senha provisória', $chefe['trocar'] === true
   && $db->valor("SELECT username FROM sgi_usuarios WHERE id=?", array($chefe['id'])) === 'chefe'
   && $db->valor("SELECT email FROM sgi_usuarios WHERE id=?", array($chefe['id'])) === 'chefe@empresa.com');
 $chefe = $chefe['id'];
@@ -401,24 +402,34 @@ confere('e-mail repetido barrado', erro(2, 'usuario_salvar', array('nome'=>'Outr
 confere('e-mail obrigatório', erro(2, 'usuario_salvar', array('nome'=>'Outro', 'usuario'=>'outro', 'email'=>'')) !== null);
 confere('usuário com espaço barrado', erro(2, 'usuario_salvar', array('nome'=>'Outro', 'usuario'=>'o u', 'email'=>'o@x.com')) !== null);
 confere('gestor não-admin não cria admin', erro(2, 'usuario_salvar', array('nome'=>'Outro', 'usuario'=>'outro', 'email'=>'o@x.com', 'admin'=>1)) !== null);
-confere('aparece na lista com e-mail e sem senha', (function() use ($chefe){
-  foreach(api(2, 'acessos_lista')['usuarios'] as $u) if($u['id'] === $chefe) return $u['email'] === 'chefe@empresa.com' && $u['sem_senha'] === true;
+confere('aparece na lista com e-mail e senha provisória', (function() use ($chefe){
+  foreach(api(2, 'acessos_lista')['usuarios'] as $u) if($u['id'] === $chefe) return $u['email'] === 'chefe@empresa.com' && $u['provisoria'] === true;
   return false; })());
-$r = sgi_login($db, array('login'=>'chefe', 'senha'=>''), $IP);
-confere('primeiro acesso pede para criar a senha', !empty($r['criar_senha']) && !isset($r['uid']));
-confere('senhas diferentes barradas', strpos((string)falha_login(function() use ($db, $IP){ sgi_criar_senha($db, array('login'=>'chefe', 'senha'=>'abc12345', 'senha2'=>'abc1234x'), $IP); }), 'iguais') !== false);
-confere('senha curta barrada', falha_login(function() use ($db, $IP){ sgi_criar_senha($db, array('login'=>'chefe', 'senha'=>'abc', 'senha2'=>'abc'), $IP); }) !== null);
-$r = sgi_criar_senha($db, array('login'=>'chefe', 'senha'=>'abc12345', 'senha2'=>'abc12345'), $IP);
+confere('sem senha não entra', falha_login(function() use ($db, $IP){ sgi_login($db, array('login'=>'chefe', 'senha'=>''), $IP); }) !== null);
+$r = sgi_login($db, array('login'=>'chefe', 'senha'=>'12345678'), $IP);
+confere('12345678 no primeiro acesso pede a senha nova e não entra', !empty($r['criar_senha']) && !empty($r['primeiro']) && !isset($r['uid']));
+confere('criar senha exige a provisória', falha_login(function() use ($db, $IP){ sgi_criar_senha($db, array('login'=>'chefe', 'atual'=>'xx', 'senha'=>'abc12345', 'senha2'=>'abc12345'), $IP); }) !== null);
+confere('senhas diferentes barradas', strpos((string)falha_login(function() use ($db, $IP){ sgi_criar_senha($db, array('login'=>'chefe', 'atual'=>'12345678', 'senha'=>'abc12345', 'senha2'=>'abc1234x'), $IP); }), 'iguais') !== false);
+confere('senha curta barrada', falha_login(function() use ($db, $IP){ sgi_criar_senha($db, array('login'=>'chefe', 'atual'=>'12345678', 'senha'=>'abc', 'senha2'=>'abc'), $IP); }) !== null);
+confere('não pode manter 12345678', falha_login(function() use ($db, $IP){ sgi_criar_senha($db, array('login'=>'chefe', 'atual'=>'12345678', 'senha'=>'12345678', 'senha2'=>'12345678'), $IP); }) !== null);
+$r = sgi_criar_senha($db, array('login'=>'chefe', 'atual'=>'12345678', 'senha'=>'abc12345', 'senha2'=>'abc12345'), $IP);
 confere('criar senha já entra', (int)$r['uid'] === $chefe && $r['user']['username'] === 'chefe');
-confere('não cria senha por cima de outra', falha_login(function() use ($db, $IP){ sgi_criar_senha($db, array('login'=>'chefe', 'senha'=>'outra123', 'senha2'=>'outra123'), $IP); }) !== null);
+confere('12345678 não vale mais', falha_login(function() use ($db, $IP){ sgi_login($db, array('login'=>'chefe', 'senha'=>'12345678'), $IP); }) !== null);
+confere('não cria senha por cima da definitiva', falha_login(function() use ($db, $IP){ sgi_criar_senha($db, array('login'=>'chefe', 'atual'=>'abc12345', 'senha'=>'outra123', 'senha2'=>'outra123'), $IP); }) !== null);
 confere('entra pelo usuário', (int)sgi_login($db, array('login'=>'Chefe', 'senha'=>'abc12345'), $IP)['uid'] === $chefe);
 confere('entra pelo e-mail', (int)sgi_login($db, array('login'=>'chefe@empresa.com', 'senha'=>'abc12345'), $IP)['uid'] === $chefe);
 confere('senha errada barrada', falha_login(function() use ($db, $IP){ sgi_login($db, array('login'=>'chefe', 'senha'=>'errada'), $IP); }) !== null);
 confere('nova senha só para outra pessoa', erro(2, 'usuario_nova_senha', array('id'=>2)) !== null);
 confere('gestor não-admin não reseta admin', erro(2, 'usuario_nova_senha', array('id'=>1)) !== null);
+api(2, 'usuario_nova_senha', array('id'=>$chefe, 'troca'=>1));
+$r = sgi_login($db, array('login'=>'chefe', 'senha'=>'abc12345'), $IP);
+confere('pedir troca: senha atual vale mas obriga a criar outra', !empty($r['criar_senha']) && empty($r['primeiro']));
+confere('trocar para a mesma senha barrado', falha_login(function() use ($db, $IP){ sgi_criar_senha($db, array('login'=>'chefe', 'atual'=>'abc12345', 'senha'=>'abc12345', 'senha2'=>'abc12345'), $IP); }) !== null);
+sgi_criar_senha($db, array('login'=>'chefe', 'atual'=>'abc12345', 'senha'=>'troca123', 'senha2'=>'troca123'), $IP);
 api(2, 'usuario_nova_senha', array('id'=>$chefe));
-confere('depois de pedir nova senha, o login pede para criar', !empty(sgi_login($db, array('login'=>'chefe', 'senha'=>'abc12345'), $IP)['criar_senha']));
-sgi_criar_senha($db, array('login'=>'chefe@empresa.com', 'senha'=>'nova1234', 'senha2'=>'nova1234'), $IP);
+confere('resetar volta para 12345678', !empty(sgi_login($db, array('login'=>'chefe', 'senha'=>'12345678'), $IP)['criar_senha'])
+  && falha_login(function() use ($db, $IP){ sgi_login($db, array('login'=>'chefe', 'senha'=>'troca123'), $IP); }) !== null);
+sgi_criar_senha($db, array('login'=>'chefe@empresa.com', 'atual'=>'12345678', 'senha'=>'nova1234', 'senha2'=>'nova1234'), $IP);
 confere('trocar a própria senha exige a atual', erro($chefe, 'minha_senha', array('atual'=>'xx', 'nova'=>'outra123', 'nova2'=>'outra123')) !== null);
 api($chefe, 'minha_senha', array('atual'=>'nova1234', 'nova'=>'outra123', 'nova2'=>'outra123'));
 confere('senha trocada vale', (int)sgi_login($db, array('login'=>'chefe', 'senha'=>'outra123'), $IP)['uid'] === $chefe);
@@ -427,7 +438,8 @@ $db->q("UPDATE sgi_usuarios SET senha_hash=? WHERE id=6", array(password_hash('e
 confere('desativado não entra', falha_login(function() use ($db, $IP){ sgi_login($db, array('login'=>'eva', 'senha'=>'eva12345'), $IP); }) !== null);
 confere('desativado some da lista', !in_array(6, array_column(api(1, 'acessos_lista')['usuarios'], 'id'), true));
 $volta = api(1, 'usuario_salvar', array('nome'=>'Eva Voltou', 'usuario'=>'eva', 'email'=>'eva@x.com'));
-confere('cadastrar de novo o login desativado reaproveita a conta sem a senha antiga', $volta['id'] === 6 && $volta['sem_senha'] === true);
+confere('cadastrar de novo o login desativado reaproveita a conta com senha provisória', $volta['id'] === 6 && $volta['trocar'] === true
+  && falha_login(function() use ($db, $IP){ sgi_login($db, array('login'=>'eva', 'senha'=>'eva12345'), $IP); }) !== null);
 for($i = 0; $i < 10; $i++) falha_login(function() use ($db){ sgi_login($db, array('login'=>'chefe', 'senha'=>'x'), '10.9.9.9'); });
 confere('muitas tentativas travam o IP', strpos((string)falha_login(function() use ($db){ sgi_login($db, array('login'=>'chefe', 'senha'=>'outra123'), '10.9.9.9'); }), 'Muitas') !== false);
 confere('outro IP segue entrando', (int)sgi_login($db, array('login'=>'chefe', 'senha'=>'outra123'), $IP)['uid'] === $chefe);
@@ -746,6 +758,39 @@ api(1, 'acesso_salvar', array('usuario_id'=>4, 'nivel_id'=>$nid['Consulta'], 'em
 $e4 = api(4, 'eu')['eu'];
 confere('admin vira nível comum com superior', $db->valor("SELECT role FROM sgi_usuarios WHERE id=4") === 'user' && $e4['nivel'] === 'Consulta' && $e4['empresas'] === array($A)
   && (int)$db->valor("SELECT superior_id FROM sgi_acessos WHERE usuario_id=4") === 2);
+
+echo "Análise crítica pela direção\n";
+$ini = date('Y-m-01', strtotime('-11 months')); $fim = date('Y-m-d');
+$ac1 = api(1, 'reg_salvar', array('modulo'=>'acd', 'empresa_id'=>$A, 'titulo'=>'Análise crítica 1', 'responsavel_id'=>2, 'data_ref'=>date('Y-m-d', strtotime('-10 days')),
+  'dados'=>array('periodo_de'=>$ini, 'periodo_ate'=>$fim, 'participantes'=>'Direção, Qualidade')));
+confere('análise crítica numera ACD', strpos($ac1['numero'], 'ACD-'.date('Y').'-') === 0);
+confere('decisão exige texto', erro(1, 'reg_item_salvar', array('reg_id'=>$ac1['id'], 'dados'=>array('saida'=>'melhoria'))) !== null);
+confere('decisão exige o tipo', erro(1, 'reg_item_salvar', array('reg_id'=>$ac1['id'], 'texto'=>'x', 'dados'=>array())) !== null);
+$dc = api(1, 'reg_item_salvar', array('reg_id'=>$ac1['id'], 'texto'=>'Treinar fiscais da noite', 'dados'=>array('saida'=>'melhoria', 'quem'=>'Ana', 'prazo'=>date('Y-m-d', strtotime('+30 days')))));
+$oc = api(1, 'reg_abrir_oc', array('item_id'=>$dc['id']));
+$o = $db->linha("SELECT tipo, origem, descricao FROM sgi_ocorrencias WHERE id=?", array($oc['id']));
+confere('decisão vira melhoria com origem análise crítica', $o['tipo'] === 'melhoria' && $o['origem'] === 'Análise crítica pela direção' && strpos($o['descricao'], 'Prazo:') !== false);
+api(1, 'reg_status', array('id'=>$ac1['id'], 'para'=>'realizada'));
+$ac2 = api(1, 'reg_salvar', array('modulo'=>'acd', 'empresa_id'=>$A, 'titulo'=>'Análise crítica 2', 'data_ref'=>date('Y-m-d', strtotime('+20 days')), 'dados'=>array()));
+$pa = api(1, 'reg_acd_dados', array('id'=>$ac2['id'], 'empresa_id'=>$A, 'de'=>$ini, 'ate'=>$fim))['dados'];
+confere('pauta traz as ações da análise anterior', strpos($pa['e_acoes'], $ac1['numero']) !== false && strpos($pa['e_acoes'], 'Treinar fiscais') !== false && strpos($pa['e_acoes'], $oc['numero']) !== false);
+confere('pauta traz NC, reclamações, indicadores, auditorias, fornecedores, riscos e melhorias',
+  strpos($pa['e_nc'], 'NC abertas no período') === 0 && strpos($pa['e_cliente'], 'Reclamações') === 0 && isset($pa['e_objetivos'], $pa['e_auditorias'], $pa['e_fornecedores'], $pa['e_riscos'], $pa['e_melhoria'], $pa['e_processos'])
+  && strpos($pa['e_melhoria'], 'Melhorias registradas no período: ') === 0);
+confere('pauta sem b) e d) (ficam para a reunião)', !isset($pa['e_contexto']) && !isset($pa['e_recursos']));
+confere('período invertido barrado', erro(1, 'reg_acd_dados', array('empresa_id'=>$A, 'de'=>$fim, 'ate'=>$ini)) !== null);
+confere('membro B não puxa dados da empresa A', erro(5, 'reg_acd_dados', array('empresa_id'=>$A, 'de'=>$ini, 'ate'=>$fim)) !== null);
+confere('análise crítica planejada aparece nas pendências do coordenador', (function() use ($db, $ac2){
+  $db->q("UPDATE sgi_reg SET responsavel_id=1 WHERE id=?", array($ac2['id']));
+  foreach(sgi_reg_pendencias($db, sgi_eu($db, 1)) as $p) if($p['id'] === $ac2['id']) return $p['acao'] === 'Realizar análise crítica';
+  return false; })());
+confere('módulo na lista de liga/desliga', isset(sgi_modulos_lista()['acd']));
+/* Esquema 12: nível que tinha Auditorias ganha o mesmo em Análise crítica. */
+$db->q("UPDATE sgi_niveis SET permissoes=? WHERE id=?", array(json_encode(array('aud._modulo','aud.cadastrar')), $nid['Diretoria']));
+$db->q("UPDATE sgi_config SET valor='11' WHERE chave='schema'");
+sgi_estrutura($db);
+$pd = json_decode($db->valor("SELECT permissoes FROM sgi_niveis WHERE id=?", array($nid['Diretoria'])), true);
+confere('esquema 12 copia permissões de auditoria para análise crítica', in_array('acd._modulo', $pd, true) && in_array('acd.cadastrar', $pd, true) && !in_array('acd.excluir', $pd, true));
 
 echo "\n$ok ok, ".count($falhas)." falha(s)\n";
 array_map('unlink', glob(SGI_PASTA.'/*') ?: array()); @unlink(SGI_PASTA.'/.htaccess'); @rmdir(SGI_PASTA);

@@ -721,6 +721,7 @@ body.fora .entrada{display:flex}
         <div class="campo" id="entSenhaL"><label for="entSenha" style="display:block"><span>Senha</span></label><span class="ent-in"><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><input type="password" id="entSenha" class="com-olho" autocomplete="current-password"><button type="button" class="ent-olho" aria-label="Mostrar senha" data-olho="entSenha"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span></div>
       </div>
       <div id="entPassoNova" style="display:none">
+        <label class="campo"><span>Usuário</span><span class="ent-in"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><input type="text" id="entUsuNova" autocomplete="username" readonly tabindex="-1" style="background:var(--sup2)"></span></label>
         <div class="campo"><label for="entNova" style="display:block"><span>Nova senha</span></label><span class="ent-in"><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><input type="password" id="entNova" class="com-olho" autocomplete="new-password" minlength="6"><button type="button" class="ent-olho" aria-label="Mostrar senha" data-olho="entNova"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span></div>
         <label class="campo"><span>Repita a nova senha</span><span class="ent-in"><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><input type="password" id="entNova2" autocomplete="new-password" minlength="6"></span></label>
         <p class="ent-dica" style="margin:0 0 12px">Pelo menos 6 caracteres. Só você vai saber essa senha.</p>
@@ -732,7 +733,7 @@ body.fora .entrada{display:flex}
       <div style="display:flex;justify-content:flex-end;margin-top:14px">
         <button type="button" class="ent-link" id="entVoltar" style="display:none">Voltar</button>
       </div>
-      <p class="ent-dica" id="entDica">Primeiro acesso ou pediu senha nova? Digite seu usuário ou e-mail e clique em Entrar: o sistema pede para você criar a senha. Esqueceu a senha? Fale com o administrador do SGI.</p>
+      <p class="ent-dica" id="entDica">Primeiro acesso? Entre com o seu usuário e a senha provisória que o gestor do SGI passou: em seguida o sistema pede para você criar a sua. Esqueceu a senha? Peça ao gestor para resetar.</p>
     </form>
   </div>
 </section>
@@ -928,10 +929,12 @@ var ABAS = [
   {k:'oport_inicio', t:'Minhas pendências', st:'O que depende de você em oportunidades', solo:true, ic:'<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3z"/>'},
   {k:'reg_forn', t:'Fornecedores', st:'Qualificação, avaliação e bloqueio', ic:'<path d="M3 7h11v10H3zM14 10h4l3 3v4h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>'},
   {k:'forn_inicio', t:'Minhas pendências', st:'O que depende de você em fornecedores', solo:true, ic:'<path d="M3 7h11v10H3zM14 10h4l3 3v4h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>'},
+  {k:'reg_acd', t:'Análise crítica', st:'Análise crítica pela direção: pauta com os dados do SGI, decisões e ações', ic:'<path d="M3 4h18v12H3z"/><path d="M8 20h8M12 16v4"/><path d="M7 12l3-3 2 2 4-4"/>'},
+  {k:'acd_inicio', t:'Minhas pendências', st:'O que depende de você em análise crítica', solo:true, ic:'<path d="M3 4h18v12H3z"/><path d="M8 20h8M12 16v4"/><path d="M7 12l3-3 2 2 4-4"/>'},
   {k:'config', t:'Configurações', st:'Empresas, acessos e indicadores', gestor:true, ic:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'}
 ];
 function desenharAbas(){
-  var modAba = {ocorrencias:'nc._modulo', acoes:'nc._modulo', documentos:'doc._modulo', indicadores:'ind._modulo', reg_aud:'aud._modulo', reg_cal:'cal._modulo', reg_risco:'risco._modulo', reg_oport:'oport._modulo', reg_forn:'forn._modulo'};
+  var modAba = {ocorrencias:'nc._modulo', acoes:'nc._modulo', documentos:'doc._modulo', indicadores:'ind._modulo', reg_aud:'aud._modulo', reg_cal:'cal._modulo', reg_risco:'risco._modulo', reg_oport:'oport._modulo', reg_forn:'forn._modulo', reg_acd:'acd._modulo'};
   var vePainel = pode('geral.empresa') || pode('geral.usuarios') || pode('geral.niveis') || pode('geral.processos') || S.eu.papel === 'gestor';
   if(SOLO) desenharModulos(vePainel);
   $('abas').innerHTML = ABAS.filter(function(a){ return !a.solo && (a.gestor ? vePainel : true) && (!modAba[a.k] || pode(modAba[a.k])); }).map(function(a){
@@ -957,7 +960,7 @@ function irPara(aba){
   }
   try { sessionStorage.setItem('sgi_aba', aba); } catch(e){}
   if(/^reg_/.test(aba)){ telaReg(aba.slice(4)); return; }
-  if(/^(aud|cal|risco|oport|forn)_inicio$/.test(aba)){ telaPendencias(aba.split('_')[0]); return; }
+  if(/^(aud|cal|risco|oport|forn|acd)_inicio$/.test(aba)){ telaPendencias(aba.split('_')[0]); return; }
   ({painel:telaPainel, nc_inicio:function(){ telaPendencias('nc'); }, doc_inicio:function(){ telaPendencias('doc'); }, ocorrencias:telaOcorrencias, acoes:telaAcoes, documentos:telaDocumentos,
     indicadores:telaIndicadores, config:telaConfig, processos:telaProcessos})[aba]();
 }
@@ -974,10 +977,11 @@ var MODULOS = [
   {k:'risco', t:'Riscos', perm:'risco._modulo', abas:[['risco_inicio','Início'],['reg_risco','Consultas']]},
   {k:'oport', t:'Oportunidades', perm:'oport._modulo', abas:[['oport_inicio','Início'],['reg_oport','Consultas']]},
   {k:'forn', t:'Fornecedores', perm:'forn._modulo', abas:[['forn_inicio','Início'],['reg_forn','Consultas']]},
+  {k:'acd', t:'Análise crítica', perm:'acd._modulo', abas:[['acd_inicio','Início'],['reg_acd','Reuniões']]},
   {k:'cfg', t:'Configurações', gestor:true, abas:[['config','Configurações']]}
 ];
 MODULOS.forEach(function(m){ m.ic = icAba(m.k === 'geral' ? 'painel' : m.k === 'nc' ? 'ocorrencias' : m.abas[m.abas.length > 1 ? 1 : 0][0]); });
-var MOD_NOVOS = ['aud','cal','risco','oport','forn'];
+var MOD_NOVOS = ['aud','cal','risco','oport','forn','acd'];
 function icAba(k){ var a = ABAS.filter(function(x){ return x.k === k; })[0]; return a ? a.ic : ''; }
 function moduloDe(aba){ return MODULOS.filter(function(m){ return m.abas.some(function(x){ return x[0] === aba; }); })[0] || MODULOS[0]; }
 function desenharModulos(vePainel){
@@ -1000,7 +1004,7 @@ function desenharAcaoFaixa(md){
   if((md.k === 'nc' || md.k === 'geral') && pode('nc.nova') && pode('nc._modulo')) h = '<button class="btn ouro" id="fxNova">+ Nova ocorrência</button>';
   if(md.k === 'doc' && nivel() >= 2) h = '<button class="btn ouro" id="fxNovoDoc">+ Novo documento</button>';
   if(MOD_NOVOS.indexOf(md.k) >= 0 && podeReg(md.k, 'cadastrar') && S.mods[md.k])
-    h = '<button class="btn ouro" id="fxNovoReg">+ '+(md.k === 'aud' ? 'Nova auditoria' : md.k === 'oport' ? 'Nova oportunidade' : 'Novo '+S.mods[md.k].singular)+'</button>';
+    h = '<button class="btn ouro" id="fxNovoReg">+ '+(md.k === 'aud' ? 'Nova auditoria' : md.k === 'oport' ? 'Nova oportunidade' : md.k === 'acd' ? 'Nova análise crítica' : 'Novo '+S.mods[md.k].singular)+'</button>';
   if(h.indexOf('fxNovoReg') >= 0) setTimeout(function(){ if($('fxNovoReg')) $('fxNovoReg').onclick = function(){ formReg(md.k, null); }; }, 0);
   $('faixaAcao').innerHTML = h;
   if($('fxNova')) $('fxNova').onclick = function(){ novaOcorrencia(); };
@@ -1081,7 +1085,7 @@ function iniciar(){
     $('topo').style.display = '';
     var aba = 'painel'; try { aba = sessionStorage.getItem('sgi_aba') || 'painel'; } catch(e){}
     if(aba === 'config' && !(S.eu.papel === 'gestor' || pode('geral.usuarios') || pode('geral.niveis'))) aba = 'painel';
-    var modAba2 = {ocorrencias:'nc._modulo', acoes:'nc._modulo', documentos:'doc._modulo', indicadores:'ind._modulo', reg_aud:'aud._modulo', reg_cal:'cal._modulo', reg_risco:'risco._modulo', reg_oport:'oport._modulo', reg_forn:'forn._modulo'};
+    var modAba2 = {ocorrencias:'nc._modulo', acoes:'nc._modulo', documentos:'doc._modulo', indicadores:'ind._modulo', reg_aud:'aud._modulo', reg_cal:'cal._modulo', reg_risco:'risco._modulo', reg_oport:'oport._modulo', reg_forn:'forn._modulo', reg_acd:'acd._modulo'};
     if(modAba2[aba] && !pode(modAba2[aba])) aba = 'painel';
     irPara(aba);
   }).catch(function(e){
@@ -2162,7 +2166,7 @@ function telaConfig(){
     '<div class="cartao"><h3>Níveis de acesso <small>o que cada nível pode fazer em cada módulo</small></h3><div id="cfNiveis"></div>'+
       '<button class="btn sm pri" id="cfNovoNivel" style="margin-top:12px">+ Nível</button></div>'+
     '<div class="cartao"><h3>Acessos <small>nível, superior imediato e empresas de cada pessoa</small></h3>'+
-    '<div class="mudo peq" style="margin-bottom:10px">Cada pessoa entra com usuário ou e-mail e senha. Usuário novo, ou com nova senha solicitada, cria a própria senha no primeiro acesso. Administradores do SGI têm acesso total.</div>'+
+    '<div class="mudo peq" style="margin-bottom:10px">Cada pessoa entra com usuário ou e-mail e senha. Usuário novo, ou com a senha resetada, entra com <b>12345678</b> e o SGI obriga a criar a senha dela. Administradores do SGI têm acesso total.</div>'+
     '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><input type="search" id="cfBusca" placeholder="Buscar pessoa…" style="max-width:320px">'+
       '<button class="btn sm pri" id="cfNovoUsu">+ Novo usuário</button></div>'+
     '<div id="cfAcessos" class="vazio">Carregando…</div></div>'+
@@ -2232,9 +2236,9 @@ function desenharAcessos(lista, filtro){
   $('cfAcessos').className = '';
   $('cfAcessos').innerHTML = '<div class="tab-wrap" style="box-shadow:none"><table><thead><tr><th>Nome completo · usuário · e-mail</th><th>Nível de acesso</th><th>Superior imediato</th><th>Empresas</th><th></th></tr></thead><tbody>'+
     ls.map(function(u){
-      var pessoa = '<td><b>'+esc(u.nome)+'</b>'+(u.sem_senha ? ' <span class="selo s-analise" title="Cria a senha no próximo acesso">sem senha</span>' : '')+
+      var pessoa = '<td><b>'+esc(u.nome)+'</b>'+(u.trocar ? ' <span class="selo s-analise" title="'+(u.provisoria ? 'Ainda com a senha de primeiro acesso (12345678)' : 'Vai trocar a senha no próximo acesso')+'">'+(u.provisoria ? 'senha provisória' : 'trocar senha')+'</span>' : '')+
         '<div class="mudo peq">'+esc(u.usuario)+(u.email ? ' · '+esc(u.email) : ' · <i>sem e-mail</i>')+'</div>'+
-        '<div style="margin-top:4px"><button class="btn sm aEditar">Editar</button>'+(u.id !== S.eu.id && (!u.admin_hub || S.eu.admin_hub) ? ' <button class="btn sm aSenha">Nova senha</button>' : '')+'</div></td>';
+        '<div style="margin-top:4px"><button class="btn sm aEditar">Editar</button>'+(u.id !== S.eu.id && (!u.admin_hub || S.eu.admin_hub) ? ' <button class="btn sm aSenha">Senha</button>' : '')+'</div></td>';
       var atual = u.admin_hub ? 'adm' : (u.nivel_id ? 'n:'+u.nivel_id : (u.papel || ''));
       /* Só administrador mexe em quem é (ou passa a ser) administrador. */
       var trava = u.admin_hub && !S.eu.admin_hub;
@@ -2392,10 +2396,10 @@ function editarUsuario(u){
     '<div class="grade"><label class="campo"><span>Usuário (para entrar)</span><input type="text" id="uUsu" maxlength="60" autocapitalize="off" spellcheck="false" value="'+esc(u.usuario || '')+'" placeholder="ex.: joao.silva"></label>'+
     '<label class="campo"><span>E-mail</span><input type="email" id="uEmail" maxlength="160" value="'+esc(u.email || '')+'"></label></div>'+
     (S.eu.admin_hub && u.id !== S.eu.id ? '<label class="peq" style="display:flex;gap:6px;align-items:center;margin-bottom:10px"><input type="checkbox" id="uAdm"'+(u.admin_hub ? ' checked' : '')+'> Administrador do SGI (acesso total)</label>' : '')+
-    (u.id ? '' : '<p class="mudo peq" style="margin:0">A pessoa entra com o usuário ou o e-mail. No primeiro acesso o SGI pede para ela criar a senha. Depois de salvar, defina o nível de acesso e as empresas na lista.</p>'),
+    (u.id ? '' : '<p class="mudo peq" style="margin:0">A pessoa entra com o usuário ou o e-mail e a senha de primeiro acesso <b>12345678</b>; logo em seguida o SGI obriga a criar a senha dela. Depois de salvar, defina o nível de acesso e as empresas na lista.</p>'),
     [{t:'Cancelar', fn:fecharModal}, {t:'Salvar', cls:'pri', fn:function(b){
       executar(b, api('usuario_salvar', {id:u.id || 0, nome:val('uNome'), usuario:val('uUsu'), email:val('uEmail'), admin:$('uAdm') ? ($('uAdm').checked ? 1 : 0) : (u.admin_hub ? 1 : 0)}), function(){
-        fecharModal(); avisar(u.id ? 'Usuário salvo.' : 'Usuário criado. Ele cria a senha no primeiro acesso.'); telaConfig();
+        fecharModal(); avisar(u.id ? 'Usuário salvo.' : 'Usuário criado. Senha de primeiro acesso: 12345678.'); telaConfig();
       });
     }}]);
   if(!u.id) $('uNome').oninput = function(){
@@ -2406,12 +2410,13 @@ function editarUsuario(u){
   $('uUsu').oninput = function(){ this.setAttribute('data-mexeu', '1'); };
 }
 function novaSenha(u){
-  modal('Solicitar nova senha',
-    '<p style="margin-top:0">A senha atual de <b>'+esc(u.nome)+'</b> deixa de valer. No próximo acesso, ao digitar o usuário <b>'+esc(u.usuario)+'</b>'+(u.email ? ' ou o e-mail <b>'+esc(u.email)+'</b>' : '')+', o SGI pede para criar uma senha nova.</p>'+
-    '<p class="mudo peq" style="margin:0">Avise a pessoa para entrar logo: até ela criar a senha, quem souber o usuário pode criá-la no lugar dela.</p>',
-    [{t:'Cancelar', fn:fecharModal}, {t:'Solicitar nova senha', cls:'pri', fn:function(b){
-      executar(b, api('usuario_nova_senha', {id:u.id}), function(){ fecharModal(); avisar('Pronto. '+u.nome.split(' ')[0]+' cria a senha nova no próximo acesso.'); telaConfig(); });
-    }}]);
+  modal('Senha de '+u.nome,
+    '<p style="margin-top:0">Escolha o que fazer com a senha de <b>'+esc(u.nome)+'</b> ('+esc(u.usuario)+').</p>'+
+    '<div class="cartao" style="box-shadow:none;margin-bottom:10px"><b>Resetar para 12345678</b><p class="mudo peq" style="margin:4px 0 0">A senha atual deixa de valer. A pessoa entra com <b>12345678</b> e o SGI obriga a criar uma senha nova. Use quando ela esqueceu a senha.</p></div>'+
+    '<div class="cartao" style="box-shadow:none;margin:0"><b>Pedir para trocar</b><p class="mudo peq" style="margin:4px 0 0">A senha atual continua valendo, mas no próximo acesso o SGI obriga a criar uma nova.</p></div>',
+    [{t:'Cancelar', fn:fecharModal},
+     {t:'Pedir para trocar', fn:function(b){ executar(b, api('usuario_nova_senha', {id:u.id, troca:1}), function(){ fecharModal(); avisar(u.nome.split(' ')[0]+' vai trocar a senha no próximo acesso.'); telaConfig(); }); }},
+     {t:'Resetar para 12345678', cls:'pri', fn:function(b){ executar(b, api('usuario_nova_senha', {id:u.id}), function(){ fecharModal(); avisar('Senha resetada. '+u.nome.split(' ')[0]+' entra com 12345678 e cria a nova.'); telaConfig(); }); }}]);
 }
 
 /* ═════════ Níveis de acesso ═════════ */
@@ -2506,7 +2511,7 @@ function seloReg(mod, st){ return '<span class="selo s-'+(STATUS_COR[st] || 'ras
 function seloSit(s){ return s === 'vencido' ? '<span class="selo s-vencida">vencido</span>' : s === 'vencendo' ? '<span class="selo s-pendente">vence em 30 dias</span>' : ''; }
 function seloNivel(n, nota){ return n ? '<span class="selo nv-'+n+'">'+NIVEL_ROT[n]+(nota != null ? ' · '+numBR(nota, 0) : '')+'</span>' : '<span class="mudo">—</span>'; }
 function opsDe(o){ return Array.isArray(o) ? o.map(function(x){ return [x, x]; }) : paresObj(o); }
-function rotOp(c, v){ if(v == null || v === '') return ''; return Array.isArray(c[2]) ? v : (c[2][v] || v); }
+function rotOp(c, v){ if(v == null || v === '') return ''; if(c[1] === 'data') return dt(v); if(!c[2] || Array.isArray(c[2])) return v; return c[2][v] || v; }
 
 function telaReg(mod){
   var def = S.mods[mod], c = $('conteudo');
@@ -2590,6 +2595,9 @@ function formReg(mod, r){
     '<label class="campo"><span>'+esc(def.data_ref)+'</span><input type="date" id="rgData" value="'+esc(r.data_ref)+'"></label>'+
     Object.keys(def.campos).map(function(k){ return campoReg('rgC_', k, def.campos[k], r.dados[k]); }).join('')+'</div>'+
     (mod === 'cal' ? '<p class="mudo peq" style="margin:0">Ao registrar uma calibração, a próxima data é calculada pela periodicidade.</p>' : '')+
+    (def.pauta ? '<div class="cartao" style="box-shadow:none;grid-column:1/-1;margin:0 0 12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">'+
+      '<div style="flex:1;min-width:220px"><b>Pauta com os dados do SGI</b><div class="mudo peq">Escolha a empresa e o período e o SGI escreve as entradas a) até f) com indicadores, NC, auditorias, fornecedores, riscos e as ações da análise anterior. Os campos já preenchidos não são apagados.</div></div>'+
+      '<button type="button" class="btn sm pri" id="rgPauta">Preencher pauta</button></div>' : '')+
     (def.matriz ? '<p class="mudo peq" style="margin:0">Nível = '+esc(def.campos.probabilidade[0].toLowerCase())+' × '+esc(def.campos.impacto[0].toLowerCase())+'. Reavaliar atualiza o nível e marca a próxima revisão para daqui a 12 meses.</p>' : ''),
     [{t:'Cancelar', fn:fecharModal}, {t:'Salvar', cls:'pri', fn:function(b){
       executar(b, api('reg_salvar', {id:r.id || 0, modulo:mod, empresa_id:val('rgEmp'), titulo:val('rgTit'), responsavel_id:val('rgResp'),
@@ -2597,6 +2605,53 @@ function formReg(mod, r){
           fecharModal(); avisar(x.numero ? 'Cadastrado como '+x.numero+'.' : 'Salvo.'); if(S.aba === 'reg_'+mod) carregarReg(mod); abrirReg(x.id); });
     }}]);
   $('modalF').querySelector('.modal').style.maxWidth = '760px';
+  if(def.pauta){
+    if(!r.id && !val('rgC_periodo_de')){
+      /* Sugestão: os 12 meses fechados antes de hoje. */
+      var h0 = new Date(S.hoje+'T12:00:00'), ate = new Date(h0.getFullYear(), h0.getMonth(), 0), de = new Date(ate.getFullYear() - 1, ate.getMonth() + 1, 1);
+      var iso = function(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
+      $('rgC_periodo_de').value = iso(de); $('rgC_periodo_ate').value = iso(ate);
+      if(!val('rgTit')) $('rgTit').value = 'Análise crítica pela direção '+h0.getFullYear();
+    }
+    $('rgPauta').onclick = function(){
+      if(!val('rgC_periodo_de') || !val('rgC_periodo_ate')){ avisar('Informe o período analisado.', true); return; }
+      executar(this, api('reg_acd_dados', {id:r.id || 0, empresa_id:val('rgEmp'), de:val('rgC_periodo_de'), ate:val('rgC_periodo_ate')}), function(x){
+        var n = 0;
+        Object.keys(x.dados).forEach(function(k){ var el = $('rgC_'+k); if(el && !el.value.trim() && x.dados[k]){ el.value = x.dados[k]; n++; } });
+        avisar(n ? n+' entrada(s) preenchidas com os dados do SGI. Revise antes de salvar.' : 'Nada para preencher: as entradas já tinham texto.');
+      });
+    };
+  }
+}
+
+/* Ata da análise crítica: página própria para imprimir ou salvar em PDF. */
+function imprimirAta(res){
+  var r = res.registro, def = S.mods.acd, d = r.dados || {}, it = def.item;
+  var bloco = function(k){ var v = d[k]; return '<h3>'+esc(def.campos[k][0])+'</h3><p>'+(v ? esc(v).replace(/\n/g, '<br>') : '<span class="vz">—</span>')+'</p>'; };
+  var decis = res.itens.length ? '<table><thead><tr><th>Decisão</th><th>Tipo</th><th>Responsável</th><th>Prazo</th><th>Acompanhamento</th></tr></thead><tbody>'+
+    res.itens.slice().reverse().map(function(i){ return '<tr><td>'+esc(i.texto || '')+'</td><td>'+esc(it.campos.saida[2][i.dados.saida] || '')+'</td><td>'+esc(i.dados.quem || '')+'</td><td>'+(i.dados.prazo ? dt(i.dados.prazo) : '')+'</td><td>'+(i.oc ? esc(i.oc.numero)+' · '+esc(S.L.status[i.oc.status] || i.oc.status) : '')+'</td></tr>'; }).join('')+'</tbody></table>'
+    : '<p class="vz">Nenhuma decisão registrada.</p>';
+  var html = '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Ata '+esc(r.numero)+'</title><style>'+
+    '@page{size:A4;margin:16mm 14mm}body{font:11pt/1.5 "IBM Plex Sans",Arial,sans-serif;color:#111827;margin:0}'+
+    'header{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #3B4192;padding-bottom:8px;margin-bottom:14px}'+
+    'h1{font-size:17pt;margin:0;font-weight:600}h2{font-size:12pt;margin:18px 0 6px;color:#3B4192;text-transform:uppercase;letter-spacing:.5px}'+
+    'h3{font-size:10.5pt;margin:12px 0 2px}p{margin:0 0 4px}.vz{color:#9aa1b0}.meta{font-size:10pt;color:#4b5565}'+
+    'table{width:100%;border-collapse:collapse;font-size:9.5pt}th,td{border:1px solid #d6dae2;padding:5px 7px;text-align:left;vertical-align:top}th{background:#eef1f5}'+
+    '.ass{display:flex;gap:40px;margin-top:48px}.ass div{flex:1;border-top:1px solid #111827;padding-top:4px;font-size:9.5pt;text-align:center}'+
+    '@media screen{body{max-width:820px;margin:28px auto;padding:0 20px}}'+
+    '</style></head><body><header><div><div class="meta">'+esc(((S.empresas || []).filter(function(e){ return +e.id === +r.empresa_id; })[0] || {}).nome || empNome(r.empresa_id))+' · Sistema de Gestão Integrada</div><h1>Ata de análise crítica pela direção</h1></div>'+
+    '<div class="meta" style="text-align:right"><b>'+esc(r.numero)+'</b><br>'+(r.data_ref ? dt(r.data_ref) : '')+'</div></header>'+
+    '<p class="meta"><b>Assunto:</b> '+esc(r.titulo)+'<br><b>Coordenador:</b> '+esc(r.responsavel || '—')+
+    (d.periodo_de ? '<br><b>Período analisado:</b> '+dt(d.periodo_de)+' a '+dt(d.periodo_ate) : '')+'<br><b>Situação:</b> '+esc(def.status[r.status])+'</p>'+
+    '<h2>Participantes</h2><p>'+(d.participantes ? esc(d.participantes).replace(/\n/g, '<br>') : '<span class="vz">—</span>')+'</p>'+
+    '<h2>Entradas analisadas</h2>'+['e_acoes','e_contexto','e_cliente','e_objetivos','e_processos','e_nc','e_auditorias','e_fornecedores','e_recursos','e_riscos','e_melhoria'].map(bloco).join('')+
+    '<h2>Conclusão</h2><p>'+(d.conclusao ? esc(d.conclusao).replace(/\n/g, '<br>') : '<span class="vz">—</span>')+'</p>'+
+    '<h2>Decisões e ações</h2>'+decis+
+    '<div class="ass"><div>Coordenador</div><div>Direção</div></div></body></html>';
+  var w = window.open('', '_blank');
+  if(!w){ avisar('O navegador bloqueou a janela da ata. Libere pop-ups para este site.', true); return; }
+  w.document.open(); w.document.write(html); w.document.close();
+  setTimeout(function(){ try { w.focus(); w.print(); } catch(e){} }, 400);
 }
 
 function abrirReg(id){
@@ -2613,6 +2668,7 @@ function desenharReg(res){
   var h = '', bt = '';
   if(podeReg(mod, 'status')) (def.fluxo[r.status] || []).forEach(function(s){ bt += '<button class="btn sm" data-para="'+s+'">'+esc(def.status[s])+'</button>'; });
   if(podeReg(mod, 'cadastrar')) bt += '<button class="btn sm" id="rgEdit">Editar dados</button>';
+  if(def.pauta) bt += '<button class="btn sm" id="rgAta">Imprimir ata</button>';
   if(podeReg(mod, 'excluir')) bt += '<button class="btn sm perigo" id="rgExc">Excluir</button>';
   if(bt) h += '<div class="botoes" style="margin-bottom:16px">'+bt+'</div>';
   h += '<div class="cartao"><h3>Dados</h3><dl class="def"><dt>'+esc(def.resp)+'</dt><dd>'+esc(r.responsavel || '—')+'</dd>'+
@@ -2624,10 +2680,11 @@ function desenharReg(res){
       var cls = i.dados.classe ? it.campos.classe[2][i.dados.classe] : '';
       return '<div class="reg-it"><div class="l1"><b class="num">'+dt(i.data)+'</b>'+(cls ? '<span class="selo s-'+(/^nc/.test(i.dados.classe) ? 'vencida' : i.dados.classe === 'conforme' ? 'concluida' : 'pendente')+'">'+esc(cls)+'</span>' : '')+
         (i.nota != null ? (def.matriz ? seloNivel(nivelDe(+i.nota), i.nota) : '<span class="selo s-rascunho">nota '+numBR(i.nota, 1)+'</span>') : '')+
+        (i.dados.saida ? '<span class="selo s-pendente">'+esc(it.campos.saida[2][i.dados.saida] || i.dados.saida)+'</span>' : '')+
         (i.dados.resultado ? '<span class="selo s-'+(i.dados.resultado === 'aprovado' ? 'concluida' : 'vencida')+'">'+(i.dados.resultado === 'aprovado' ? 'Aprovado' : 'Reprovado')+'</span>' : '')+
         '<span class="mudo peq" style="margin-left:auto">'+esc(i.usuario)+'</span></div>'+
         (i.texto ? '<div class="ds" style="white-space:pre-wrap;margin-top:4px">'+esc(i.texto)+'</div>' : '')+
-        '<dl>'+Object.keys(it.campos).filter(function(k){ return k !== 'classe' && k !== 'resultado' && i.dados[k] != null && i.dados[k] !== ''; }).map(function(k){
+        '<dl>'+Object.keys(it.campos).filter(function(k){ return k !== 'classe' && k !== 'resultado' && k !== 'saida' && i.dados[k] != null && i.dados[k] !== ''; }).map(function(k){
           return '<dt>'+esc(it.campos[k][0])+'</dt><dd>'+esc(rotOp(it.campos[k], i.dados[k]))+'</dd>'; }).join('')+'</dl>'+
         (i.anexos || []).map(function(a){ return '<a class="anexo" target="_blank" rel="noopener" href="'+API+'?action=baixar&tipo=anexo&id='+a.id+'">'+IC('file')+' '+esc(a.nome_original)+' <span class="mudo">'+kb(a.bytes)+'</span></a>'; }).join('')+
         (i.oc ? '<div class="peq" style="margin-top:6px">Ocorrência <a href="#" onclick="abrirOc('+i.oc_id+');return false"><b>'+esc(i.oc.numero)+'</b></a> · '+esc(S.L.status[i.oc.status] || i.oc.status)+'</div>'
@@ -2644,6 +2701,7 @@ function desenharReg(res){
     };
   });
   if($('rgEdit')) $('rgEdit').onclick = function(){ formReg(mod, r); };
+  if($('rgAta')) $('rgAta').onclick = function(){ imprimirAta(res); };
   if($('rgExc')) $('rgExc').onclick = function(){
     modal('Excluir '+r.numero, '<p style="margin-top:0">Apaga o registro e tudo o que foi lançado nele. Não dá para desfazer.</p><label class="campo"><span>Para confirmar, digite '+esc(r.numero)+'</span><input type="text" id="rgConf" autocomplete="off"></label>',
       [{t:'Cancelar', fn:fecharModal}, {t:'Excluir', cls:'perigo', fn:function(bb){ executar(bb, api('reg_excluir', {id:r.id, confirmar:val('rgConf')}), function(){ fecharModal(); fecharGaveta(); avisar('Excluído.'); if(S.aba === 'reg_'+mod) carregarReg(mod); }); }}]);
@@ -2985,7 +3043,7 @@ function entPasso(p, nome){
   $('entVoltar').style.display = p === 'nova' ? '' : 'none';
   $('entDica').style.display = p === 'usu' ? '' : 'none';
   $('entTit').textContent = p === 'nova' ? 'Olá, ' + String(nome || '').split(' ')[0] : 'Entrar';
-  $('entSub').textContent = p === 'nova' ? 'Crie a sua senha para entrar no SGI.' : 'Use seu usuário ou e-mail e sua senha.';
+  $('entSub').textContent = p === 'nova' ? (ent.primeiro ? 'Primeiro acesso: crie a sua senha para continuar.' : 'O gestor pediu para você trocar a senha. Crie uma nova para continuar.') : 'Use seu usuário ou e-mail e sua senha.';
   $('entBtn').textContent = p === 'nova' ? 'Salvar senha' : 'Entrar';
   setTimeout(function(){ (p === 'nova' ? $('entNova') : ($('entUsu').value ? $('entSenha') : $('entUsu'))).focus(); }, 30);
 }
@@ -3023,7 +3081,7 @@ $('entForm').onsubmit = function(ev){
   if(ent.passo === 'usu'){
     var sn = $('entSenha').value;
     p = auth('entrar', { login:u, senha:sn }).then(function(d){
-      if(d.criar_senha){ entPasso('nova', d.nome); return; }
+      if(d.criar_senha){ ent.atual = sn; ent.primeiro = !!d.primeiro; $('entUsuNova').value = u; entPasso('nova', d.nome); return; }
       guardarSenha(u, sn, d.user && d.user.name);
       entrou(d.user);
     });
@@ -3031,7 +3089,7 @@ $('entForm').onsubmit = function(ev){
     if($('entNova').value.length < 6){ entErro('A senha precisa ter pelo menos 6 caracteres.'); return; }
     if($('entNova').value !== $('entNova2').value){ entErro('As duas senhas não são iguais.'); return; }
     var nv = $('entNova').value;
-    p = auth('criar_senha', { login:u, senha:nv, senha2:$('entNova2').value }).then(function(d){ guardarSenha(u, nv, d.user && d.user.name); entrou(d.user); });
+    p = auth('criar_senha', { login:u, atual:ent.atual || '', senha:nv, senha2:$('entNova2').value }).then(function(d){ guardarSenha(u, nv, d.user && d.user.name); entrou(d.user); });
   }
   b.disabled = true;
   p.catch(function(e){
