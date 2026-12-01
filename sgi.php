@@ -2292,10 +2292,17 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     $uid2 = (int)($b['usuario_id'] ?? 0);
     $u = $db->linha("SELECT id, role FROM sgi_usuarios WHERE id=?", array($uid2));
     if(!$u) sgi_erro('Usuário não encontrado.');
-    if($u['role'] === 'admin') sgi_erro('Administrador do SGI já tem acesso total.');
-    $papel = sgi_escolha($b, 'papel', array('gestor','membro','leitor',''), '');
+    /* Administrador do SGI é uma opção do nível de acesso: todos os
+       usuários ficam na mesma linha, com nível, superior e empresas. */
+    $eraAdm = $u['role'] === 'admin'; $adm = !empty($b['admin']);
+    if($eraAdm !== $adm){
+      if(empty($me['admin_hub'])) sgi_erro('Só um administrador do SGI dá ou tira o acesso de administrador.');
+      if(!$adm && $uid2 === (int)$me['id']) sgi_erro('Você não pode tirar o seu próprio acesso de administrador.');
+      $db->q("UPDATE sgi_usuarios SET role=? WHERE id=?", array($adm ? 'admin' : 'user', $uid2));
+    }
+    $papel = $adm ? 'gestor' : sgi_escolha($b, 'papel', array('gestor','membro','leitor',''), '');
     /* Com nível, o papel resumido sai das permissões do nível. */
-    $nivel_id = (int)($b['nivel_id'] ?? 0);
+    $nivel_id = $adm ? 0 : (int)($b['nivel_id'] ?? 0);
     if($nivel_id){
       $nv = $db->linha("SELECT permissoes FROM sgi_niveis WHERE id=?", array($nivel_id));
       if(!$nv) sgi_erro('Nível de acesso não encontrado.');
@@ -2309,6 +2316,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       $db->q("UPDATE sgi_usuarios SET ativo=1 WHERE id=?", array($uid2));
       $emp = array_values(array_unique(array_map('intval', (array)($b['empresas'] ?? array()))));
       if($papel !== 'gestor' && !$emp) sgi_erro('Escolha pelo menos uma empresa para este usuário.');
+      if($adm) $emp = array();
       $db->inserir('sgi_acessos', array('usuario_id'=>$uid2, 'papel'=>$papel,
         'empresas'=>json_encode($emp), 'nivel_id'=>$nivel_id ?: null, 'superior_id'=>$sup ?: null,
         'atualizado_em'=>sgi_agora()));

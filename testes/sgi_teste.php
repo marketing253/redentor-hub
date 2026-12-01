@@ -735,6 +735,18 @@ confere('diagrama anexado e consultável por leitor', $f['nome_original'] === 'f
 api(1, 'processo_diagrama', array('id'=>$pc, 'remover'=>1));
 confere('diagrama removido', api(1, 'processo_detalhe', array('id'=>$pc))['processo']['diagrama'] === null);
 
+echo "Administrador na mesma linha\n";
+api(1, 'acesso_salvar', array('usuario_id'=>1, 'admin'=>1, 'superior_id'=>2));
+confere('admin ganha superior imediato', (int)$db->valor("SELECT superior_id FROM sgi_acessos WHERE usuario_id=1") === 2 && api(1, 'eu')['eu']['papel'] === 'gestor');
+confere('admin não tira o próprio admin', erro(1, 'acesso_salvar', array('usuario_id'=>1, 'papel'=>'leitor', 'empresas'=>array($A))) !== null);
+confere('gestor não-admin não promove a admin', erro(2, 'acesso_salvar', array('usuario_id'=>4, 'admin'=>1)) !== null);
+api(1, 'acesso_salvar', array('usuario_id'=>4, 'admin'=>1));
+confere('admin promove a administrador', $db->valor("SELECT role FROM sgi_usuarios WHERE id=4") === 'admin' && api(4, 'eu')['eu']['admin_hub'] === true);
+api(1, 'acesso_salvar', array('usuario_id'=>4, 'nivel_id'=>$nid['Consulta'], 'empresas'=>array($A), 'superior_id'=>2));
+$e4 = api(4, 'eu')['eu'];
+confere('admin vira nível comum com superior', $db->valor("SELECT role FROM sgi_usuarios WHERE id=4") === 'user' && $e4['nivel'] === 'Consulta' && $e4['empresas'] === array($A)
+  && (int)$db->valor("SELECT superior_id FROM sgi_acessos WHERE usuario_id=4") === 2);
+
 echo "\n$ok ok, ".count($falhas)." falha(s)\n";
 array_map('unlink', glob(SGI_PASTA.'/*') ?: array()); @unlink(SGI_PASTA.'/.htaccess'); @rmdir(SGI_PASTA);
 exit($falhas ? 1 : 0);

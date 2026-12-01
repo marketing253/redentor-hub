@@ -2130,7 +2130,7 @@ function desenharAcessos(lista, filtro){
   /* Com níveis cadastrados, a pessoa recebe um nível; sem eles, segue o papel antigo. */
   var opNivel = [['','Sem acesso']].concat((S.niveis || []).length
     ? S.niveis.map(function(n){ return ['n:'+n.id, n.nome]; })
-    : [['leitor','Leitor'],['membro','Membro'],['gestor','Gestor']]);
+    : [['leitor','Leitor'],['membro','Membro'],['gestor','Gestor']]).concat([['adm','Administrador do SGI (acesso total)']]);
   var opSup = [['','—']].concat(lista.filter(function(u){ return u.papel || u.admin_hub; }).map(function(u){ return [u.id, u.nome]; }));
   $('cfAcessos').className = '';
   $('cfAcessos').innerHTML = '<div class="tab-wrap" style="box-shadow:none"><table><thead><tr><th>Nome completo · usuário · e-mail</th><th>Nível de acesso</th><th>Superior imediato</th><th>Empresas</th><th></th></tr></thead><tbody>'+
@@ -2138,23 +2138,24 @@ function desenharAcessos(lista, filtro){
       var pessoa = '<td><b>'+esc(u.nome)+'</b>'+(u.sem_senha ? ' <span class="selo s-analise" title="Cria a senha no próximo acesso">sem senha</span>' : '')+
         '<div class="mudo peq">'+esc(u.usuario)+(u.email ? ' · '+esc(u.email) : ' · <i>sem e-mail</i>')+'</div>'+
         '<div style="margin-top:4px"><button class="btn sm aEditar">Editar</button>'+(u.id !== S.eu.id && (!u.admin_hub || S.eu.admin_hub) ? ' <button class="btn sm aSenha">Nova senha</button>' : '')+'</div></td>';
-      if(u.admin_hub) return '<tr data-u="'+u.id+'" data-adm="1">'+pessoa+'<td colspan="4" class="mudo">Administrador do SGI · acesso total em todas as empresas</td></tr>';
-      var atual = u.nivel_id ? 'n:'+u.nivel_id : (u.papel || '');
+      var atual = u.admin_hub ? 'adm' : (u.nivel_id ? 'n:'+u.nivel_id : (u.papel || ''));
+      /* Só administrador mexe em quem é (ou passa a ser) administrador. */
+      var trava = u.admin_hub && !S.eu.admin_hub;
+      var ops = S.eu.admin_hub || u.admin_hub ? opNivel : opNivel.filter(function(o){ return o[0] !== 'adm'; });
       return '<tr data-u="'+u.id+'">'+pessoa+
-        '<td><select class="aNivel" style="min-width:150px">'+opcoes(opNivel, atual)+'</select></td>'+
+        '<td><select class="aNivel" style="min-width:150px"'+(trava ? ' disabled' : '')+'>'+opcoes(ops, atual)+'</select></td>'+
         '<td><select class="aSup" style="min-width:150px">'+opcoes(opSup.filter(function(o){ return +o[0] !== u.id; }), u.superior_id || '')+'</select></td>'+
         '<td class="aEmp">'+emps.map(function(e){ return '<label class="peq" style="display:inline-flex;gap:4px;margin:0 10px 4px 0"><input type="checkbox" value="'+e.id+'"'+(u.empresas.indexOf(+e.id) >= 0 ? ' checked' : '')+'> '+esc(e.sigla || e.nome)+'</label>'; }).join('')+'</td>'+
         '<td style="white-space:nowrap"><button class="btn sm aSalvar">Salvar</button> '+
-          (u.papel ? '<button class="btn sm aRemover" title="Tira o acesso ao SGI; a conta continua">Remover</button> ' : '')+
+          (u.papel && !u.admin_hub ? '<button class="btn sm aRemover" title="Tira o acesso ao SGI; a conta continua">Remover</button> ' : '')+
           (S.eu.admin_hub && u.id !== S.eu.id ? '<button class="btn sm perigo aExcluir" title="Apaga a conta da pessoa no SGI">Excluir conta</button>' : '')+'</td></tr>';
     }).join('')+'</tbody></table></div>';
   Array.prototype.forEach.call($('cfAcessos').querySelectorAll('tr[data-u]'), function(tr){
     var uu = lista.filter(function(x){ return x.id === +tr.getAttribute('data-u'); })[0];
     tr.querySelector('.aEditar').onclick = function(){ editarUsuario(uu); };
     if(tr.querySelector('.aSenha')) tr.querySelector('.aSenha').onclick = function(){ novaSenha(uu); };
-    if(tr.getAttribute('data-adm')) return;
     var sel = tr.querySelector('.aNivel'), sup = tr.querySelector('.aSup'), cx = tr.querySelector('.aEmp');
-    var ajusta = function(){ cx.style.opacity = sel.value === 'gestor' || !sel.value ? .35 : 1; };
+    var ajusta = function(){ cx.style.opacity = sel.value === 'gestor' || sel.value === 'adm' || !sel.value ? .35 : 1; };
     sel.onchange = ajusta; ajusta();
     var u0 = lista.filter(function(x){ return x.id === +tr.getAttribute('data-u'); })[0];
     if(tr.querySelector('.aRemover')) tr.querySelector('.aRemover').onclick = function(){
@@ -2172,11 +2173,13 @@ function desenharAcessos(lista, filtro){
     tr.querySelector('.aSalvar').onclick = function(){
       var id = +tr.getAttribute('data-u'), emp = Array.prototype.filter.call(cx.querySelectorAll('input'), function(x){ return x.checked; }).map(function(x){ return +x.value; });
       var v = sel.value, corpo = {usuario_id:id, empresas:emp, superior_id:+sup.value || 0};
-      if(v.indexOf('n:') === 0){ corpo.nivel_id = +v.slice(2); corpo.papel = 'leitor'; } else corpo.papel = v;
+      if(v === 'adm'){ corpo.admin = 1; corpo.papel = 'gestor'; }
+      else if(v.indexOf('n:') === 0){ corpo.nivel_id = +v.slice(2); corpo.papel = 'leitor'; } else corpo.papel = v;
       executar(this, api('acesso_salvar', corpo), function(){
         avisar('Acesso salvo.');
         var u = lista.filter(function(x){ return x.id === id; })[0];
-        u.nivel_id = corpo.nivel_id || null; u.papel = v ? (corpo.nivel_id ? 'nivel' : v) : null; u.empresas = emp; u.superior_id = corpo.superior_id || null;
+        u.nivel_id = corpo.nivel_id || null; u.papel = v ? (corpo.nivel_id ? 'nivel' : (v === 'adm' ? 'gestor' : v)) : null; u.empresas = emp; u.superior_id = corpo.superior_id || null;
+        if(u.admin_hub !== (v === 'adm')){ u.admin_hub = v === 'adm'; desenharAcessos(lista, $('cfBusca').value); }
         api('eu').then(function(r){ S.usuarios = r.usuarios; });
       });
     };
