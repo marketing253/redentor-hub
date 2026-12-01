@@ -440,15 +440,9 @@ confere('desativado some da lista', !in_array(6, array_column(api(1, 'acessos_li
 $volta = api(1, 'usuario_salvar', array('nome'=>'Eva Voltou', 'usuario'=>'eva', 'email'=>'eva@x.com'));
 confere('cadastrar de novo o login desativado reaproveita a conta com senha provisória', $volta['id'] === 6 && $volta['trocar'] === true
   && falha_login(function() use ($db, $IP){ sgi_login($db, array('login'=>'eva', 'senha'=>'eva12345'), $IP); }) !== null);
-for($i = 0; $i < 4; $i++) falha_login(function() use ($db){ sgi_login($db, array('login'=>'chefe', 'senha'=>'x'), '10.9.9.9'); });
-confere('4 erros ainda deixam tentar', isset(sgi_login($db, array('login'=>'chefe', 'senha'=>'outra123'), '10.9.9.9')['uid']));
-confere('acertar zera a contagem', !(int)$db->valor("SELECT COUNT(*) FROM sgi_login_falhas WHERE ip='10.9.9.9'"));
-for($i = 0; $i < 5; $i++) falha_login(function() use ($db){ sgi_login($db, array('login'=>'chefe', 'senha'=>'x'), '10.9.9.9'); });
-confere('5 erros: espera de 2 minutos', strpos((string)falha_login(function() use ($db){ sgi_login($db, array('login'=>'chefe', 'senha'=>'outra123'), '10.9.9.9'); }), 'em 2 minutos') !== false);
-$db->q("UPDATE sgi_login_falhas SET quando=? WHERE ip='10.9.9.9'", array(date('Y-m-d H:i:s', time() - 150)));
-confere('passados os 2 minutos, volta a tentar', isset(sgi_login($db, array('login'=>'chefe', 'senha'=>'outra123'), '10.9.9.9')['uid']));
-confere('a espera sobe: 10 erros 5 min, 15 erros 15 min, 20 erros 30 min', sgi_login_espera(10) === 5 && sgi_login_espera(15) === 15 && sgi_login_espera(25) === 30 && sgi_login_espera(4) === 0);
-confere('outro IP segue entrando', (int)sgi_login($db, array('login'=>'chefe', 'senha'=>'outra123'), $IP)['uid'] === $chefe);
+for($i = 0; $i < 30; $i++) falha_login(function() use ($db){ sgi_login($db, array('login'=>'chefe', 'senha'=>'x'), '10.9.9.9'); });
+confere('sem bloqueio: depois de 30 erros a senha certa entra', isset(sgi_login($db, array('login'=>'chefe', 'senha'=>'outra123'), '10.9.9.9')['uid']));
+confere('outro IP entra', (int)sgi_login($db, array('login'=>'chefe', 'senha'=>'outra123'), $IP)['uid'] === $chefe);
 
 $sub = api(1, 'usuario_salvar', array('nome'=>'Subordinado Novo', 'usuario'=>'sub', 'email'=>'sub@x.com'))['id'];
 api(2, 'acesso_salvar', array('usuario_id'=>$chefe, 'nivel_id'=>$nid['Diretoria'], 'empresas'=>array($A)));

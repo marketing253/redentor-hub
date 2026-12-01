@@ -596,26 +596,13 @@ function sgi_usuario_publico($u){
   return array('id'=>(int)$u['id'], 'name'=>$u['name'], 'username'=>$u['username'], 'email'=>$u['email']);
 }
 
-/* Senhas erradas do mesmo IP na última hora: a espera vai subindo
-   (5 erros: 2 min; 10: 5 min; 15: 15 min; 20 ou mais: 30 min), contada a
-   partir do último erro. Acertar a senha zera a contagem. */
-function sgi_login_espera($erros){
-  return $erros >= 20 ? 30 : ($erros >= 15 ? 15 : ($erros >= 10 ? 5 : ($erros >= 5 ? 2 : 0)));
-}
-function sgi_login_travado(SgiDb $db, $ip){
-  $db->q("DELETE FROM sgi_login_falhas WHERE quando < ?", array(date('Y-m-d H:i:s', time() - 86400)));
-  $f = $db->linha("SELECT COUNT(*) n, MAX(quando) ult FROM sgi_login_falhas WHERE ip=? AND quando >= ?", array($ip, date('Y-m-d H:i:s', time() - 3600)));
-  $min = sgi_login_espera((int)$f['n']);
-  if(!$min || !$f['ult']) return;
-  $falta = strtotime($f['ult']) + $min * 60 - time();
-  if($falta > 0){
-    $m = (int)ceil($falta / 60);
-    sgi_erro('Muitas tentativas erradas. Tente de novo em '.($m <= 1 ? '1 minuto' : $m.' minutos').'.');
-  }
-}
+/* Sem bloqueio por senha errada (pedido do usuário em 01/12/2026). Cada
+   erro só demora meio segundo para responder, o que já atrasa quem tenta
+   adivinhar senhas sem incomodar quem errou a própria. */
+function sgi_login_travado(SgiDb $db, $ip){ }
 function sgi_login_ok(SgiDb $db, $ip){ $db->q("DELETE FROM sgi_login_falhas WHERE ip=?", array($ip)); }
 function sgi_login_falhou(SgiDb $db, $ip, $msg){
-  $db->inserir('sgi_login_falhas', array('ip'=>$ip, 'quando'=>sgi_agora()));
+  if(!defined('SGI_TESTE')) usleep(500000);
   sgi_erro($msg);
 }
 function sgi_achar_login(SgiDb $db, $login){
