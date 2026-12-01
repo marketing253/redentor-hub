@@ -36,7 +36,7 @@ date_default_timezone_set('America/Sao_Paulo');
    (testes/sgi_teste.php).
    ============================================================ */
 
-define('SGI_SCHEMA', 9);
+define('SGI_SCHEMA', 10);
 define('SGI_MAX_BYTES', 25 * 1024 * 1024);
 
 class SgiErro extends Exception {}
@@ -444,6 +444,14 @@ function sgi_estrutura(SgiDb $db){
     KEY ix_sgi_falha (ip, quando)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
   if(!(int)$db->valor("SELECT COUNT(*) FROM sgi_usuarios")) sgi_migrar_usuarios($db);
+  /* Esquema 10: mapa de processos. Cada processo tem tipo (gestão,
+     principal, apoio), dono, objetivo, entradas, saídas, recursos e o
+     fluxograma anexado (PDF ou imagem). */
+  foreach(array("tipo VARCHAR(20) NOT NULL DEFAULT 'principal'", 'dono_id INT NULL', 'objetivo TEXT NULL', 'entradas TEXT NULL',
+                'saidas TEXT NULL', 'recursos TEXT NULL', 'diagrama VARCHAR(80) NULL', 'diagrama_nome VARCHAR(200) NULL',
+                'diagrama_mime VARCHAR(100) NULL') as $col){
+    try { $db->ddl("ALTER TABLE sgi_processos ADD COLUMN $col"); } catch(Throwable $e){}
+  }
 
   if($db->valor("SELECT valor FROM sgi_config WHERE chave='schema'") === null)
     $db->q("INSERT INTO sgi_config (chave, valor) VALUES ('schema', ?)", array((string)SGI_SCHEMA));
@@ -1146,7 +1154,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
           'empresas'=>$p === 'gestor' ? 'todas' : array_map('intval', (array)json_decode($u['empresas'] ?: '[]', true)));
       }
     }
-    $proc = $db->q("SELECT id, nome, ativo FROM sgi_processos ORDER BY ordem, nome");
+    $proc = $db->q("SELECT id, nome, ativo, tipo FROM sgi_processos ORDER BY ordem, nome");
     return array('eu'=>$me, 'empresas'=>$emp, 'usuarios'=>$usuarios, 'listas'=>$L, 'hoje'=>$hoje,
                  'processos'=>$proc, 'cfg'=>sgi_cfg($db),
                  'niveis'=>$db->q("SELECT id, nome FROM sgi_niveis ORDER BY ordem, nome"),
@@ -2058,11 +2066,93 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
   case 'processo_salvar': {
     sgi_exige_perm($me, 'geral.processos', 'gestor');
     $id = (int)($b['id'] ?? 0);
+    $antes = $id ? $db->linha("SELECT * FROM sgi_processos WHERE id=?", array($id)) : null;
+    if($id && !$antes) sgi_erro('Processo não encontrado.');
     $c = array('nome'=>sgi_txt($b, 'nome', 80, true, 'nome do processo'), 'ativo'=>!isset($b['ativo']) || !empty($b['ativo']) ? 1 : 0);
     if($db->valor("SELECT id FROM sgi_processos WHERE LOWER(nome)=LOWER(?) AND id<>?", array($c['nome'], $id))) sgi_erro('Esse processo já existe.');
-    if($id) $db->atualizar('sgi_processos', $c, $id);
+    /* Só grava a ficha quando ela vem (o chip de ativar/desativar manda só o nome). */
+    if(isset($b['tipo'])) $c['tipo'] = sgi_escolha($b, 'tipo', array('gestao','principal','apoio'), 'principal');
+    if(array_key_exists('dono_id', $b)){
+      $dono = (int)$b['dono_id'];
+      if($dono && !$db->valor("SELECT id FROM sgi_usuarios WHERE id=? AND ativo=1", array($dono))) sgi_erro('Dono do processo não encontrado.');
+      $c['dono_id'] = $dono ?: null;
+    }
+    foreach(array('objetivo'=>'objetivo', 'entradas'=>'entradas', 'saidas'=>'saídas', 'recursos'=>'recursos') as $k => $rot)
+      if(array_key_exists($k, $b)) $c[$k] = sgi_txt($b, $k, 3000) ?: null;
+    if($id){
+      $db->atualizar('sgi_processos', $c, $id);
+      /* Renomear o processo leva junto o que já estava ligado ao nome antigo. */
+      if($antes['nome'] !== $c['nome']){
+        foreach(array('sgi_documentos', 'sgi_ocorrencias', 'sgi_indicadores', 'sgi_reg') as $tb)
+          $db->q("UPDATE $tb SET processo=? WHERE processo=?", array($c['nome'], $antes['nome']));
+      }
+    }
     else { $c['ordem'] = 1 + (int)$db->valor("SELECT MAX(ordem) FROM sgi_processos"); $id = $db->inserir('sgi_processos', $c); }
     return array('id'=>$id);
+  }
+
+  /* Fluxograma do processo: um PDF ou imagem por processo. */
+  case 'processo_diagrama': {
+    sgi_exige_perm($me, 'geral.processos', 'gestor');
+    $id = (int)($b['id'] ?? 0);
+    $p = $db->linha("SELECT * FROM sgi_processos WHERE id=?", array($id));
+    if(!$p) sgi_erro('Processo não encontrado.');
+    if(!empty($b['remover'])){
+      if($p['diagrama']) @unlink(sgi_pasta().'/'.basename($p['diagrama']));
+      $db->atualizar('sgi_processos', array('diagrama'=>null, 'diagrama_nome'=>null, 'diagrama_mime'=>null), $id);
+      return array();
+    }
+    $f = $arquivos['arquivo'] ?? null;
+    $ext = strtolower(pathinfo((string)($f['name'] ?? ''), PATHINFO_EXTENSION));
+    if(!in_array($ext, array('pdf','png','jpg','jpeg','webp','gif'), true)) sgi_erro('Envie o diagrama em PDF ou imagem (PNG, JPG).');
+    $g = sgi_guardar_arquivo($f);
+    if($p['diagrama']) @unlink(sgi_pasta().'/'.basename($p['diagrama']));
+    $db->atualizar('sgi_processos', array('diagrama'=>$g['arquivo'], 'diagrama_nome'=>$g['nome_original'], 'diagrama_mime'=>$g['mime']), $id);
+    return array();
+  }
+
+  /* Mapa de processos: todos os processos ativos com o que está ligado a cada um. */
+  case 'processo_mapa': {
+    $n = sgi_nomes($db);
+    list($in, $pin) = sgi_in($me['empresas']);
+    $conta = function($sql, $p) use ($db){ $r = array(); foreach($db->q($sql, $p) as $x) $r[$x['processo']] = (int)$x['n']; return $r; };
+    $docs = sgi_pode_modulo($me, 'doc') ? $conta("SELECT processo, COUNT(*) n FROM sgi_documentos WHERE status='vigente' AND processo IS NOT NULL
+      AND (empresa_id IS NULL OR empresa_id IN $in) GROUP BY processo", $pin) : array();
+    $inds = sgi_pode_modulo($me, 'ind') ? $conta("SELECT processo, COUNT(*) n FROM sgi_indicadores WHERE ativo=1 AND processo IS NOT NULL GROUP BY processo", array()) : array();
+    $ncs = sgi_pode_modulo($me, 'nc') ? $conta("SELECT processo, COUNT(*) n FROM sgi_ocorrencias WHERE status NOT IN ('encerrada','cancelada')
+      AND processo IS NOT NULL AND empresa_id IN $in GROUP BY processo", $pin) : array();
+    $rsc = sgi_pode_modulo($me, 'risco') ? $conta("SELECT processo, COUNT(*) n FROM sgi_reg WHERE modulo='risco' AND status<>'encerrado'
+      AND processo IS NOT NULL AND empresa_id IN $in GROUP BY processo", $pin) : array();
+    $r = array();
+    foreach($db->q("SELECT * FROM sgi_processos WHERE ativo=1 ORDER BY ordem, nome") as $p){
+      $nm = $p['nome'];
+      $r[] = array('id'=>(int)$p['id'], 'nome'=>$nm, 'tipo'=>$p['tipo'] ?: 'principal', 'dono'=>$p['dono_id'] ? ($n[(int)$p['dono_id']] ?? null) : null,
+        'tem_diagrama'=>(bool)$p['diagrama'], 'docs'=>$docs[$nm] ?? 0, 'indicadores'=>$inds[$nm] ?? 0, 'nc'=>$ncs[$nm] ?? 0, 'riscos'=>$rsc[$nm] ?? 0);
+    }
+    return array('processos'=>$r, 'pode_editar'=>empty($me['nivel_id']) ? $me['papel'] === 'gestor' : sgi_pode($me, 'geral.processos'));
+  }
+
+  case 'processo_detalhe': {
+    $p = $db->linha("SELECT * FROM sgi_processos WHERE id=?", array((int)($b['id'] ?? 0)));
+    if(!$p) sgi_erro('Processo não encontrado.');
+    $n = sgi_nomes($db);
+    list($in, $pin) = sgi_in($me['empresas']);
+    $nm = $p['nome'];
+    $docs = array();
+    if(sgi_pode_modulo($me, 'doc'))
+      foreach($db->q("SELECT * FROM sgi_documentos WHERE status='vigente' AND processo=? AND (empresa_id IS NULL OR empresa_id IN $in) ORDER BY codigo",
+                     array_merge(array($nm), $pin)) as $d)
+        if(sgi_doc_pode($me, $d, 'ver')) $docs[] = array('id'=>(int)$d['id'], 'codigo'=>$d['codigo'], 'titulo'=>$d['titulo'], 'tipo'=>$d['tipo'], 'versao'=>$d['versao_vigente']);
+    $inds = sgi_pode_modulo($me, 'ind') ? $db->q("SELECT id, nome, unidade, meta, sentido, casas FROM sgi_indicadores WHERE ativo=1 AND processo=? ORDER BY ordem, nome", array($nm)) : array();
+    $ncs = sgi_pode_modulo($me, 'nc') ? $db->q("SELECT id, numero, titulo, status, tipo FROM sgi_ocorrencias WHERE status NOT IN ('encerrada','cancelada')
+      AND processo=? AND empresa_id IN $in ORDER BY id DESC", array_merge(array($nm), $pin)) : array();
+    $rsc = sgi_pode_modulo($me, 'risco') ? $db->q("SELECT id, numero, titulo, status FROM sgi_reg WHERE modulo='risco' AND status<>'encerrado'
+      AND processo=? AND empresa_id IN $in ORDER BY numero", array_merge(array($nm), $pin)) : array();
+    $proc = array('id'=>(int)$p['id'], 'nome'=>$nm, 'ativo'=>(int)$p['ativo'], 'tipo'=>$p['tipo'] ?: 'principal',
+      'dono_id'=>$p['dono_id'] ? (int)$p['dono_id'] : null, 'dono'=>$p['dono_id'] ? ($n[(int)$p['dono_id']] ?? null) : null,
+      'objetivo'=>$p['objetivo'], 'entradas'=>$p['entradas'], 'saidas'=>$p['saidas'], 'recursos'=>$p['recursos'],
+      'diagrama'=>$p['diagrama'] ? array('nome'=>$p['diagrama_nome'], 'imagem'=>strpos((string)$p['diagrama_mime'], 'image/') === 0) : null);
+    return array('processo'=>$proc, 'documentos'=>$docs, 'indicadores'=>$inds, 'ocorrencias'=>$ncs, 'riscos'=>$rsc);
   }
 
   case 'config_salvar': {
@@ -2309,6 +2399,12 @@ function sgi_previa_ok($nome){
 function sgi_arquivo_permitido(SgiDb $db, $uid, $tipo, $id, $modo = 'ver'){
   $me = sgi_eu($db, $uid);
   if(!$me['papel']) sgi_erro('Sem acesso ao SGI.');
+  /* Fluxograma do processo: qualquer pessoa com acesso ao SGI consulta. */
+  if($tipo === 'processo'){
+    $p = $db->linha("SELECT diagrama, diagrama_nome, diagrama_mime FROM sgi_processos WHERE id=?", array((int)$id));
+    if(!$p || !$p['diagrama']) sgi_erro('Este processo não tem diagrama.');
+    return array('arquivo'=>$p['diagrama'], 'nome_original'=>$p['diagrama_nome'], 'mime'=>$p['diagrama_mime']);
+  }
   if($tipo === 'versao'){
     $v = $db->linha("SELECT * FROM sgi_doc_versoes WHERE id=?", array((int)$id));
     if(!$v) sgi_erro('Arquivo não encontrado.');

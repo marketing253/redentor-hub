@@ -702,6 +702,32 @@ confere('revisão menor ou igual barrada', strpos((string)erro(1, 'doc_versao_en
 $db->q("UPDATE sgi_documentos SET versao_vigente=22 WHERE id=?", array($dr));
 confere('sem número segue da revisão vigente importada', (int)api(1, 'doc_versao_enviar', array('documento_id'=>$dr, 'alteracao'=>'x'), arquivo('r.pdf'))['versao'] === 23);
 
+echo "Mapa de processos\n";
+$pc = api(1, 'processo_salvar', array('nome'=>'Compras', 'tipo'=>'apoio', 'dono_id'=>2, 'objetivo'=>'Comprar bem', 'entradas'=>'Requisição', 'saidas'=>'Material entregue'))['id'];
+$pd = api(1, 'processo_detalhe', array('id'=>$pc))['processo'];
+confere('ficha do processo gravada', $pd['tipo'] === 'apoio' && $pd['dono'] === 'Ana Gestora' && $pd['saidas'] === 'Material entregue');
+api(1, 'processo_salvar', array('id'=>$pc, 'nome'=>'Compras', 'ativo'=>1));
+confere('salvar só o nome não apaga a ficha', api(1, 'processo_detalhe', array('id'=>$pc))['processo']['objetivo'] === 'Comprar bem');
+confere('tipo inválido barrado', erro(1, 'processo_salvar', array('id'=>$pc, 'nome'=>'Compras', 'tipo'=>'xyz')) !== null
+  && api(1, 'processo_detalhe', array('id'=>$pc))['processo']['tipo'] === 'apoio');
+api(1, 'processo_salvar', array('id'=>$pc, 'nome'=>'Compras', 'tipo'=>'apoio'));
+$dpc = api(1, 'doc_salvar', array('codigo'=>'PO-CMP-001', 'titulo'=>'Compras', 'tipo'=>'Procedimento (POP)', 'empresa_id'=>$A, 'processo'=>'Compras'))['id'];
+$db->q("UPDATE sgi_documentos SET status='vigente', versao_vigente=3 WHERE id=?", array($dpc));
+api(3, 'oc_salvar', array('tipo'=>'nc', 'empresa_id'=>$A, 'titulo'=>'Compra sem cotação', 'descricao'=>'x', 'gravidade'=>'media', 'processo'=>'Compras', 'ignorar_parecido'=>1));
+$mp = array_values(array_filter(api(1, 'processo_mapa')['processos'], function($p) use ($pc){ return $p['id'] === $pc; }))[0];
+confere('mapa conta documento e NC do processo', $mp['docs'] === 1 && $mp['nc'] === 1 && $mp['tipo'] === 'apoio');
+confere('membro B não vê a NC da empresa A no mapa', array_values(array_filter(api(5, 'processo_mapa')['processos'], function($p) use ($pc){ return $p['id'] === $pc; }))[0]['nc'] === 0);
+confere('membro vê o mapa mas não edita', api(3, 'processo_mapa')['pode_editar'] === false && erro(3, 'processo_salvar', array('id'=>$pc, 'nome'=>'X')) !== null);
+api(1, 'processo_salvar', array('id'=>$pc, 'nome'=>'Suprimentos', 'tipo'=>'apoio'));
+$det = api(1, 'processo_detalhe', array('id'=>$pc));
+confere('renomear leva documentos e NC junto', count($det['documentos']) === 1 && count($det['ocorrencias']) === 1);
+confere('diagrama só PDF ou imagem', erro(1, 'processo_diagrama', array('id'=>$pc), arquivo('fluxo.docx')) !== null);
+api(1, 'processo_diagrama', array('id'=>$pc), arquivo('fluxo.pdf'));
+$f = sgi_arquivo_permitido($db, 4, 'processo', $pc);
+confere('diagrama anexado e consultável por leitor', $f['nome_original'] === 'fluxo.pdf' && api(4, 'processo_detalhe', array('id'=>$pc))['processo']['diagrama']['nome'] === 'fluxo.pdf');
+api(1, 'processo_diagrama', array('id'=>$pc, 'remover'=>1));
+confere('diagrama removido', api(1, 'processo_detalhe', array('id'=>$pc))['processo']['diagrama'] === null);
+
 echo "\n$ok ok, ".count($falhas)." falha(s)\n";
 array_map('unlink', glob(SGI_PASTA.'/*') ?: array()); @unlink(SGI_PASTA.'/.htaccess'); @rmdir(SGI_PASTA);
 exit($falhas ? 1 : 0);
