@@ -689,6 +689,19 @@ confere('aprovada fica vigente', api(2, 'doc_detalhe', array('id'=>$dv))['docume
 confere('pessoa liberada só consulta abre o PDF', sgi_arquivo_permitido($db, 5, 'versao', $vid2, 'ver')['nome_original'] === 'pop.pdf');
 confere('pessoa liberada só consulta não baixa', (function() use ($db, $vid2){ try { sgi_arquivo_permitido($db, 5, 'versao', $vid2, 'baixar'); return false; } catch(SgiErro $e){ return true; } })());
 
+echo "Número da revisão\n";
+$dr = api(1, 'doc_salvar', array('codigo'=>'PO-REV-015', 'titulo'=>'Documento que já existia', 'tipo'=>'Procedimento (POP)', 'empresa_id'=>$A))['id'];
+confere('documento novo sugere a rev. 1', (int)api(1, 'doc_detalhe', array('id'=>$dr))['documento']['proxima_revisao'] === 1);
+confere('revisão inválida barrada', erro(1, 'doc_versao_enviar', array('documento_id'=>$dr, 'alteracao'=>'x', 'revisao'=>'1a'), arquivo('r.pdf')) !== null);
+confere('primeiro envio já na rev. 15', (int)api(1, 'doc_versao_enviar', array('documento_id'=>$dr, 'alteracao'=>'Documento já existente', 'revisao'=>'15'), arquivo('r.pdf'))['versao'] === 15);
+$vr = (int)$db->valor("SELECT id FROM sgi_doc_versoes WHERE documento_id=? AND versao=15", array($dr));
+api(1, 'doc_versao_decidir', array('id'=>$vr, 'aprovar'=>1));
+$x = api(1, 'doc_detalhe', array('id'=>$dr))['documento'];
+confere('rev. 15 vigente e sugere a 16', (int)$x['versao_vigente'] === 15 && (int)$x['proxima_revisao'] === 16);
+confere('revisão menor ou igual barrada', strpos((string)erro(1, 'doc_versao_enviar', array('documento_id'=>$dr, 'alteracao'=>'x', 'revisao'=>'15'), arquivo('r.pdf')), 'maior que 15') !== false);
+$db->q("UPDATE sgi_documentos SET versao_vigente=22 WHERE id=?", array($dr));
+confere('sem número segue da revisão vigente importada', (int)api(1, 'doc_versao_enviar', array('documento_id'=>$dr, 'alteracao'=>'x'), arquivo('r.pdf'))['versao'] === 23);
+
 echo "\n$ok ok, ".count($falhas)." falha(s)\n";
 array_map('unlink', glob(SGI_PASTA.'/*') ?: array()); @unlink(SGI_PASTA.'/.htaccess'); @rmdir(SGI_PASTA);
 exit($falhas ? 1 : 0);

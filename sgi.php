@@ -542,6 +542,12 @@ function sgi_migrar_usuarios(SgiDb $db){
   }
 }
 
+/* Última revisão do documento: a maior entre os arquivos enviados e a
+   revisão vigente (que pode ter vindo da planilha, sem arquivo). */
+function sgi_doc_ultima_rev(SgiDb $db, $d){
+  return max((int)$db->valor("SELECT MAX(versao) FROM sgi_doc_versoes WHERE documento_id=?", array((int)$d['id'])), (int)$d['versao_vigente']);
+}
+
 function sgi_usuario_publico($u){
   return array('id'=>(int)$u['id'], 'name'=>$u['name'], 'username'=>$u['username'], 'email'=>$u['email']);
 }
@@ -1675,6 +1681,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       'enviar'=>$d['status'] !== 'obsoleto' && !$vp && ((int)$d['elaborador_id'] === $me['id'] || sgi_pode_perm_doc($me)),
       'recolher'=>$vp && !array_filter($par, function($x) use ($vp){ return (int)$x['versao_id'] === $vp; })
         && ((int)$db->valor("SELECT enviado_por FROM sgi_doc_versoes WHERE id=?", array($vp)) === $me['id'] || $me['papel'] === 'gestor'));
+    $d['proxima_revisao'] = sgi_doc_ultima_rev($db, $d) + 1;
     return array('documento'=>$d, 'versoes'=>$vers, 'ciencias'=>$ciencias, 'li'=>$li, 'historico'=>$hist,
                  'pareceres'=>$par, 'fluxo'=>$fluxo, 'pode'=>$pode);
   }
@@ -1764,7 +1771,16 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       sgi_erro('Já existe uma versão aguardando aprovação. Aprove ou reprove antes de enviar outra.');
     $alt = sgi_txt($b, 'alteracao', 2000, true, 'o que mudou nesta versão');
     $f = sgi_guardar_arquivo($arquivos['arquivo'] ?? null);
-    $v = 1 + (int)$db->valor("SELECT MAX(versao) FROM sgi_doc_versoes WHERE documento_id=?", array((int)$d['id']));
+    /* O número da revisão é livre (documento que já existia fora do SGI
+       entra, por exemplo, na rev. 15), mas sempre maior que a última. */
+    $ult = sgi_doc_ultima_rev($db, $d);
+    $rv = trim((string)($b['revisao'] ?? ''));
+    if($rv === '') $v = $ult + 1;
+    else {
+      if(!preg_match('/^\d{1,4}$/', $rv) || (int)$rv < 1 || (int)$rv > 9999) sgi_erro('Número da revisão inválido: use um número inteiro de 1 a 9999.');
+      $v = (int)$rv;
+      if($v <= $ult) sgi_erro('A última revisão deste documento é a '.$ult.'. A nova precisa ser maior que '.$ult.'.');
+    }
     $db->inserir('sgi_doc_versoes', $f + array('documento_id'=>(int)$d['id'], 'versao'=>$v, 'alteracao'=>$alt,
       'status'=>'pendente', 'enviado_por'=>$me['id'], 'enviado_em'=>sgi_agora()));
     $etapa = sgi_doc_ids($d['consensadores']) ? 'consenso' : 'aprovacao';
