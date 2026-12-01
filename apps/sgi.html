@@ -584,22 +584,22 @@ body.fora .entrada{display:flex}
   <div class="ent-form">
     <form class="ent-caixa" id="entForm" autocomplete="on">
       <h2 id="entTit">Entrar</h2>
-      <p class="sub" id="entSub">Use o mesmo usuário do Redentor Hub.</p>
+      <p class="sub" id="entSub">Use seu usuário ou e-mail e sua senha.</p>
       <div id="entPassoUsu">
-        <label class="campo"><span>Usuário</span><input type="text" id="entUsu" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
-        <label class="campo" id="entSenhaL" style="display:none"><span>Senha</span><input type="password" id="entSenha" autocomplete="current-password"></label>
-        <input type="text" class="armadilha" id="entApelido" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <label class="campo"><span>Usuário ou e-mail</span><input type="text" id="entUsu" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
+        <label class="campo" id="entSenhaL"><span>Senha</span><input type="password" id="entSenha" autocomplete="current-password"></label>
       </div>
-      <div id="entPassoCod" style="display:none">
-        <label class="campo"><span>Código do autenticador</span><input type="text" id="entCod" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="6 dígitos"></label>
+      <div id="entPassoNova" style="display:none">
+        <label class="campo"><span>Nova senha</span><input type="password" id="entNova" autocomplete="new-password" minlength="6"></label>
+        <label class="campo"><span>Repita a nova senha</span><input type="password" id="entNova2" autocomplete="new-password" minlength="6"></label>
+        <p class="ent-dica" style="margin:0 0 12px">Pelo menos 6 caracteres. Só você vai saber essa senha.</p>
       </div>
       <div class="ent-erro" id="entErro" role="alert"></div>
-      <button class="btn pri" id="entBtn" type="submit">Continuar</button>
-      <div style="display:flex;justify-content:space-between;margin-top:14px">
-        <button type="button" class="ent-link" id="entComSenha">Entrar com senha</button>
-        <button type="button" class="ent-link" id="entVoltar" style="display:none">Trocar usuário</button>
+      <button class="btn pri" id="entBtn" type="submit">Entrar</button>
+      <div style="display:flex;justify-content:flex-end;margin-top:14px">
+        <button type="button" class="ent-link" id="entVoltar" style="display:none">Voltar</button>
       </div>
-      <p class="ent-dica">O código vem do Google Authenticator, o mesmo que você usa no Hub. Primeiro acesso ou celular novo? Entre uma vez pelo <a href="https://redentorhub.com.br">Redentor Hub</a>.</p>
+      <p class="ent-dica" id="entDica">Primeiro acesso ou pediu senha nova? Digite seu usuário ou e-mail e clique em Entrar: o sistema pede para você criar a senha. Esqueceu a senha? Fale com o administrador do SGI.</p>
     </form>
   </div>
 </section>
@@ -623,7 +623,7 @@ body.fora .entrada{display:flex}
   <nav class="sub" id="subNav"></nav>
   <div class="mbar-dir" id="mbarDir">
     <div class="usu"><button type="button" class="usu-btn" id="usuBtn" aria-haspopup="true"><span class="av" id="usuAv"></span><span id="usuNm"></span><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
-      <div class="usu-menu" id="usuMenu" role="menu"><div class="pp"><b id="usuNm2"></b><span id="usuPp"></span></div><button type="button" id="usuSair">Sair</button></div></div>
+      <div class="usu-menu" id="usuMenu" role="menu"><div class="pp"><b id="usuNm2"></b><span id="usuPp"></span></div><button type="button" id="usuSenha">Trocar minha senha</button><button type="button" id="usuSair">Sair</button></div></div>
   </div>
 </header>
 <section class="mfaixa" id="faixa"><div class="faixa-in"><div class="faixa-ic" id="faixaIc"></div><div><h1 id="faixaTit"></h1><p id="faixaSub"></p></div><div class="faixa-acao" id="faixaAcao"></div></div></section>
@@ -775,7 +775,7 @@ document.addEventListener('keydown', function(e){
 
 /* ═════════ Navegação ═════════ */
 /* Fora do Hub (endereço próprio do SGI) a página é a janela principal. */
-var SOLO = window.top === window;
+var SOLO = true; /* o SGI tem login próprio, mesmo aberto dentro do Hub */
 var ABAS = [
   {k:'painel', t:'Painel', st:'', ic:'<path d="M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z"/>'},
   {k:'nc_inicio', t:'Minhas pendências', st:'O que depende de você em não conformidades', solo:true, ic:'<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>'},
@@ -878,6 +878,17 @@ $('usuBtn').onclick = function(e){ e.stopPropagation(); $('modMenu').classList.r
 document.addEventListener('click', function(e){ if(!e.target.closest('.mod-sel') && !e.target.closest('.usu')) fecharMenus(); });
 document.addEventListener('keydown', function(e){ if(e.key === 'Escape') fecharMenus(); });
 $('usuSair').onclick = function(){ fecharMenus(); $('btnSair').onclick(); };
+$('usuSenha').onclick = function(){ fecharMenus(); trocarMinhaSenha(); };
+function trocarMinhaSenha(){
+  modal('Trocar minha senha',
+    '<label class="campo"><span>Senha atual</span><input type="password" id="msAtual" autocomplete="current-password"></label>'+
+    '<label class="campo"><span>Nova senha</span><input type="password" id="msNova" autocomplete="new-password"></label>'+
+    '<label class="campo"><span>Repita a nova senha</span><input type="password" id="msNova2" autocomplete="new-password"></label>'+
+    '<p class="mudo peq" style="margin:0">Pelo menos 6 caracteres.</p>',
+    [{t:'Cancelar', fn:fecharModal}, {t:'Salvar senha', cls:'pri', fn:function(b){
+      executar(b, api('minha_senha', {atual:$('msAtual').value, nova:$('msNova').value, nova2:$('msNova2').value}), function(){ fecharModal(); avisar('Senha trocada.'); });
+    }}]);
+}
 
 /* Minhas pendências de um módulo, com busca. */
 function telaPendencias(mod){
@@ -2014,11 +2025,10 @@ function telaConfig(){
     '<div class="cartao"><h3>Níveis de acesso <small>o que cada nível pode fazer em cada módulo</small></h3><div id="cfNiveis"></div>'+
       '<button class="btn sm pri" id="cfNovoNivel" style="margin-top:12px">+ Nível</button></div>'+
     '<div class="cartao"><h3>Acessos <small>nível, superior imediato e empresas de cada pessoa</small></h3>'+
-    '<div class="mudo peq" style="margin-bottom:10px">Administradores do Hub têm acesso total. Quem não tem nível usa o papel simples (Gestor, Membro, Leitor).</div>'+
+    '<div class="mudo peq" style="margin-bottom:10px">Cada pessoa entra com usuário ou e-mail e senha. Usuário novo, ou com nova senha solicitada, cria a própria senha no primeiro acesso. Administradores do SGI têm acesso total.</div>'+
     '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><input type="search" id="cfBusca" placeholder="Buscar pessoa…" style="max-width:320px">'+
-      (S.eu.admin_hub ? '<button class="btn sm pri" id="cfConvidar">+ Adicionar pessoa</button>' : '')+'</div>'+
-    '<div id="cfAcessos" class="vazio">Carregando…</div>'+
-    (S.eu.admin_hub ? '<h4 class="cf-sub" style="margin-top:24px">Convites</h4><div id="cfConvites" class="mudo peq">Carregando…</div>' : '')+'</div>'+
+      '<button class="btn sm pri" id="cfNovoUsu">+ Novo usuário</button></div>'+
+    '<div id="cfAcessos" class="vazio">Carregando…</div></div>'+
     '<div class="cartao"><h3>Processos <small>clique em um processo para desativar ou reativar</small></h3><div id="cfProc"></div>'+
       '<div style="display:flex;gap:8px;margin-top:12px;max-width:420px"><input type="text" id="cfProcNome" maxlength="80" placeholder="Novo processo"><button class="btn sm pri" id="cfProcAdd">Adicionar</button></div></div>'+
     '<div class="cartao"><h3>Módulos do sistema <small>'+(S.eu.admin_hub ? 'desligado, o módulo some para todos' : 'só o administrador do Hub muda')+'</small></h3><div id="cfLiga"></div>'+
@@ -2029,8 +2039,7 @@ function telaConfig(){
     '<code>'+esc(location.origin)+'/sgi.php?action=alertas&amp;chave=SUA_CHAVE</code>\n\nA chave é a variável <b>SGI_CRON_CHAVE</b> do EasyPanel (ou <b>sgi_alertas</b> em cron_secrets.php).</div></div>';
   $('cfNovaEmp').onclick = function(){ editarEmpresa(null, telaConfig); };
   $('cfNovoNivel').onclick = function(){ editarNivel(null); };
-  if($('cfConvidar')) $('cfConvidar').onclick = convidarPessoa;
-  if($('cfConvites')) desenharConvites();
+  $('cfNovoUsu').onclick = function(){ editarUsuario({}); };
   $('cfProcAdd').onclick = function(){ var nm = val('cfProcNome'); if(!nm) return;
     executar(this, api('processo_salvar', {nome:nm}), function(r){ S.processos.push({id:r.id, nome:nm, ativo:1}); $('cfProcNome').value = ''; desenharProcessos(); }); };
   desenharProcessos(); formConfigModulos(); desenharLiga();
@@ -2077,37 +2086,44 @@ function editarEmpresa(e, depois){
 function desenharAcessos(lista, filtro){
   filtro = (filtro || '').toLowerCase();
   var emps = S.empresas.filter(function(e){ return +e.ativo; });
-  var ls = lista.filter(function(u){ return !filtro || (u.nome + ' ' + u.usuario).toLowerCase().indexOf(filtro) >= 0; });
+  var ls = lista.filter(function(u){ return !filtro || (u.nome + ' ' + u.usuario + ' ' + (u.email || '')).toLowerCase().indexOf(filtro) >= 0; });
   /* Com níveis cadastrados, a pessoa recebe um nível; sem eles, segue o papel antigo. */
   var opNivel = [['','Sem acesso']].concat((S.niveis || []).length
     ? S.niveis.map(function(n){ return ['n:'+n.id, n.nome]; })
     : [['leitor','Leitor'],['membro','Membro'],['gestor','Gestor']]);
   var opSup = [['','—']].concat(lista.filter(function(u){ return u.papel || u.admin_hub; }).map(function(u){ return [u.id, u.nome]; }));
   $('cfAcessos').className = '';
-  $('cfAcessos').innerHTML = '<div class="tab-wrap" style="box-shadow:none"><table><thead><tr><th>Pessoa</th><th>Nível de acesso</th><th>Superior imediato</th><th>Empresas</th><th></th></tr></thead><tbody>'+
+  $('cfAcessos').innerHTML = '<div class="tab-wrap" style="box-shadow:none"><table><thead><tr><th>Nome completo · usuário · e-mail</th><th>Nível de acesso</th><th>Superior imediato</th><th>Empresas</th><th></th></tr></thead><tbody>'+
     ls.map(function(u){
-      if(u.admin_hub) return '<tr><td><b>'+esc(u.nome)+'</b><div class="mudo peq">'+esc(u.usuario)+'</div></td><td colspan="4" class="mudo">Administrador do Hub · acesso total em todas as empresas</td></tr>';
+      var pessoa = '<td><b>'+esc(u.nome)+'</b>'+(u.sem_senha ? ' <span class="selo s-analise" title="Cria a senha no próximo acesso">sem senha</span>' : '')+
+        '<div class="mudo peq">'+esc(u.usuario)+(u.email ? ' · '+esc(u.email) : ' · <i>sem e-mail</i>')+'</div>'+
+        '<div style="margin-top:4px"><button class="btn sm aEditar">Editar</button>'+(u.id !== S.eu.id && (!u.admin_hub || S.eu.admin_hub) ? ' <button class="btn sm aSenha">Nova senha</button>' : '')+'</div></td>';
+      if(u.admin_hub) return '<tr data-u="'+u.id+'" data-adm="1">'+pessoa+'<td colspan="4" class="mudo">Administrador do SGI · acesso total em todas as empresas</td></tr>';
       var atual = u.nivel_id ? 'n:'+u.nivel_id : (u.papel || '');
-      return '<tr data-u="'+u.id+'"><td><b>'+esc(u.nome)+'</b><div class="mudo peq">'+esc(u.usuario)+'</div></td>'+
+      return '<tr data-u="'+u.id+'">'+pessoa+
         '<td><select class="aNivel" style="min-width:150px">'+opcoes(opNivel, atual)+'</select></td>'+
         '<td><select class="aSup" style="min-width:150px">'+opcoes(opSup.filter(function(o){ return +o[0] !== u.id; }), u.superior_id || '')+'</select></td>'+
         '<td class="aEmp">'+emps.map(function(e){ return '<label class="peq" style="display:inline-flex;gap:4px;margin:0 10px 4px 0"><input type="checkbox" value="'+e.id+'"'+(u.empresas.indexOf(+e.id) >= 0 ? ' checked' : '')+'> '+esc(e.sigla || e.nome)+'</label>'; }).join('')+'</td>'+
         '<td style="white-space:nowrap"><button class="btn sm aSalvar">Salvar</button> '+
-          (u.papel ? '<button class="btn sm aRemover" title="Tira o acesso ao SGI; a conta no Hub continua">Remover</button> ' : '')+
-          (S.eu.admin_hub && u.id !== S.eu.id ? '<button class="btn sm perigo aExcluir" title="Apaga a conta da pessoa no Hub">Excluir conta</button>' : '')+'</td></tr>';
+          (u.papel ? '<button class="btn sm aRemover" title="Tira o acesso ao SGI; a conta continua">Remover</button> ' : '')+
+          (S.eu.admin_hub && u.id !== S.eu.id ? '<button class="btn sm perigo aExcluir" title="Apaga a conta da pessoa no SGI">Excluir conta</button>' : '')+'</td></tr>';
     }).join('')+'</tbody></table></div>';
   Array.prototype.forEach.call($('cfAcessos').querySelectorAll('tr[data-u]'), function(tr){
+    var uu = lista.filter(function(x){ return x.id === +tr.getAttribute('data-u'); })[0];
+    tr.querySelector('.aEditar').onclick = function(){ editarUsuario(uu); };
+    if(tr.querySelector('.aSenha')) tr.querySelector('.aSenha').onclick = function(){ novaSenha(uu); };
+    if(tr.getAttribute('data-adm')) return;
     var sel = tr.querySelector('.aNivel'), sup = tr.querySelector('.aSup'), cx = tr.querySelector('.aEmp');
     var ajusta = function(){ cx.style.opacity = sel.value === 'gestor' || !sel.value ? .35 : 1; };
     sel.onchange = ajusta; ajusta();
     var u0 = lista.filter(function(x){ return x.id === +tr.getAttribute('data-u'); })[0];
     if(tr.querySelector('.aRemover')) tr.querySelector('.aRemover').onclick = function(){
-      modal('Remover do SGI', '<p style="margin:0">'+esc(u0.nome)+' deixa de entrar no SGI Redentor. A conta no Redentor Hub continua, e dá para dar acesso de novo depois.</p>',
+      modal('Remover do SGI', '<p style="margin:0">'+esc(u0.nome)+' perde o acesso aos módulos do SGI. O cadastro continua, e dá para dar acesso de novo depois.</p>',
         [{t:'Cancelar', fn:fecharModal}, {t:'Remover do SGI', cls:'perigo', fn:function(b){
           executar(b, api('pessoa_remover', {usuario_id:u0.id}), function(){ fecharModal(); avisar('Acesso removido.'); telaConfig(); }); }}]);
     };
     if(tr.querySelector('.aExcluir')) tr.querySelector('.aExcluir').onclick = function(){
-      modal('Excluir conta', '<p style="margin-top:0"><b>Isto apaga a conta de '+esc(u0.nome)+' no Redentor Hub</b>: ela deixa de entrar no Hub e no SGI, e não dá para desfazer. '+
+      modal('Excluir conta', '<p style="margin-top:0"><b>Isto apaga a conta de '+esc(u0.nome)+' no SGI</b>: ela deixa de entrar, e não dá para desfazer. '+
         'O que ela registrou no SGI continua, mas sem o nome dela.</p><p>Se a ideia é só tirar do SGI, use <b>Remover</b>.</p>'+
         '<label class="campo"><span>Para confirmar, digite o usuário: '+esc(u0.usuario)+'</span><input type="text" id="exConf" autocomplete="off"></label>',
         [{t:'Cancelar', fn:fecharModal}, {t:'Excluir conta', cls:'perigo', fn:function(b){
@@ -2127,52 +2143,36 @@ function desenharAcessos(lista, filtro){
   });
 }
 
-/* ═════════ Adicionar pessoa (convite) ═════════
-   A pessoa recebe um link, escolhe usuário e senha no Hub e entra no SGI
-   com o nível, as empresas e o superior escolhidos aqui. */
-function linkConvite(token){ return location.origin + '/?convite=' + token; }
-function convidarPessoa(){
-  var emps = S.empresas.filter(function(e){ return +e.ativo; });
-  modal('Adicionar pessoa',
-    '<label class="campo"><span>Nome completo</span><input type="text" id="cvNome" maxlength="120"></label>'+
-    '<div class="grade"><label class="campo"><span>Nível de acesso</span><select id="cvNivel">'+opcoes((S.niveis || []).map(function(n){ return [n.id, n.nome]; }), '', 'Escolha…')+'</select></label>'+
-    '<label class="campo"><span>Superior imediato</span><input type="text" id="cvSup" list="cvSupLista" maxlength="120" placeholder="Nome, opcional">'+
-      '<datalist id="cvSupLista">'+(S.usuarios || []).map(function(u){ return '<option value="'+esc(u.nome)+'">'; }).join('')+'</datalist></label></div>'+
-    '<div class="campo"><span style="display:block;font-size:12.5px;font-weight:500;color:var(--txt2);margin-bottom:4px">Empresas</span>'+
-      emps.map(function(e){ return '<label class="peq" style="display:inline-flex;gap:6px;margin:0 12px 4px 0"><input type="checkbox" class="cvEmp" value="'+e.id+'"'+(emps.length === 1 ? ' checked' : '')+'> '+esc(e.nome)+'</label>'; }).join('')+'</div>'+
-    '<p class="mudo peq" style="margin:0">O link vale por 30 dias e funciona uma vez. A pessoa cria o próprio usuário e senha; ninguém mais vê a senha.</p>',
-    [{t:'Cancelar', fn:fecharModal}, {t:'Gerar convite', cls:'pri', fn:function(b){
-      var emp = Array.prototype.filter.call(document.querySelectorAll('.cvEmp'), function(x){ return x.checked; }).map(function(x){ return +x.value; });
-      if(!val('cvNivel')){ avisar('Escolha o nível de acesso.', true); return; }
-      executar(b, api('convite_criar', {nome:val('cvNome'), nivel_id:+val('cvNivel'), empresas:emp, superior_nome:val('cvSup'), dias:30}), function(r){
-        var link = linkConvite(r.token);
-        modal('Convite criado', '<p style="margin-top:0">Envie este link para <b>'+esc(val('cvNome') || 'a pessoa')+'</b>. Vale até '+dt(r.expira)+'.</p>'+
-          '<div style="display:flex;gap:8px"><input type="text" id="cvLink" readonly value="'+esc(link)+'"><button class="btn" id="cvCopiar">Copiar</button></div>',
-          [{t:'Fechar', cls:'pri', fn:function(){ fecharModal(); telaConfig(); }}]);
-        $('cvCopiar').onclick = function(){ $('cvLink').select(); try { navigator.clipboard.writeText(link); } catch(e){ document.execCommand('copy'); } avisar('Link copiado.'); };
+/* ═════════ Cadastro de usuários ═════════
+   Sem link nem convite: o administrador cadastra nome, usuário e e-mail;
+   a pessoa digita o usuário (ou e-mail) na entrada e cria a senha. */
+function editarUsuario(u){
+  u = u || {};
+  modal(u.id ? 'Editar usuário' : 'Novo usuário',
+    '<label class="campo"><span>Nome completo</span><input type="text" id="uNome" maxlength="120" value="'+esc(u.nome || '')+'"></label>'+
+    '<div class="grade"><label class="campo"><span>Usuário (para entrar)</span><input type="text" id="uUsu" maxlength="60" autocapitalize="off" spellcheck="false" value="'+esc(u.usuario || '')+'" placeholder="ex.: joao.silva"></label>'+
+    '<label class="campo"><span>E-mail</span><input type="email" id="uEmail" maxlength="160" value="'+esc(u.email || '')+'"></label></div>'+
+    (S.eu.admin_hub && u.id !== S.eu.id ? '<label class="peq" style="display:flex;gap:6px;align-items:center;margin-bottom:10px"><input type="checkbox" id="uAdm"'+(u.admin_hub ? ' checked' : '')+'> Administrador do SGI (acesso total)</label>' : '')+
+    (u.id ? '' : '<p class="mudo peq" style="margin:0">A pessoa entra com o usuário ou o e-mail. No primeiro acesso o SGI pede para ela criar a senha. Depois de salvar, defina o nível de acesso e as empresas na lista.</p>'),
+    [{t:'Cancelar', fn:fecharModal}, {t:'Salvar', cls:'pri', fn:function(b){
+      executar(b, api('usuario_salvar', {id:u.id || 0, nome:val('uNome'), usuario:val('uUsu'), email:val('uEmail'), admin:$('uAdm') ? ($('uAdm').checked ? 1 : 0) : (u.admin_hub ? 1 : 0)}), function(){
+        fecharModal(); avisar(u.id ? 'Usuário salvo.' : 'Usuário criado. Ele cria a senha no primeiro acesso.'); telaConfig();
       });
     }}]);
+  if(!u.id) $('uNome').oninput = function(){
+    if($('uUsu').getAttribute('data-mexeu')) return;
+    var t = this.value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter(function(x){ return x && ['da','de','do','das','dos','e'].indexOf(x) < 0; });
+    $('uUsu').value = t.length ? t[0] + (t.length > 1 ? '.' + t[t.length - 1] : '') : '';
+  };
+  $('uUsu').oninput = function(){ this.setAttribute('data-mexeu', '1'); };
 }
-function desenharConvites(){
-  api('convites_lista').then(function(r){
-    var pend = r.convites.filter(function(c){ return !+c.usado_por; });
-    var usados = r.convites.length - pend.length;
-    if(!r.convites.length){ $('cfConvites').innerHTML = 'Nenhum convite criado.'; return; }
-    $('cfConvites').className = '';
-    $('cfConvites').innerHTML = '<p class="mudo peq" style="margin:0 0 8px">'+pend.length+' aguardando · '+usados+' já aceito(s)</p>'+
-      (pend.length ? '<div class="tab-wrap" style="box-shadow:none"><table><thead><tr><th>Pessoa</th><th>Nível</th><th>Superior</th><th>Vale até</th><th></th></tr></thead><tbody>'+
-        pend.map(function(c){
-          var venc = c.expira && c.expira.slice(0,10) < S.hoje;
-          return '<tr data-tk="'+esc(c.token)+'"><td><b>'+esc(c.nome)+'</b></td><td>'+esc(c.nivel || '—')+'</td><td>'+esc(c.superior_nome || '—')+'</td>'+
-            '<td class="num'+(venc ? ' venc' : '')+'">'+dt(c.expira)+(venc ? ' (vencido)' : '')+'</td>'+
-            '<td style="white-space:nowrap"><button class="btn sm cvCop">Copiar link</button> <button class="btn sm perigo cvCanc">Cancelar</button></td></tr>';
-        }).join('')+'</tbody></table></div>' : '');
-    Array.prototype.forEach.call($('cfConvites').querySelectorAll('tr[data-tk]'), function(tr){
-      var tk = tr.getAttribute('data-tk');
-      tr.querySelector('.cvCop').onclick = function(){ try { navigator.clipboard.writeText(linkConvite(tk)); avisar('Link copiado.'); } catch(e){ prompt('Link do convite:', linkConvite(tk)); } };
-      tr.querySelector('.cvCanc').onclick = function(){ executar(this, api('convite_cancelar', {token:tk}), function(){ avisar('Convite cancelado.'); desenharConvites(); }); };
-    });
-  }).catch(function(e){ $('cfConvites').innerHTML = '<div class="erro-caixa">'+esc(e.message)+'</div>'; });
+function novaSenha(u){
+  modal('Solicitar nova senha',
+    '<p style="margin-top:0">A senha atual de <b>'+esc(u.nome)+'</b> deixa de valer. No próximo acesso, ao digitar o usuário <b>'+esc(u.usuario)+'</b>'+(u.email ? ' ou o e-mail <b>'+esc(u.email)+'</b>' : '')+', o SGI pede para criar uma senha nova.</p>'+
+    '<p class="mudo peq" style="margin:0">Avise a pessoa para entrar logo: até ela criar a senha, quem souber o usuário pode criá-la no lugar dela.</p>',
+    [{t:'Cancelar', fn:fecharModal}, {t:'Solicitar nova senha', cls:'pri', fn:function(b){
+      executar(b, api('usuario_nova_senha', {id:u.id}), function(){ fecharModal(); avisar('Pronto. '+u.nome.split(' ')[0]+' cria a senha nova no próximo acesso.'); telaConfig(); });
+    }}]);
 }
 
 /* ═════════ Níveis de acesso ═════════ */
@@ -2708,84 +2708,72 @@ function impEnviar(simular, botao){
   }).catch(falha).then(function(){ bts.forEach(function(b){ b.disabled = false; }); });
 }
 
-/* ═════════ Modo separado: entrada própria ═════════
-   Mesmo login do Hub (auth.php): usuário → código do autenticador, ou
-   usuário + senha → código. O primeiro acesso, que cadastra o
-   autenticador com QR, continua sendo feito no Hub. */
-var AUTH = '../auth.php';
-var ent = { aberta: Date.now(), passo: 'usu', comSenha: false };
+/* ═════════ Entrada própria ═════════
+   Login do próprio SGI (sgi.php): usuário ou e-mail + senha. Sem senha
+   cadastrada (primeiro acesso ou nova senha pedida pelo administrador),
+   o SGI pede para a pessoa criar a senha ali mesmo. */
+var ent = { passo: 'usu' };
 function auth(acao, corpo){
-  return fetch(AUTH + '?action=' + acao, { method:'POST', credentials:'same-origin', cache:'no-store',
-    headers:{'Content-Type':'application/json'}, body: JSON.stringify(corpo || {}) })
+  return fetch(API + '?action=' + acao, { method: acao === 'sessao' ? 'GET' : 'POST', credentials:'same-origin', cache:'no-store',
+    headers:{'Content-Type':'application/json'}, body: acao === 'sessao' ? undefined : JSON.stringify(corpo || {}) })
     .then(function(r){ return r.text().then(function(t){
       var j; try { j = JSON.parse(t); } catch(e){ throw new Error('Resposta inesperada do servidor (HTTP '+r.status+').'); }
-      if(!j.ok) throw new Error(j.error || j.erro || 'Não foi possível entrar.');
+      if(!j.ok) throw new Error(j.erro || j.error || 'Não foi possível entrar.');
       return j;
     }); });
 }
 function entErro(m){ $('entErro').textContent = m || ''; }
-function entPasso(p){
+function entPasso(p, nome){
   ent.passo = p;
   $('entPassoUsu').style.display = p === 'usu' ? '' : 'none';
-  $('entPassoCod').style.display = p === 'cod' ? '' : 'none';
-  $('entSenhaL').style.display = p === 'usu' && ent.comSenha ? '' : 'none';
-  $('entComSenha').style.display = p === 'usu' && !ent.comSenha ? '' : 'none';
-  $('entVoltar').style.display = p === 'cod' ? '' : 'none';
-  $('entBtn').textContent = p === 'cod' ? 'Entrar' : 'Continuar';
-  setTimeout(function(){ (p === 'cod' ? $('entCod') : (ent.comSenha && $('entUsu').value ? $('entSenha') : $('entUsu'))).focus(); }, 30);
+  $('entPassoNova').style.display = p === 'nova' ? '' : 'none';
+  $('entVoltar').style.display = p === 'nova' ? '' : 'none';
+  $('entDica').style.display = p === 'usu' ? '' : 'none';
+  $('entTit').textContent = p === 'nova' ? 'Olá, ' + String(nome || '').split(' ')[0] : 'Entrar';
+  $('entSub').textContent = p === 'nova' ? 'Crie a sua senha para entrar no SGI.' : 'Use seu usuário ou e-mail e sua senha.';
+  $('entBtn').textContent = p === 'nova' ? 'Salvar senha' : 'Entrar';
+  setTimeout(function(){ (p === 'nova' ? $('entNova') : ($('entUsu').value ? $('entSenha') : $('entUsu'))).focus(); }, 30);
 }
 function mostrarEntrada(msg){
   document.body.classList.add('fora');
   document.title = 'Entrar · SGI Redentor';
-  ent.aberta = Date.now(); ent.comSenha = false;
-  $('entTit').textContent = 'Entrar'; $('entSub').textContent = 'Use o mesmo usuário do Redentor Hub.';
-  $('entSenha').value = ''; $('entCod').value = '';
+  $('entSenha').value = ''; $('entNova').value = ''; $('entNova2').value = '';
   entPasso('usu'); entErro(msg || '');
 }
 function entrou(user){
   document.body.classList.remove('fora');
+  $('entSenha').value = ''; $('entNova').value = ''; $('entNova2').value = '';
   $('quemNm').textContent = user.name || user.username || '';
   var ini = String(user.name || user.username || '?').trim().split(/\s+/);
-  $('quemAv').innerHTML = user.foto ? '<img src="'+esc(user.foto)+'" alt="">' : esc((ini[0][0] || '') + (ini.length > 1 ? ini[ini.length-1][0] : '')).toUpperCase();
+  $('quemAv').innerHTML = esc((ini[0][0] || '') + (ini.length > 1 ? ini[ini.length-1][0] : '')).toUpperCase();
   $('usuAv').innerHTML = $('quemAv').innerHTML;
   $('usuNm').textContent = ini[0] || ''; $('usuNm2').textContent = $('quemNm').textContent;
   iniciar();
 }
-$('entComSenha').onclick = function(){ ent.comSenha = true; entPasso('usu'); };
-$('entVoltar').onclick = function(){ $('entTit').textContent = 'Entrar'; $('entSub').textContent = 'Use o mesmo usuário do Redentor Hub.'; entPasso('usu'); entErro(''); };
+$('entVoltar').onclick = function(){ entPasso('usu'); entErro(''); };
 $('entForm').onsubmit = function(ev){
   ev.preventDefault(); entErro('');
-  var b = $('entBtn'), p;
+  var b = $('entBtn'), p, u = $('entUsu').value.trim();
+  if(!u){ entPasso('usu'); entErro('Digite seu usuário ou e-mail.'); return; }
   if(ent.passo === 'usu'){
-    var u = $('entUsu').value.trim();
-    if(!u){ entErro('Digite seu usuário.'); return; }
-    if(ent.comSenha && !$('entSenha').value){ entErro('Digite sua senha.'); return; }
-    p = auth('login', { user:u, pass: ent.comSenha ? $('entSenha').value : '', apelido: $('entApelido').value, ms: Date.now() - ent.aberta })
-      .then(function(d){
-        if(d.user){ entrou(d.user); return; }
-        if(d.need_pass){ ent.comSenha = true; entPasso('usu'); entErro('Digite sua senha para continuar.'); return; }
-        if(d.enroll){ entErro('Seu autenticador ainda não foi cadastrado. Faça o primeiro acesso pelo Redentor Hub e depois volte aqui.'); return; }
-        if(d.need2fa){
-          $('entTit').textContent = 'Olá, ' + String(d.name || u).split(' ')[0];
-          $('entSub').textContent = 'Digite o código de 6 dígitos do autenticador.';
-          entPasso('cod');
-        }
-      });
+    p = auth('entrar', { login:u, senha:$('entSenha').value }).then(function(d){
+      if(d.criar_senha){ entPasso('nova', d.nome); return; }
+      entrou(d.user);
+    });
   } else {
-    var c = $('entCod').value.replace(/\s/g, '');
-    if(!c){ entErro('Digite o código do autenticador.'); return; }
-    p = auth('login_2fa', { code:c }).then(function(d){ entrou(d.user); });
+    if($('entNova').value.length < 6){ entErro('A senha precisa ter pelo menos 6 caracteres.'); return; }
+    if($('entNova').value !== $('entNova2').value){ entErro('As duas senhas não são iguais.'); return; }
+    p = auth('criar_senha', { login:u, senha:$('entNova').value, senha2:$('entNova2').value }).then(function(d){ entrou(d.user); });
   }
   b.disabled = true;
   p.catch(function(e){
     var m = e.message || 'Não foi possível entrar.';
     if(/Failed to fetch|NetworkError|Load failed/i.test(m)) m = 'Sem conexão com o servidor. Confira a internet.';
     entErro(m);
-    if(/Sessão expirada|Entre com usuario/i.test(m)) entPasso('usu');
   }).then(function(){ b.disabled = false; });
 };
 $('btnSair').onclick = function(){
-  auth('logout').catch(function(){}).then(function(){ try { sessionStorage.removeItem('sgi_aba'); } catch(e){} mostrarEntrada(); });
+  auth('sair').catch(function(){}).then(function(){ try { sessionStorage.removeItem('sgi_aba'); } catch(e){} mostrarEntrada(); });
 };
 $('menuBtn').onclick = function(){ document.body.classList.toggle('menu-aberto'); };
 document.addEventListener('click', function(e){
@@ -2798,7 +2786,7 @@ function comecarSolo(){
      empresa e "+ Registrar" no cabeçalho. */
   $('latNav').appendChild($('abas'));
   $('mbarDir').insertBefore($('filtroEmpresa'), $('mbarDir').firstChild);
-  auth('session').then(function(d){
+  auth('sessao').then(function(d){
     if(d.user) entrou(d.user); else mostrarEntrada();
   }).catch(function(){ mostrarEntrada(); });
 }

@@ -37,6 +37,32 @@ function arquivo($nome, $conteudo = "%PDF-1.4 teste"){
   return array('arquivo'=>array('name'=>$nome, 'tmp_name'=>$t, 'size'=>strlen($conteudo), 'error'=>0));
 }
 
+echo "Usuários próprios (migração)\n";
+confere('usuários do Hub copiados com o mesmo id', (int)$db->valor("SELECT COUNT(*) FROM sgi_usuarios") === 6
+  && $db->valor("SELECT name FROM sgi_usuarios WHERE id=4") === 'Carla Leitora A');
+confere('só admin e quem tinha acesso ficam ativos', (int)$db->valor("SELECT COUNT(*) FROM sgi_usuarios WHERE ativo=1") === 1
+  && (int)$db->valor("SELECT ativo FROM sgi_usuarios WHERE id=1") === 1);
+/* No resto do teste todos começam ativos, como antes. */
+$db->q("UPDATE sgi_usuarios SET ativo=1");
+
+/* Convite pendente do esquema antigo vira usuário sem senha. */
+$pdo2 = new PDO('sqlite::memory:');
+$db2 = new SgiDb($pdo2);
+$pdo2->exec("CREATE TABLE portal_usuarios (id INTEGER PRIMARY KEY, username TEXT, name TEXT, role TEXT, senha_hash TEXT)");
+$pdo2->exec("INSERT INTO portal_usuarios VALUES (1,'Chefe','José da Silva','admin','".password_hash('segredo1', PASSWORD_DEFAULT)."')");
+$pdo2->exec("CREATE TABLE portal_convites (id INTEGER PRIMARY KEY, token TEXT, nome_sugerido TEXT, role TEXT, criado_por TEXT, usado_por INT, expira TEXT, criado_em TEXT)");
+$pdo2->exec("CREATE TABLE sgi_convites (token TEXT PRIMARY KEY, nome TEXT, nivel_id INT, empresas TEXT, superior_nome TEXT, criado_em TEXT)");
+$pdo2->exec("INSERT INTO portal_convites (token, usado_por) VALUES ('t1', NULL), ('t2', NULL)");
+$pdo2->exec("INSERT INTO sgi_convites VALUES ('t1','João da Silva',NULL,'[1]','José da Silva',NULL), ('t2','Maria Souza',NULL,'[1]','João da Silva',NULL)");
+sgi_estrutura($db2);
+$j = $db2->linha("SELECT * FROM sgi_usuarios WHERE name='João da Silva'");
+confere('convite pendente vira usuário sem senha', $j && $j['username'] === 'joao.silva' && $j['senha_hash'] === '' && (int)$j['ativo'] === 1);
+confere('convite migrado leva o acesso e o superior', $db2->valor("SELECT papel FROM sgi_acessos WHERE usuario_id=?", array($j['id'])) === 'leitor'
+  && (int)$db2->valor("SELECT superior_id FROM sgi_acessos WHERE usuario_id=?", array($j['id'])) === 1
+  && (int)$db2->valor("SELECT superior_id FROM sgi_acessos WHERE usuario_id=(SELECT id FROM sgi_usuarios WHERE name='Maria Souza')") === (int)$j['id']);
+confere('convites antigos apagados', !(int)$db2->valor("SELECT COUNT(*) FROM sgi_convites") && !(int)$db2->valor("SELECT COUNT(*) FROM portal_convites"));
+confere('senha do Hub continua valendo e usuário vira minúsculo', isset(sgi_login($db2, array('login'=>'CHEFE', 'senha'=>'segredo1'), 'ip')['uid']));
+
 echo "Estrutura\n";
 confere('indicadores de partida', (int)$db->valor("SELECT COUNT(*) FROM sgi_indicadores") === 8);
 sgi_estrutura($db);
@@ -325,7 +351,7 @@ confere('cinco níveis', count(api(2, 'niveis_lista')['niveis']) === 5);
 confere('permissão desconhecida descartada', !in_array('lixo.qualquer', api(2, 'niveis_lista')['niveis'][0]['permissoes'], true));
 confere('nome de nível repetido barrado', erro(2, 'nivel_salvar', array('nome'=>'diretoria')) !== null);
 confere('membro antigo não cria nível', erro(3, 'nivel_salvar', array('nome'=>'X')) !== null);
-$pdo->exec("INSERT INTO portal_usuarios VALUES (7,'dir','Diretor Teste','user',''),(8,'area','Gestor Área','user',''),(9,'usu','Usuário Teste','user',''),(10,'cons','Consulta Teste','user','')");
+$pdo->exec("INSERT INTO sgi_usuarios (id, username, name, role, ativo) VALUES (7,'dir','Diretor Teste','user',1),(8,'area','Gestor Área','user',1),(9,'usu','Usuário Teste','user',1),(10,'cons','Consulta Teste','user',1)");
 api(2, 'acesso_salvar', array('usuario_id'=>7, 'nivel_id'=>$nid['Diretoria'], 'empresas'=>array($A)));
 api(2, 'acesso_salvar', array('usuario_id'=>8, 'nivel_id'=>$nid['Gestor de Área'], 'empresas'=>array($A), 'superior_id'=>7));
 api(2, 'acesso_salvar', array('usuario_id'=>9, 'nivel_id'=>$nid['Usuário'], 'empresas'=>array($A), 'superior_id'=>8));
@@ -354,37 +380,66 @@ $cf = api(2, 'config_salvar', array('cfg'=>array('nc_validar_plano'=>'1', 'nc_di
 confere('configuração gravada', $cf['nc_validar_plano'] === '1' && strpos($cf['ishikawa'], 'Medida') !== false && !isset($cf['xpto']));
 confere('ishikawa precisa de 6', erro(2, 'config_salvar', array('cfg'=>array('ishikawa'=>'A|B'))) !== null);
 
-echo "Convites\n";
-confere('gestor que não é admin do Hub não convida', erro(2, 'convite_criar', array('nome'=>'X')) !== null);
-$cv1 = api(1, 'convite_criar', array('nome'=>'Chefe Novo', 'nivel_id'=>$nid['Diretoria'], 'empresas'=>array($A)));
-$cv2 = api(1, 'convite_criar', array('nome'=>'Subordinado Novo', 'nivel_id'=>$nid['Usuário'], 'empresas'=>array($A), 'superior_nome'=>'Chefe Novo'));
-confere('convite gera token', strlen($cv1['token']) === 32 && count(api(1, 'convites_lista')['convites']) === 2);
-/* o Hub cria a conta quando a pessoa aceita o convite (simulado aqui) */
-$pdo->exec("INSERT INTO portal_usuarios VALUES (20,'sub','Subordinado Novo','user','')");
-$db->q("UPDATE portal_convites SET usado_por=20 WHERE token=?", array($cv2['token']));
-$e20 = api(20, 'eu')['eu'];
-confere('convite aplica nível e empresa', $e20['nivel'] === 'Usuário' && $e20['empresas'] === array($A));
-confere('superior ainda sem conta fica pendente', $db->valor("SELECT superior_id FROM sgi_acessos WHERE usuario_id=20") === null);
-$pdo->exec("INSERT INTO portal_usuarios VALUES (21,'chefe','Chefe Novo','user','')");
-$db->q("UPDATE portal_convites SET usado_por=21 WHERE token=?", array($cv1['token']));
-confere('chefe entra com o nível dele', api(21, 'eu')['eu']['nivel'] === 'Diretoria');
-confere('subordinado passa a apontar para o chefe', (int)$db->valor("SELECT superior_id FROM sgi_acessos WHERE usuario_id=20") === 21);
+echo "Usuários e senhas\n";
+$IP = '10.0.0.1';
+function falha_login($f){ try { $f(); return null; } catch(SgiErro $e){ return $e->getMessage(); } }
+confere('membro não cadastra usuário', erro(3, 'usuario_salvar', array('nome'=>'X Y', 'usuario'=>'xy', 'email'=>'xy@x.com')) !== null);
+$chefe = api(2, 'usuario_salvar', array('nome'=>'Chefe Novo', 'usuario'=>'Chefe', 'email'=>'Chefe@Empresa.com'));
+confere('usuário novo nasce sem senha', $chefe['sem_senha'] === true
+  && $db->valor("SELECT username FROM sgi_usuarios WHERE id=?", array($chefe['id'])) === 'chefe'
+  && $db->valor("SELECT email FROM sgi_usuarios WHERE id=?", array($chefe['id'])) === 'chefe@empresa.com');
+$chefe = $chefe['id'];
+confere('usuário repetido barrado', erro(2, 'usuario_salvar', array('nome'=>'Outro', 'usuario'=>'chefe', 'email'=>'o@x.com')) !== null);
+confere('e-mail repetido barrado', erro(2, 'usuario_salvar', array('nome'=>'Outro', 'usuario'=>'outro', 'email'=>'chefe@empresa.com')) !== null);
+confere('e-mail obrigatório', erro(2, 'usuario_salvar', array('nome'=>'Outro', 'usuario'=>'outro', 'email'=>'')) !== null);
+confere('usuário com espaço barrado', erro(2, 'usuario_salvar', array('nome'=>'Outro', 'usuario'=>'o u', 'email'=>'o@x.com')) !== null);
+confere('gestor não-admin não cria admin', erro(2, 'usuario_salvar', array('nome'=>'Outro', 'usuario'=>'outro', 'email'=>'o@x.com', 'admin'=>1)) !== null);
+confere('aparece na lista com e-mail e sem senha', (function() use ($chefe){
+  foreach(api(2, 'acessos_lista')['usuarios'] as $u) if($u['id'] === $chefe) return $u['email'] === 'chefe@empresa.com' && $u['sem_senha'] === true;
+  return false; })());
+$r = sgi_login($db, array('login'=>'chefe', 'senha'=>''), $IP);
+confere('primeiro acesso pede para criar a senha', !empty($r['criar_senha']) && !isset($r['uid']));
+confere('senhas diferentes barradas', strpos((string)falha_login(function() use ($db, $IP){ sgi_criar_senha($db, array('login'=>'chefe', 'senha'=>'abc12345', 'senha2'=>'abc1234x'), $IP); }), 'iguais') !== false);
+confere('senha curta barrada', falha_login(function() use ($db, $IP){ sgi_criar_senha($db, array('login'=>'chefe', 'senha'=>'abc', 'senha2'=>'abc'), $IP); }) !== null);
+$r = sgi_criar_senha($db, array('login'=>'chefe', 'senha'=>'abc12345', 'senha2'=>'abc12345'), $IP);
+confere('criar senha já entra', (int)$r['uid'] === $chefe && $r['user']['username'] === 'chefe');
+confere('não cria senha por cima de outra', falha_login(function() use ($db, $IP){ sgi_criar_senha($db, array('login'=>'chefe', 'senha'=>'outra123', 'senha2'=>'outra123'), $IP); }) !== null);
+confere('entra pelo usuário', (int)sgi_login($db, array('login'=>'Chefe', 'senha'=>'abc12345'), $IP)['uid'] === $chefe);
+confere('entra pelo e-mail', (int)sgi_login($db, array('login'=>'chefe@empresa.com', 'senha'=>'abc12345'), $IP)['uid'] === $chefe);
+confere('senha errada barrada', falha_login(function() use ($db, $IP){ sgi_login($db, array('login'=>'chefe', 'senha'=>'errada'), $IP); }) !== null);
+confere('nova senha só para outra pessoa', erro(2, 'usuario_nova_senha', array('id'=>2)) !== null);
+confere('gestor não-admin não reseta admin', erro(2, 'usuario_nova_senha', array('id'=>1)) !== null);
+api(2, 'usuario_nova_senha', array('id'=>$chefe));
+confere('depois de pedir nova senha, o login pede para criar', !empty(sgi_login($db, array('login'=>'chefe', 'senha'=>'abc12345'), $IP)['criar_senha']));
+sgi_criar_senha($db, array('login'=>'chefe@empresa.com', 'senha'=>'nova1234', 'senha2'=>'nova1234'), $IP);
+confere('trocar a própria senha exige a atual', erro($chefe, 'minha_senha', array('atual'=>'xx', 'nova'=>'outra123', 'nova2'=>'outra123')) !== null);
+api($chefe, 'minha_senha', array('atual'=>'nova1234', 'nova'=>'outra123', 'nova2'=>'outra123'));
+confere('senha trocada vale', (int)sgi_login($db, array('login'=>'chefe', 'senha'=>'outra123'), $IP)['uid'] === $chefe);
+$db->q("UPDATE sgi_usuarios SET ativo=0 WHERE id=6");
+$db->q("UPDATE sgi_usuarios SET senha_hash=? WHERE id=6", array(password_hash('eva12345', PASSWORD_DEFAULT)));
+confere('desativado não entra', falha_login(function() use ($db, $IP){ sgi_login($db, array('login'=>'eva', 'senha'=>'eva12345'), $IP); }) !== null);
+confere('desativado some da lista', !in_array(6, array_column(api(1, 'acessos_lista')['usuarios'], 'id'), true));
+$volta = api(1, 'usuario_salvar', array('nome'=>'Eva Voltou', 'usuario'=>'eva', 'email'=>'eva@x.com'));
+confere('cadastrar de novo o login desativado reaproveita a conta sem a senha antiga', $volta['id'] === 6 && $volta['sem_senha'] === true);
+for($i = 0; $i < 10; $i++) falha_login(function() use ($db){ sgi_login($db, array('login'=>'chefe', 'senha'=>'x'), '10.9.9.9'); });
+confere('muitas tentativas travam o IP', strpos((string)falha_login(function() use ($db){ sgi_login($db, array('login'=>'chefe', 'senha'=>'outra123'), '10.9.9.9'); }), 'Muitas') !== false);
+confere('outro IP segue entrando', (int)sgi_login($db, array('login'=>'chefe', 'senha'=>'outra123'), $IP)['uid'] === $chefe);
+
+$sub = api(1, 'usuario_salvar', array('nome'=>'Subordinado Novo', 'usuario'=>'sub', 'email'=>'sub@x.com'))['id'];
+api(2, 'acesso_salvar', array('usuario_id'=>$chefe, 'nivel_id'=>$nid['Diretoria'], 'empresas'=>array($A)));
+api(2, 'acesso_salvar', array('usuario_id'=>$sub, 'nivel_id'=>$nid['Usuário'], 'empresas'=>array($A), 'superior_id'=>$chefe));
+confere('usuário novo entra com o nível dado', api($sub, 'eu')['eu']['nivel'] === 'Usuário' && api($chefe, 'eu')['eu']['nivel'] === 'Diretoria');
 
 echo "Pessoas\n";
-$cv3 = api(1, 'convite_criar', array('nome'=>'Desistente', 'nivel_id'=>$nid['Usuário'], 'empresas'=>array($A)));
-confere('gestor não-admin não cancela convite', erro(2, 'convite_cancelar', array('token'=>$cv3['token'])) !== null);
-api(1, 'convite_cancelar', array('token'=>$cv3['token']));
-confere('convite cancelado some', !$db->valor("SELECT token FROM portal_convites WHERE token=?", array($cv3['token'])));
-confere('convite usado não é cancelado', erro(1, 'convite_cancelar', array('token'=>$cv2['token'])) !== null);
-api(2, 'pessoa_remover', array('usuario_id'=>21));
-confere('remover tira o acesso e desliga o superior', !$db->valor("SELECT usuario_id FROM sgi_acessos WHERE usuario_id=21")
-  && $db->valor("SELECT superior_id FROM sgi_acessos WHERE usuario_id=20") === null && $db->valor("SELECT id FROM portal_usuarios WHERE id=21"));
+api(2, 'pessoa_remover', array('usuario_id'=>$chefe));
+confere('remover tira o acesso e desliga o superior', !$db->valor("SELECT usuario_id FROM sgi_acessos WHERE usuario_id=?", array($chefe))
+  && $db->valor("SELECT superior_id FROM sgi_acessos WHERE usuario_id=?", array($sub)) === null && $db->valor("SELECT id FROM sgi_usuarios WHERE id=?", array($chefe)));
 confere('não remove admin', erro(2, 'pessoa_remover', array('usuario_id'=>1)) !== null);
-confere('gestor não-admin não exclui conta', erro(2, 'pessoa_excluir', array('usuario_id'=>20, 'confirmar'=>'sub')) !== null);
-confere('exclusão exige digitar o usuário', erro(1, 'pessoa_excluir', array('usuario_id'=>20, 'confirmar'=>'x')) !== null);
+confere('gestor não-admin não exclui conta', erro(2, 'pessoa_excluir', array('usuario_id'=>$sub, 'confirmar'=>'sub')) !== null);
+confere('exclusão exige digitar o usuário', erro(1, 'pessoa_excluir', array('usuario_id'=>$sub, 'confirmar'=>'x')) !== null);
 confere('admin não se exclui', erro(1, 'pessoa_excluir', array('usuario_id'=>1, 'confirmar'=>'admin')) !== null);
-api(1, 'pessoa_excluir', array('usuario_id'=>20, 'confirmar'=>'sub'));
-confere('conta excluída', !$db->valor("SELECT id FROM portal_usuarios WHERE id=20") && !$db->valor("SELECT usuario_id FROM sgi_acessos WHERE usuario_id=20"));
+api(1, 'pessoa_excluir', array('usuario_id'=>$sub, 'confirmar'=>'sub'));
+confere('conta excluída', !$db->valor("SELECT id FROM sgi_usuarios WHERE id=?", array($sub)) && !$db->valor("SELECT usuario_id FROM sgi_acessos WHERE usuario_id=?", array($sub)));
 
 echo "Fluxo de documentos\n";
 $base = array('tipo'=>'Procedimento (POP)', 'empresa_id'=>$A);

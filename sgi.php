@@ -36,7 +36,7 @@ date_default_timezone_set('America/Sao_Paulo');
    (testes/sgi_teste.php).
    ============================================================ */
 
-define('SGI_SCHEMA', 8);
+define('SGI_SCHEMA', 9);
 define('SGI_MAX_BYTES', 25 * 1024 * 1024);
 
 class SgiErro extends Exception {}
@@ -419,6 +419,32 @@ function sgi_estrutura(SgiDb $db){
     }
   }
 
+  /* Esquema 9: o SGI passa a ter usuários próprios, separados do Hub.
+     Entrada por usuário ou e-mail + senha, sem autenticador. Quem já usava
+     o SGI é copiado do Hub com o mesmo id (assim os nomes nos registros
+     continuam), e quem tinha convite pendente vira usuário sem senha:
+     cria a senha no primeiro acesso. */
+  $db->ddl("CREATE TABLE IF NOT EXISTS sgi_usuarios (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    username VARCHAR(60) NOT NULL,
+    name VARCHAR(120) NOT NULL,
+    email VARCHAR(160) NULL,
+    senha_hash VARCHAR(255) NOT NULL DEFAULT '',
+    role VARCHAR(20) NOT NULL DEFAULT 'user',
+    telefone VARCHAR(30) NOT NULL DEFAULT '',
+    ativo TINYINT(1) NOT NULL DEFAULT 1,
+    senha_em DATETIME NULL,
+    criado_em DATETIME NULL,
+    UNIQUE KEY uk_sgi_usuario (username)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+  $db->ddl("CREATE TABLE IF NOT EXISTS sgi_login_falhas (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    ip VARCHAR(45) NOT NULL,
+    quando DATETIME NOT NULL,
+    KEY ix_sgi_falha (ip, quando)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+  if(!(int)$db->valor("SELECT COUNT(*) FROM sgi_usuarios")) sgi_migrar_usuarios($db);
+
   if($db->valor("SELECT valor FROM sgi_config WHERE chave='schema'") === null)
     $db->q("INSERT INTO sgi_config (chave, valor) VALUES ('schema', ?)", array((string)SGI_SCHEMA));
   else
@@ -457,14 +483,124 @@ function sgi_listas(){
   );
 }
 
+/* ══════════════ USUÁRIOS DO SGI ══════════════ */
+
+function sgi_colunas(SgiDb $db, $tabela){
+  try {
+    return array_column($db->drv === 'sqlite' ? $db->q("PRAGMA table_info($tabela)") : $db->q("SHOW COLUMNS FROM $tabela"),
+                        $db->drv === 'sqlite' ? 'name' : 'Field');
+  } catch(Throwable $e){ return array(); }
+}
+
+/* "João da Silva" → "joao.silva", sem repetir um usuário que já existe. */
+function sgi_usuario_sugerido(SgiDb $db, $nome){
+  $t = mb_strtolower(trim($nome), 'UTF-8');
+  $t = strtr($t, array('á'=>'a','à'=>'a','â'=>'a','ã'=>'a','ä'=>'a','é'=>'e','ê'=>'e','è'=>'e','ë'=>'e','í'=>'i','î'=>'i','ï'=>'i',
+    'ó'=>'o','ô'=>'o','õ'=>'o','ö'=>'o','ú'=>'u','û'=>'u','ü'=>'u','ç'=>'c','ñ'=>'n'));
+  $p = array_values(array_filter(preg_split('/[^a-z0-9]+/', $t), function($x){ return $x !== '' && !in_array($x, array('da','de','do','das','dos','e'), true); }));
+  $base = $p ? ($p[0].(count($p) > 1 ? '.'.$p[count($p) - 1] : '')) : 'usuario';
+  $u = $base; $i = 2;
+  while($db->valor("SELECT id FROM sgi_usuarios WHERE LOWER(username)=?", array($u))) $u = $base.$i++;
+  return $u;
+}
+
+function sgi_migrar_usuarios(SgiDb $db){
+  $cols = sgi_colunas($db, 'portal_usuarios');
+  if($cols){
+    $acesso = array_map('intval', array_column($db->q("SELECT usuario_id FROM sgi_acessos"), 'usuario_id'));
+    $sel = "SELECT id, username, name, role".(in_array('senha_hash', $cols, true) ? ', senha_hash' : '').
+           (in_array('telefone', $cols, true) ? ', telefone' : '')." FROM portal_usuarios";
+    foreach($db->q($sel) as $u){
+      $admin = ($u['role'] ?? '') === 'admin';
+      $db->inserir('sgi_usuarios', array('id'=>(int)$u['id'], 'username'=>mb_strtolower(trim($u['username']), 'UTF-8'),
+        'name'=>$u['name'] ?: $u['username'], 'email'=>null, 'senha_hash'=>(string)($u['senha_hash'] ?? ''),
+        'role'=>$admin ? 'admin' : 'user', 'telefone'=>(string)($u['telefone'] ?? ''),
+        'ativo'=>$admin || in_array((int)$u['id'], $acesso, true) ? 1 : 0, 'criado_em'=>sgi_agora()));
+    }
+  }
+  /* Convites que ninguém aceitou viram usuários que criam a senha no 1º acesso. */
+  try {
+    $pend = $db->q("SELECT s.* FROM sgi_convites s JOIN portal_convites p ON p.token=s.token WHERE p.usado_por IS NULL");
+  } catch(Throwable $e){ $pend = array(); }
+  foreach($pend as $c){
+    $id = $db->inserir('sgi_usuarios', array('username'=>sgi_usuario_sugerido($db, $c['nome']), 'name'=>$c['nome'], 'email'=>null,
+      'senha_hash'=>'', 'role'=>'user', 'telefone'=>'', 'ativo'=>1, 'criado_em'=>sgi_agora()));
+    $papel = 'leitor';
+    if($c['nivel_id']){
+      $nv = $db->linha("SELECT permissoes FROM sgi_niveis WHERE id=?", array((int)$c['nivel_id']));
+      if($nv) $papel = sgi_papel_de_perms(sgi_limpar_perms(json_decode($nv['permissoes'] ?: '[]', true))) ?: 'leitor';
+    }
+    $db->inserir('sgi_acessos', array('usuario_id'=>$id, 'papel'=>$papel, 'empresas'=>$c['empresas'] ?: '[]',
+      'nivel_id'=>$c['nivel_id'] ?: null, 'superior_id'=>null, 'superior_nome'=>$c['superior_nome'], 'atualizado_em'=>sgi_agora()));
+    $db->q("DELETE FROM sgi_convites WHERE token=?", array($c['token']));
+    $db->q("DELETE FROM portal_convites WHERE token=? AND usado_por IS NULL", array($c['token']));
+  }
+  /* Superior guardado só pelo nome passa a apontar para a pessoa. */
+  foreach($db->q("SELECT usuario_id, superior_nome FROM sgi_acessos WHERE superior_id IS NULL AND superior_nome IS NOT NULL AND superior_nome<>''") as $a){
+    $sup = (int)$db->valor("SELECT id FROM sgi_usuarios WHERE LOWER(name)=LOWER(?) AND id<>? AND ativo=1 LIMIT 1", array($a['superior_nome'], (int)$a['usuario_id']));
+    if($sup) $db->q("UPDATE sgi_acessos SET superior_id=? WHERE usuario_id=?", array($sup, (int)$a['usuario_id']));
+  }
+}
+
+function sgi_usuario_publico($u){
+  return array('id'=>(int)$u['id'], 'name'=>$u['name'], 'username'=>$u['username'], 'email'=>$u['email']);
+}
+
+/* Muitas senhas erradas do mesmo IP: espera 15 minutos. */
+function sgi_login_travado(SgiDb $db, $ip){
+  $desde = date('Y-m-d H:i:s', time() - 900);
+  $db->q("DELETE FROM sgi_login_falhas WHERE quando < ?", array(date('Y-m-d H:i:s', time() - 86400)));
+  if((int)$db->valor("SELECT COUNT(*) FROM sgi_login_falhas WHERE ip=? AND quando >= ?", array($ip, $desde)) >= 10)
+    sgi_erro('Muitas tentativas erradas. Espere 15 minutos e tente de novo.');
+}
+function sgi_login_falhou(SgiDb $db, $ip, $msg){
+  $db->inserir('sgi_login_falhas', array('ip'=>$ip, 'quando'=>sgi_agora()));
+  sgi_erro($msg);
+}
+function sgi_achar_login(SgiDb $db, $login){
+  $login = mb_strtolower(trim((string)$login), 'UTF-8');
+  if($login === '') return null;
+  return $db->linha("SELECT * FROM sgi_usuarios WHERE ativo=1 AND (LOWER(username)=? OR LOWER(email)=?) ORDER BY id LIMIT 1", array($login, $login));
+}
+
+/* Entrar: usuário ou e-mail + senha. Sem senha cadastrada (primeiro
+   acesso ou o administrador pediu uma nova), devolve criar_senha. */
+function sgi_login(SgiDb $db, $b, $ip){
+  sgi_login_travado($db, $ip);
+  $u = sgi_achar_login($db, $b['login'] ?? '');
+  if(!$u) sgi_login_falhou($db, $ip, 'Usuário, e-mail ou senha incorretos.');
+  if($u['senha_hash'] === '') return array('criar_senha'=>true, 'nome'=>$u['name']);
+  if(!password_verify((string)($b['senha'] ?? ''), $u['senha_hash'])) sgi_login_falhou($db, $ip, 'Usuário, e-mail ou senha incorretos.');
+  if(password_needs_rehash($u['senha_hash'], PASSWORD_DEFAULT))
+    $db->q("UPDATE sgi_usuarios SET senha_hash=? WHERE id=?", array(password_hash((string)$b['senha'], PASSWORD_DEFAULT), (int)$u['id']));
+  return array('uid'=>(int)$u['id'], 'user'=>sgi_usuario_publico($u));
+}
+function sgi_senha_valida($s1, $s2){
+  if(mb_strlen($s1, 'UTF-8') < 6) sgi_erro('A senha precisa ter pelo menos 6 caracteres.');
+  if(mb_strlen($s1, 'UTF-8') > 200) sgi_erro('Senha longa demais.');
+  if($s1 !== $s2) sgi_erro('As duas senhas não são iguais.');
+}
+function sgi_criar_senha(SgiDb $db, $b, $ip){
+  sgi_login_travado($db, $ip);
+  $u = sgi_achar_login($db, $b['login'] ?? '');
+  if(!$u) sgi_login_falhou($db, $ip, 'Usuário ou e-mail não encontrado.');
+  if($u['senha_hash'] !== '') sgi_erro('Este usuário já tem senha. Entre com ela ou peça uma nova ao administrador.');
+  $s = (string)($b['senha'] ?? '');
+  sgi_senha_valida($s, (string)($b['senha2'] ?? ''));
+  $db->q("UPDATE sgi_usuarios SET senha_hash=?, senha_em=? WHERE id=? AND senha_hash=''", array(password_hash($s, PASSWORD_DEFAULT), sgi_agora(), (int)$u['id']));
+  return array('uid'=>(int)$u['id'], 'user'=>sgi_usuario_publico($u));
+}
+function sgi_sessao_usuario(SgiDb $db, $uid){
+  $u = $uid ? $db->linha("SELECT * FROM sgi_usuarios WHERE id=? AND ativo=1", array((int)$uid)) : null;
+  return $u ? sgi_usuario_publico($u) : null;
+}
+
 /* ══════════════ QUEM ESTÁ PEDINDO ══════════════ */
 
 function sgi_eu(SgiDb $db, $uid){
-  $u = $db->linha("SELECT id, name, username, role FROM portal_usuarios WHERE id=?", array((int)$uid));
-  if(!$u) sgi_erro('Usuário não encontrado. Entre novamente no Hub.');
+  $u = $db->linha("SELECT id, name, username, role FROM sgi_usuarios WHERE id=? AND ativo=1", array((int)$uid));
+  if(!$u) sgi_erro('Usuário não encontrado ou desativado. Entre novamente.');
   $a = $db->linha("SELECT papel, empresas, nivel_id FROM sgi_acessos WHERE usuario_id=?", array((int)$uid));
-  if(!$a && sgi_aplicar_convite($db, (int)$uid, $u['name'] ?: $u['username']))
-    $a = $db->linha("SELECT papel, empresas, nivel_id FROM sgi_acessos WHERE usuario_id=?", array((int)$uid));
 
   $papel = $a ? $a['papel'] : null;
   $nivel = null; $perms = null;
@@ -487,7 +623,7 @@ function sgi_eu(SgiDb $db, $uid){
   return array('id'=>(int)$u['id'], 'nome'=>$u['name'] ?: $u['username'], 'mods_off'=>$off,
                'papel'=>$papel, 'empresas'=>$emp, 'admin_hub'=>$u['role'] === 'admin',
                'nivel_id'=>$nivel && $u['role'] !== 'admin' ? (int)$nivel['id'] : null,
-               'nivel'=>$u['role'] === 'admin' ? 'Administrador do Hub' : ($nivel ? $nivel['nome'] : null), 'perms'=>$perms);
+               'nivel'=>$u['role'] === 'admin' ? 'Administrador do SGI' : ($nivel ? $nivel['nome'] : null), 'perms'=>$perms);
 }
 
 /* ══════════════ NÍVEIS DE ACESSO ══════════════
@@ -620,23 +756,6 @@ function sgi_cfg(SgiDb $db){
     'mod_doc'=>'1', 'mod_ind'=>'1', 'mod_nc'=>'1', 'mod_aud'=>'1', 'mod_cal'=>'1', 'mod_risco'=>'1', 'mod_oport'=>'1', 'mod_forn'=>'1');
 }
 
-/* Pessoa que entrou por convite com acesso ao SGI guardado: cria o acesso
-   dela e liga o superior pelo nome (ele pode ter entrado antes ou depois). */
-function sgi_aplicar_convite(SgiDb $db, $uid, $nome){
-  $c = $db->linha("SELECT s.* FROM portal_convites p JOIN sgi_convites s ON s.token=p.token WHERE p.usado_por=? LIMIT 1", array($uid));
-  if(!$c) return false;
-  $papel = 'leitor';
-  if($c['nivel_id']){
-    $nv = $db->linha("SELECT permissoes FROM sgi_niveis WHERE id=?", array((int)$c['nivel_id']));
-    if($nv) $papel = sgi_papel_de_perms(sgi_limpar_perms(json_decode($nv['permissoes'] ?: '[]', true))) ?: 'leitor';
-  }
-  $sup = $c['superior_nome'] ? (int)$db->valor("SELECT id FROM portal_usuarios WHERE LOWER(name)=LOWER(?) AND id<>? LIMIT 1", array($c['superior_nome'], $uid)) : 0;
-  $db->inserir('sgi_acessos', array('usuario_id'=>$uid, 'papel'=>$papel, 'empresas'=>$c['empresas'] ?: '[]',
-    'nivel_id'=>$c['nivel_id'] ?: null, 'superior_id'=>$sup ?: null, 'superior_nome'=>$c['superior_nome'], 'atualizado_em'=>sgi_agora()));
-  /* Quem esperava por esta pessoa como superior passa a apontar para ela. */
-  $db->q("UPDATE sgi_acessos SET superior_id=? WHERE superior_id IS NULL AND LOWER(superior_nome)=LOWER(?) AND usuario_id<>?", array($uid, $nome, $uid));
-  return true;
-}
 function sgi_nivel($papel){ return array('leitor'=>1, 'membro'=>2, 'gestor'=>3)[$papel] ?? 0; }
 function sgi_exige($me, $papel){
   if(sgi_nivel($me['papel']) < sgi_nivel($papel)){
@@ -677,7 +796,7 @@ function sgi_escolha($b, $k, $opcoes, $padrao = null){
 }
 function sgi_usuario_valido(SgiDb $db, $id){
   if($id === null || $id === '' || (int)$id === 0) return null;
-  if(!$db->valor("SELECT id FROM portal_usuarios WHERE id=?", array((int)$id))) sgi_erro('Responsável não encontrado.');
+  if(!$db->valor("SELECT id FROM sgi_usuarios WHERE id=?", array((int)$id))) sgi_erro('Responsável não encontrado.');
   return (int)$id;
 }
 
@@ -701,7 +820,7 @@ function sgi_sql_acao_minha(){
 
 function sgi_nomes(SgiDb $db){
   $m = array();
-  foreach($db->q("SELECT id, name, username FROM portal_usuarios") as $u)
+  foreach($db->q("SELECT id, name, username FROM sgi_usuarios") as $u)
     $m[(int)$u['id']] = $u['name'] ?: $u['username'];
   return $m;
 }
@@ -1013,8 +1132,8 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     $usuarios = array();
     if($me['papel']){
       foreach($db->q("SELECT u.id, u.name, u.username, u.role, a.papel, a.empresas, a.nivel_id
-                      FROM portal_usuarios u LEFT JOIN sgi_acessos a ON a.usuario_id=u.id
-                      ORDER BY u.name") as $u){
+                      FROM sgi_usuarios u LEFT JOIN sgi_acessos a ON a.usuario_id=u.id
+                      WHERE u.ativo=1 ORDER BY u.name") as $u){
         $p = $u['role'] === 'admin' ? 'gestor' : $u['papel'];
         if(!$p) continue;
         $usuarios[] = array('id'=>(int)$u['id'], 'nome'=>$u['name'] ?: $u['username'], 'papel'=>$p, 'nivel_id'=>$u['nivel_id'] ? (int)$u['nivel_id'] : null,
@@ -1026,6 +1145,16 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
                  'processos'=>$proc, 'cfg'=>sgi_cfg($db),
                  'niveis'=>$db->q("SELECT id, nome FROM sgi_niveis ORDER BY ordem, nome"),
                  'mods'=>sgi_mods_def(), 'modulos'=>sgi_modulos_lista());
+  }
+
+  /* Trocar a própria senha vale até para quem ainda não tem acesso liberado. */
+  if($acao === 'minha_senha'){
+    $u = $db->linha("SELECT senha_hash FROM sgi_usuarios WHERE id=?", array((int)$me['id']));
+    if(!password_verify((string)($b['atual'] ?? ''), (string)$u['senha_hash'])) sgi_erro('A senha atual não confere.');
+    $s = (string)($b['nova'] ?? '');
+    sgi_senha_valida($s, (string)($b['nova2'] ?? ''));
+    $db->q("UPDATE sgi_usuarios SET senha_hash=?, senha_em=? WHERE id=?", array(password_hash($s, PASSWORD_DEFAULT), sgi_agora(), (int)$me['id']));
+    return array();
   }
 
   if(!$me['papel']) sgi_erro('Você ainda não tem acesso ao SGI. Peça ao gestor do SGI para liberar.');
@@ -1928,7 +2057,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     foreach((array)($b['cfg'] ?? array()) as $k => $v){
       if(!in_array($k, $permitidas, true)) continue;
       if(strpos($k, 'mod_') === 0){
-        if(empty($me['admin_hub'])) sgi_erro('Só o administrador do Hub liga ou desliga módulos.');
+        if(empty($me['admin_hub'])) sgi_erro('Só o administrador do SGI liga ou desliga módulos.');
         $v = $v === '0' || $v === 0 || $v === false ? '0' : '1';
       }
       if($k === 'doc_prefixos'){
@@ -1958,71 +2087,78 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     return array('cfg'=>sgi_cfg($db));
   }
 
-  /* Convite do Hub com acesso ao SGI já definido. Quem aceita escolhe o
-     próprio usuário e senha no Hub; o SGI nunca vê nem define senha. */
-  case 'convite_criar': {
+  /* Cadastro de usuários do SGI. Usuário novo (ou com "nova senha"
+     pedida) fica sem senha e cria a dele na tela de entrada. */
+  case 'usuario_salvar': {
     sgi_exige_perm($me, 'geral.usuarios', 'gestor');
-    if(empty($me['admin_hub'])) sgi_erro('Só administradores do Hub podem convidar pessoas.');
-    $nome = sgi_txt($b, 'nome', 120, true, 'nome');
-    $nivel_id = (int)($b['nivel_id'] ?? 0);
-    if($nivel_id && !$db->valor("SELECT id FROM sgi_niveis WHERE id=?", array($nivel_id))) sgi_erro('Nível não encontrado.');
-    $emp = array_values(array_unique(array_map('intval', (array)($b['empresas'] ?? array()))));
-    foreach($emp as $e) if(!$db->valor("SELECT id FROM sgi_empresas WHERE id=?", array($e))) sgi_erro('Empresa não encontrada.');
-    $dias = max(1, min(60, (int)($b['dias'] ?? 30)));
-    $token = bin2hex(random_bytes(16));
-    $criador = $db->valor("SELECT username FROM portal_usuarios WHERE id=?", array($me['id']));
-    $db->inserir('portal_convites', array('token'=>$token, 'nome_sugerido'=>$nome, 'role'=>'user', 'criado_por'=>$criador,
-      'expira'=>date('Y-m-d H:i:s', time() + $dias * 86400), 'criado_em'=>sgi_agora()));
-    $db->inserir('sgi_convites', array('token'=>$token, 'nome'=>$nome, 'nivel_id'=>$nivel_id ?: null, 'empresas'=>json_encode($emp),
-      'superior_nome'=>sgi_txt($b, 'superior_nome', 120), 'criado_em'=>sgi_agora()));
-    return array('token'=>$token, 'expira'=>date('Y-m-d', time() + $dias * 86400));
+    $id = (int)($b['id'] ?? 0);
+    $nome = sgi_txt($b, 'nome', 120, true, 'nome completo');
+    $login = mb_strtolower(trim((string)($b['usuario'] ?? '')), 'UTF-8');
+    if(!preg_match('/^[a-z0-9._-]{3,60}$/', $login)) sgi_erro('Usuário: de 3 a 60 caracteres, só letras sem acento, números, ponto, hífen ou sublinhado.');
+    $email = mb_strtolower(trim((string)($b['email'] ?? '')), 'UTF-8');
+    if($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 160) sgi_erro('Informe um e-mail válido.');
+    $admin = !empty($b['admin']);
+    if($admin && empty($me['admin_hub'])) sgi_erro('Só um administrador do SGI cria outro administrador.');
+    $atual = $id ? $db->linha("SELECT * FROM sgi_usuarios WHERE id=?", array($id)) : null;
+    if($id && !$atual) sgi_erro('Usuário não encontrado.');
+    if($atual && $atual['role'] === 'admin' && empty($me['admin_hub'])) sgi_erro('Só um administrador do SGI altera outro administrador.');
+    if($atual && $id === (int)$me['id'] && $atual['role'] === 'admin') $admin = true;
+    /* Usuário antigo desativado com o mesmo login volta a ser usado. */
+    $outro = $db->linha("SELECT id, ativo FROM sgi_usuarios WHERE LOWER(username)=? AND id<>?", array($login, $id));
+    if($outro && (int)$outro['ativo']) sgi_erro('Já existe alguém com o usuário "'.$login.'".');
+    if($outro && !$id){ $id = (int)$outro['id']; $atual = $db->linha("SELECT * FROM sgi_usuarios WHERE id=?", array($id)); }
+    elseif($outro) sgi_erro('O usuário "'.$login.'" pertence a uma conta desativada.');
+    if($db->valor("SELECT id FROM sgi_usuarios WHERE LOWER(email)=? AND id<>? AND ativo=1", array($email, $id))) sgi_erro('Já existe alguém com o e-mail '.$email.'.');
+    $dados = array('name'=>$nome, 'username'=>$login, 'email'=>$email, 'role'=>$admin ? 'admin' : 'user', 'ativo'=>1);
+    if($atual){
+      if(!(int)$atual['ativo']) $dados['senha_hash'] = '';
+      $db->atualizar('sgi_usuarios', $dados, $id);
+    } else {
+      $id = $db->inserir('sgi_usuarios', $dados + array('senha_hash'=>'', 'telefone'=>'', 'criado_em'=>sgi_agora()));
+    }
+    return array('id'=>$id, 'sem_senha'=>(string)$db->valor("SELECT senha_hash FROM sgi_usuarios WHERE id=?", array($id)) === '');
   }
 
-  case 'convites_lista': {
+  /* "Solicitar nova senha": apaga a senha; a pessoa cria outra ao entrar. */
+  case 'usuario_nova_senha': {
     sgi_exige_perm($me, 'geral.usuarios', 'gestor');
-    return array('convites'=>$db->q("SELECT s.token, s.nome, s.superior_nome, n.nome nivel, p.usado_por, p.expira
-      FROM sgi_convites s JOIN portal_convites p ON p.token=s.token LEFT JOIN sgi_niveis n ON n.id=s.nivel_id ORDER BY s.nome"));
-  }
-
-  case 'convite_cancelar': {
-    sgi_exige_perm($me, 'geral.usuarios', 'gestor');
-    if(empty($me['admin_hub'])) sgi_erro('Só administradores do Hub podem cancelar convites.');
-    $tk = (string)($b['token'] ?? '');
-    if(!preg_match('/^[a-f0-9]{32}$/', $tk)) sgi_erro('Convite inválido.');
-    if($db->valor("SELECT usado_por FROM portal_convites WHERE token=?", array($tk))) sgi_erro('Este convite já foi usado: a pessoa já tem conta.');
-    $db->q("DELETE FROM sgi_convites WHERE token=?", array($tk));
-    $db->q("DELETE FROM portal_convites WHERE token=? AND usado_por IS NULL", array($tk));
+    $id = (int)($b['id'] ?? 0);
+    $u = $db->linha("SELECT id, role FROM sgi_usuarios WHERE id=? AND ativo=1", array($id));
+    if(!$u) sgi_erro('Usuário não encontrado.');
+    if($id === (int)$me['id']) sgi_erro('Para a sua própria senha, use "Trocar minha senha".');
+    if($u['role'] === 'admin' && empty($me['admin_hub'])) sgi_erro('Só um administrador do SGI pede nova senha para outro administrador.');
+    $db->q("UPDATE sgi_usuarios SET senha_hash='', senha_em=NULL WHERE id=?", array($id));
     return array();
   }
 
-  /* Tira a pessoa do SGI. A conta no Hub continua. */
+
+  /* Tira o acesso da pessoa ao SGI, sem apagar a conta (dá para devolver). */
   case 'pessoa_remover': {
     sgi_exige_perm($me, 'geral.usuarios', 'gestor');
     $id = (int)($b['usuario_id'] ?? 0);
     if($id === (int)$me['id']) sgi_erro('Você não pode remover o próprio acesso.');
-    if($db->valor("SELECT role FROM portal_usuarios WHERE id=?", array($id)) === 'admin') sgi_erro('Administrador do Hub sempre tem acesso ao SGI.');
+    if($db->valor("SELECT role FROM sgi_usuarios WHERE id=?", array($id)) === 'admin') sgi_erro('Administrador do SGI sempre tem acesso.');
     $db->q("DELETE FROM sgi_acessos WHERE usuario_id=?", array($id));
     $db->q("UPDATE sgi_acessos SET superior_id=NULL WHERE superior_id=?", array($id));
     return array();
   }
 
-  /* Apaga a conta da pessoa no Hub (e com ela o acesso ao SGI). Definitivo.
-     Só administrador do Hub, nunca a própria conta nem a de outro admin.
+  /* Apaga a conta da pessoa no SGI. Definitivo.
+     Só administrador do SGI, nunca a própria conta nem a de outro admin.
      Ocorrências, ações e documentos que ela registrou continuam no SGI;
      onde aparecia o nome dela passa a aparecer só o número do usuário.
      Por isso a tela sugere "Remover do SGI" para o dia a dia. */
   case 'pessoa_excluir': {
-    if(empty($me['admin_hub'])) sgi_erro('Só administradores do Hub podem excluir contas.');
+    if(empty($me['admin_hub'])) sgi_erro('Só administradores do SGI podem excluir contas.');
     $id = (int)($b['usuario_id'] ?? 0);
-    $u = $db->linha("SELECT id, username, name, role FROM portal_usuarios WHERE id=?", array($id));
+    $u = $db->linha("SELECT id, username, name, role FROM sgi_usuarios WHERE id=?", array($id));
     if(!$u) sgi_erro('Pessoa não encontrada.');
     if($id === (int)$me['id']) sgi_erro('Você não pode excluir a própria conta.');
     if($u['role'] === 'admin') sgi_erro('Não é possível excluir outro administrador por aqui.');
     if(trim((string)($b['confirmar'] ?? '')) !== $u['username']) sgi_erro('Para confirmar, digite o usuário da pessoa ('.$u['username'].').');
     $db->q("DELETE FROM sgi_acessos WHERE usuario_id=?", array($id));
     $db->q("UPDATE sgi_acessos SET superior_id=NULL WHERE superior_id=?", array($id));
-    try { $db->q("DELETE FROM portal_tokens WHERE username=?", array($u['username'])); } catch(Throwable $e){}
-    $db->q("DELETE FROM portal_usuarios WHERE id=?", array($id));
+    $db->q("DELETE FROM sgi_usuarios WHERE id=?", array($id));
     error_log('[sgi] conta excluída: '.$u['username'].' por usuário '.$me['id']);
     return array();
   }
@@ -2030,9 +2166,10 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
   case 'acessos_lista': {
     sgi_exige_perm($me, 'geral.usuarios', 'gestor');
     $r = array();
-    foreach($db->q("SELECT u.id, u.name, u.username, u.role, a.papel, a.empresas, a.nivel_id, a.superior_id FROM portal_usuarios u
-                    LEFT JOIN sgi_acessos a ON a.usuario_id=u.id ORDER BY u.name") as $u){
-      $r[] = array('id'=>(int)$u['id'], 'nome'=>$u['name'] ?: $u['username'], 'usuario'=>$u['username'],
+    foreach($db->q("SELECT u.id, u.name, u.username, u.email, u.role, u.senha_hash, a.papel, a.empresas, a.nivel_id, a.superior_id FROM sgi_usuarios u
+                    LEFT JOIN sgi_acessos a ON a.usuario_id=u.id WHERE u.ativo=1 ORDER BY u.name") as $u){
+      $r[] = array('id'=>(int)$u['id'], 'nome'=>$u['name'] ?: $u['username'], 'usuario'=>$u['username'], 'email'=>$u['email'],
+        'sem_senha'=>$u['senha_hash'] === '',
         'admin_hub'=>$u['role'] === 'admin', 'papel'=>$u['role'] === 'admin' ? 'gestor' : $u['papel'],
         'nivel_id'=>$u['nivel_id'] ? (int)$u['nivel_id'] : null, 'superior_id'=>$u['superior_id'] ? (int)$u['superior_id'] : null,
         'empresas'=>array_map('intval', (array)json_decode($u['empresas'] ?: '[]', true)));
@@ -2043,9 +2180,9 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
   case 'acesso_salvar': {
     sgi_exige_perm($me, 'geral.usuarios', 'gestor');
     $uid2 = (int)($b['usuario_id'] ?? 0);
-    $u = $db->linha("SELECT id, role FROM portal_usuarios WHERE id=?", array($uid2));
+    $u = $db->linha("SELECT id, role FROM sgi_usuarios WHERE id=?", array($uid2));
     if(!$u) sgi_erro('Usuário não encontrado.');
-    if($u['role'] === 'admin') sgi_erro('Administrador do Hub já é gestor do SGI.');
+    if($u['role'] === 'admin') sgi_erro('Administrador do SGI já tem acesso total.');
     $papel = sgi_escolha($b, 'papel', array('gestor','membro','leitor',''), '');
     /* Com nível, o papel resumido sai das permissões do nível. */
     $nivel_id = (int)($b['nivel_id'] ?? 0);
@@ -2055,10 +2192,11 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       $papel = sgi_papel_de_perms(sgi_limpar_perms(json_decode($nv['permissoes'] ?: '[]', true))) ?: 'leitor';
     }
     $sup = (int)($b['superior_id'] ?? 0);
-    if($sup && !$db->valor("SELECT id FROM portal_usuarios WHERE id=?", array($sup))) sgi_erro('Superior imediato não encontrado.');
+    if($sup && !$db->valor("SELECT id FROM sgi_usuarios WHERE id=?", array($sup))) sgi_erro('Superior imediato não encontrado.');
     if($sup === $uid2) sgi_erro('A pessoa não pode ser superior dela mesma.');
     $db->q("DELETE FROM sgi_acessos WHERE usuario_id=?", array($uid2));
     if($papel !== ''){
+      $db->q("UPDATE sgi_usuarios SET ativo=1 WHERE id=?", array($uid2));
       $emp = array_values(array_unique(array_map('intval', (array)($b['empresas'] ?? array()))));
       if($papel !== 'gestor' && !$emp) sgi_erro('Escolha pelo menos uma empresa para este usuário.');
       $db->inserir('sgi_acessos', array('usuario_id'=>$uid2, 'papel'=>$papel,
@@ -2111,7 +2249,7 @@ function sgi_doc_acesso_ler($d){
 function sgi_doc_acesso_limpo(SgiDb $db, $a){
   $r = sgi_doc_acesso_ler(array('acesso'=>is_array($a) ? $a : array()));
   $niveis = array_map('intval', array_column($db->q("SELECT id FROM sgi_niveis"), 'id'));
-  $pessoas = array_map('intval', array_column($db->q("SELECT id FROM portal_usuarios"), 'id'));
+  $pessoas = array_map('intval', array_column($db->q("SELECT id FROM sgi_usuarios"), 'id'));
   foreach($r as $k => $x){
     $r[$k]['niveis'] = array_values(array_intersect($x['niveis'], $niveis));
     $r[$k]['pessoas'] = array_values(array_intersect($x['pessoas'], $pessoas));
@@ -2189,23 +2327,21 @@ function sgi_arquivo_permitido(SgiDb $db, $uid, $tipo, $id, $modo = 'ver'){
 /* Resumo de pendências para o n8n avisar cada responsável. */
 function sgi_alertas(SgiDb $db){
   $hoje = sgi_hoje(); $em3 = date('Y-m-d', strtotime('+3 days'));
-  $cols = array_column($db->drv === 'sqlite' ? $db->q("PRAGMA table_info(portal_usuarios)") : $db->q("SHOW COLUMNS FROM portal_usuarios"),
-                       $db->drv === 'sqlite' ? 'name' : 'Field');
-  $tel = in_array('telefone', $cols, true) ? 'u.telefone' : "''";
+  $tel = 'u.telefone, u.email';
   $por = array();
   $linhas = array_merge(
-    $db->q("SELECT a.id, a.descricao, a.prazo, o.numero, u.id uid, u.name, $tel telefone
+    $db->q("SELECT a.id, a.descricao, a.prazo, o.numero, u.id uid, u.name, $tel
                   FROM sgi_acoes a JOIN sgi_ocorrencias o ON o.id=a.ocorrencia_id
-                  JOIN portal_usuarios u ON u.id=a.responsavel_id
+                  JOIN sgi_usuarios u ON u.id=a.responsavel_id
                   WHERE a.status='pendente' AND a.prazo <= ?", array($em3)),
-    $db->q("SELECT a.id, a.descricao, a.prazo, o.numero, u.id uid, u.name, $tel telefone
+    $db->q("SELECT a.id, a.descricao, a.prazo, o.numero, u.id uid, u.name, $tel
                   FROM sgi_acoes a JOIN sgi_ocorrencias o ON o.id=a.ocorrencia_id
-                  JOIN sgi_acao_pessoas ap ON ap.acao_id=a.id JOIN portal_usuarios u ON u.id=ap.usuario_id
+                  JOIN sgi_acao_pessoas ap ON ap.acao_id=a.id JOIN sgi_usuarios u ON u.id=ap.usuario_id
                   WHERE a.status='pendente' AND a.prazo <= ?", array($em3)));
   usort($linhas, function($x, $y){ return strcmp($x['prazo'], $y['prazo']); });
   foreach($linhas as $r){
     $k = (int)$r['uid'];
-    if(!isset($por[$k])) $por[$k] = array('nome'=>$r['name'], 'telefone'=>$r['telefone'], 'vencidas'=>array(), 'vencendo'=>array());
+    if(!isset($por[$k])) $por[$k] = array('nome'=>$r['name'], 'telefone'=>$r['telefone'], 'email'=>$r['email'], 'vencidas'=>array(), 'vencendo'=>array());
     $por[$k][$r['prazo'] < $hoje ? 'vencidas' : 'vencendo'][] = array('numero'=>$r['numero'], 'acao'=>$r['descricao'], 'prazo'=>$r['prazo']);
   }
   return array('gerado_em'=>sgi_agora(), 'pessoas'=>array_values($por));
@@ -2252,9 +2388,23 @@ if(!defined('SGI_TESTE')){
       session_set_cookie_params(array('lifetime'=>0,'path'=>'/','httponly'=>true,'secure'=>$secure,'samesite'=>'Lax'));
       session_start();
     }
-    if(empty($_SESSION['uid'])) $json(array('ok'=>false, 'erro'=>'Sessão expirada. Entre novamente.', 'sessao'=>false));
-    $uid = (int)$_SESSION['uid'];
-    session_write_close(); /* libera a sessão: o Hub faz vários pedidos em paralelo */
+
+    /* Login próprio do SGI (usuário ou e-mail + senha), separado do Hub. */
+    if(in_array($acao, array('entrar', 'criar_senha', 'sessao', 'sair'), true)){
+      if($acao !== 'sessao' && $_SERVER['REQUEST_METHOD'] !== 'POST') $json(array('ok'=>false, 'erro'=>'Use POST.'));
+      $j = json_decode(file_get_contents('php://input'), true);
+      $corpo = is_array($j) ? $j : $_POST;
+      $ip = substr((string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45);
+      if($acao === 'sessao') $json(array('ok'=>true, 'user'=>sgi_sessao_usuario($db, (int)($_SESSION['sgi_uid'] ?? 0))));
+      if($acao === 'sair'){ unset($_SESSION['sgi_uid']); $json(array('ok'=>true)); }
+      $r = $acao === 'entrar' ? sgi_login($db, $corpo, $ip) : sgi_criar_senha($db, $corpo, $ip);
+      if(!empty($r['uid'])){ session_regenerate_id(true); $_SESSION['sgi_uid'] = $r['uid']; unset($r['uid']); }
+      $json(array('ok'=>true) + $r);
+    }
+
+    if(empty($_SESSION['sgi_uid'])) $json(array('ok'=>false, 'erro'=>'Sessão expirada. Entre novamente.', 'sessao'=>false));
+    $uid = (int)$_SESSION['sgi_uid'];
+    session_write_close(); /* libera a sessão: a tela faz vários pedidos em paralelo */
 
     if($acao === 'baixar'){
       $f = sgi_arquivo_permitido($db, $uid, (string)($_GET['tipo'] ?? ''), (int)($_GET['id'] ?? 0),
