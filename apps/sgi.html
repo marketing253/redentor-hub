@@ -630,6 +630,8 @@ body.fora .entrada{display:flex}
         <label class="campo"><span>Repita a nova senha</span><input type="password" id="entNova2" autocomplete="new-password" minlength="6"></label>
         <p class="ent-dica" style="margin:0 0 12px">Pelo menos 6 caracteres. Só você vai saber essa senha.</p>
       </div>
+      <label class="peq" id="entLembrarL" style="display:flex;gap:8px;align-items:center;margin:2px 0 12px;color:var(--txt2);cursor:pointer">
+        <input type="checkbox" id="entLembrar" checked> Salvar a senha neste navegador</label>
       <div class="ent-erro" id="entErro" role="alert"></div>
       <button class="btn pri" id="entBtn" type="submit">Entrar</button>
       <div style="display:flex;justify-content:flex-end;margin-top:14px">
@@ -2882,6 +2884,16 @@ function mostrarEntrada(msg){
   $('entSenha').value = ''; $('entNova').value = ''; $('entNova2').value = '';
   entPasso('usu'); entErro(msg || '');
 }
+/* "Salvar a senha neste navegador": pede ao navegador para guardar o
+   login (Chrome e Edge mostram o aviso de salvar senha). Desmarcado, o
+   SGI não oferece. A escolha fica lembrada neste aparelho. */
+function guardarSenha(login, senha, nome){
+  var quer = $('entLembrar').checked;
+  try { localStorage.setItem('sgi_lembrar', quer ? '1' : '0'); } catch(e){}
+  if(!quer || !login || !senha || !window.PasswordCredential || !navigator.credentials) return;
+  try { navigator.credentials.store(new PasswordCredential({id:login, password:senha, name:nome || login})).catch(function(){}); } catch(e){}
+}
+try { if(localStorage.getItem('sgi_lembrar') === '0') $('entLembrar').checked = false; } catch(e){}
 function entrou(user){
   document.body.classList.remove('fora');
   $('entSenha').value = ''; $('entNova').value = ''; $('entNova2').value = '';
@@ -2898,14 +2910,17 @@ $('entForm').onsubmit = function(ev){
   var b = $('entBtn'), p, u = $('entUsu').value.trim();
   if(!u){ entPasso('usu'); entErro('Digite seu usuário ou e-mail.'); return; }
   if(ent.passo === 'usu'){
-    p = auth('entrar', { login:u, senha:$('entSenha').value }).then(function(d){
+    var sn = $('entSenha').value;
+    p = auth('entrar', { login:u, senha:sn }).then(function(d){
       if(d.criar_senha){ entPasso('nova', d.nome); return; }
+      guardarSenha(u, sn, d.user && d.user.name);
       entrou(d.user);
     });
   } else {
     if($('entNova').value.length < 6){ entErro('A senha precisa ter pelo menos 6 caracteres.'); return; }
     if($('entNova').value !== $('entNova2').value){ entErro('As duas senhas não são iguais.'); return; }
-    p = auth('criar_senha', { login:u, senha:$('entNova').value, senha2:$('entNova2').value }).then(function(d){ entrou(d.user); });
+    var nv = $('entNova').value;
+    p = auth('criar_senha', { login:u, senha:nv, senha2:$('entNova2').value }).then(function(d){ guardarSenha(u, nv, d.user && d.user.name); entrou(d.user); });
   }
   b.disabled = true;
   p.catch(function(e){
