@@ -713,16 +713,17 @@ body.fora .entrada{display:flex}
     <div class="rod cas">Acesso restrito a usuários autorizados</div>
   </div>
   <div class="ent-form">
-    <form class="ent-caixa" id="entForm" autocomplete="on">
+    <iframe name="entAlvo" id="entAlvo" title="" tabindex="-1" aria-hidden="true" style="display:none"></iframe>
+    <form class="ent-caixa" id="entForm" autocomplete="on" method="post" action="../sgi.php?action=sessao" target="entAlvo">
       <h2 id="entTit">Entrar</h2>
       <p class="sub" id="entSub">Use seu usuário ou e-mail e sua senha.</p>
       <div id="entPassoUsu">
-        <label class="campo"><span>Usuário ou e-mail</span><span class="ent-in"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><input type="text" id="entUsu" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="ex.: joao.silva ou joao@empresa.com"></span></label>
-        <div class="campo" id="entSenhaL"><label for="entSenha" style="display:block"><span>Senha</span></label><span class="ent-in"><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><input type="password" id="entSenha" class="com-olho" autocomplete="current-password"><button type="button" class="ent-olho" aria-label="Mostrar senha" data-olho="entSenha"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span></div>
+        <label class="campo"><span>Usuário ou e-mail</span><span class="ent-in"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><input type="text" id="entUsu" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="ex.: joao.silva ou joao@empresa.com"></span></label>
+        <div class="campo" id="entSenhaL"><label for="entSenha" style="display:block"><span>Senha</span></label><span class="ent-in"><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><input type="password" id="entSenha" name="password" class="com-olho" autocomplete="current-password"><button type="button" class="ent-olho" aria-label="Mostrar senha" data-olho="entSenha"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span></div>
       </div>
       <div id="entPassoNova" style="display:none">
         <label class="campo"><span>Usuário</span><span class="ent-in"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><input type="text" id="entUsuNova" autocomplete="username" readonly tabindex="-1" style="background:var(--sup2)"></span></label>
-        <div class="campo"><label for="entNova" style="display:block"><span>Nova senha</span></label><span class="ent-in"><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><input type="password" id="entNova" class="com-olho" autocomplete="new-password" minlength="6"><button type="button" class="ent-olho" aria-label="Mostrar senha" data-olho="entNova"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span></div>
+        <div class="campo"><label for="entNova" style="display:block"><span>Nova senha</span></label><span class="ent-in"><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><input type="password" id="entNova" name="new-password" class="com-olho" autocomplete="new-password" minlength="6"><button type="button" class="ent-olho" aria-label="Mostrar senha" data-olho="entNova"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span></div>
         <label class="campo"><span>Repita a nova senha</span><span class="ent-in"><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><input type="password" id="entNova2" autocomplete="new-password" minlength="6"></span></label>
         <p class="ent-dica" style="margin:0 0 12px">Pelo menos 6 caracteres. Só você vai saber essa senha.</p>
       </div>
@@ -931,10 +932,14 @@ var ABAS = [
   {k:'forn_inicio', t:'Minhas pendências', st:'O que depende de você em fornecedores', solo:true, ic:'<path d="M3 7h11v10H3zM14 10h4l3 3v4h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>'},
   {k:'reg_acd', t:'Análise crítica', st:'Análise crítica pela direção: pauta com os dados do SGI, decisões e ações', ic:'<path d="M3 4h18v12H3z"/><path d="M8 20h8M12 16v4"/><path d="M7 12l3-3 2 2 4-4"/>'},
   {k:'acd_inicio', t:'Minhas pendências', st:'O que depende de você em análise crítica', solo:true, ic:'<path d="M3 4h18v12H3z"/><path d="M8 20h8M12 16v4"/><path d="M7 12l3-3 2 2 4-4"/>'},
+  {k:'tr_venc', t:'Treinamentos', st:'Quem está em dia, vencendo ou vencido nos treinamentos que o cargo exige', ic:'<path d="M12 3 2 8l10 5 10-5z"/><path d="M6 10.5V16c0 1.5 2.7 3 6 3s6-1.5 6-3v-5.5"/>'},
+  {k:'tr_turmas', t:'Turmas', st:'Treinamentos realizados, listas de presença e eficácia', solo:true, ic:'<path d="M12 3 2 8l10 5 10-5z"/><path d="M6 10.5V16c0 1.5 2.7 3 6 3s6-1.5 6-3v-5.5"/>'},
+  {k:'tr_pessoas', t:'Colaboradores', st:'Quem é treinado: cargo, setor e histórico', solo:true, ic:'<path d="M12 3 2 8l10 5 10-5z"/><path d="M6 10.5V16c0 1.5 2.7 3 6 3s6-1.5 6-3v-5.5"/>'},
+  {k:'tr_cfg', t:'Cursos e cargos', st:'Catálogo de cursos, cargos e a matriz do que cada cargo exige', solo:true, ic:'<path d="M12 3 2 8l10 5 10-5z"/><path d="M6 10.5V16c0 1.5 2.7 3 6 3s6-1.5 6-3v-5.5"/>'},
   {k:'config', t:'Configurações', st:'Empresas, acessos e indicadores', gestor:true, ic:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'}
 ];
 function desenharAbas(){
-  var modAba = {ocorrencias:'nc._modulo', acoes:'nc._modulo', documentos:'doc._modulo', indicadores:'ind._modulo', reg_aud:'aud._modulo', reg_cal:'cal._modulo', reg_risco:'risco._modulo', reg_oport:'oport._modulo', reg_forn:'forn._modulo', reg_acd:'acd._modulo'};
+  var modAba = {ocorrencias:'nc._modulo', acoes:'nc._modulo', documentos:'doc._modulo', indicadores:'ind._modulo', reg_aud:'aud._modulo', reg_cal:'cal._modulo', reg_risco:'risco._modulo', reg_oport:'oport._modulo', reg_forn:'forn._modulo', reg_acd:'acd._modulo', tr_venc:'trein._modulo'};
   var vePainel = pode('geral.empresa') || pode('geral.usuarios') || pode('geral.niveis') || pode('geral.processos') || S.eu.papel === 'gestor';
   if(SOLO) desenharModulos(vePainel);
   $('abas').innerHTML = ABAS.filter(function(a){ return !a.solo && (a.gestor ? vePainel : true) && (!modAba[a.k] || pode(modAba[a.k])); }).map(function(a){
@@ -962,7 +967,8 @@ function irPara(aba){
   if(/^reg_/.test(aba)){ telaReg(aba.slice(4)); return; }
   if(/^(aud|cal|risco|oport|forn|acd)_inicio$/.test(aba)){ telaPendencias(aba.split('_')[0]); return; }
   ({painel:telaPainel, nc_inicio:function(){ telaPendencias('nc'); }, doc_inicio:function(){ telaPendencias('doc'); }, ocorrencias:telaOcorrencias, acoes:telaAcoes, documentos:telaDocumentos,
-    indicadores:telaIndicadores, config:telaConfig, processos:telaProcessos})[aba]();
+    indicadores:telaIndicadores, config:telaConfig, processos:telaProcessos,
+    tr_venc:telaTrVenc, tr_turmas:telaTrTurmas, tr_pessoas:telaTrPessoas, tr_cfg:telaTrCfg})[aba]();
 }
 function recarregar(){ irPara(S.aba); }
 
@@ -978,6 +984,7 @@ var MODULOS = [
   {k:'oport', t:'Oportunidades', perm:'oport._modulo', abas:[['oport_inicio','Início'],['reg_oport','Consultas']]},
   {k:'forn', t:'Fornecedores', perm:'forn._modulo', abas:[['forn_inicio','Início'],['reg_forn','Consultas']]},
   {k:'acd', t:'Análise crítica', perm:'acd._modulo', abas:[['acd_inicio','Início'],['reg_acd','Reuniões']]},
+  {k:'trein', t:'Treinamentos', perm:'trein._modulo', abas:[['tr_venc','Vencimentos'],['tr_turmas','Turmas'],['tr_pessoas','Colaboradores'],['tr_cfg','Cursos e cargos']]},
   {k:'cfg', t:'Configurações', gestor:true, abas:[['config','Configurações']]}
 ];
 MODULOS.forEach(function(m){ m.ic = icAba(m.k === 'geral' ? 'painel' : m.k === 'nc' ? 'ocorrencias' : m.abas[m.abas.length > 1 ? 1 : 0][0]); });
@@ -1005,6 +1012,8 @@ function desenharAcaoFaixa(md){
   if(md.k === 'doc' && nivel() >= 2) h = '<button class="btn ouro" id="fxNovoDoc">+ Novo documento</button>';
   if(MOD_NOVOS.indexOf(md.k) >= 0 && podeReg(md.k, 'cadastrar') && S.mods[md.k])
     h = '<button class="btn ouro" id="fxNovoReg">+ '+(md.k === 'aud' ? 'Nova auditoria' : md.k === 'oport' ? 'Nova oportunidade' : md.k === 'acd' ? 'Nova análise crítica' : 'Novo '+S.mods[md.k].singular)+'</button>';
+  if(md.k === 'trein' && pode('trein.turmas')) h = '<button class="btn ouro" id="fxNovaTurma">+ Registrar turma</button>';
+  if(h.indexOf('fxNovaTurma') >= 0) setTimeout(function(){ if($('fxNovaTurma')) $('fxNovaTurma').onclick = function(){ formTurma(null); }; }, 0);
   if(h.indexOf('fxNovoReg') >= 0) setTimeout(function(){ if($('fxNovoReg')) $('fxNovoReg').onclick = function(){ formReg(md.k, null); }; }, 0);
   $('faixaAcao').innerHTML = h;
   if($('fxNova')) $('fxNova').onclick = function(){ novaOcorrencia(); };
@@ -1085,7 +1094,7 @@ function iniciar(){
     $('topo').style.display = '';
     var aba = 'painel'; try { aba = sessionStorage.getItem('sgi_aba') || 'painel'; } catch(e){}
     if(aba === 'config' && !(S.eu.papel === 'gestor' || pode('geral.usuarios') || pode('geral.niveis'))) aba = 'painel';
-    var modAba2 = {ocorrencias:'nc._modulo', acoes:'nc._modulo', documentos:'doc._modulo', indicadores:'ind._modulo', reg_aud:'aud._modulo', reg_cal:'cal._modulo', reg_risco:'risco._modulo', reg_oport:'oport._modulo', reg_forn:'forn._modulo', reg_acd:'acd._modulo'};
+    var modAba2 = {ocorrencias:'nc._modulo', acoes:'nc._modulo', documentos:'doc._modulo', indicadores:'ind._modulo', reg_aud:'aud._modulo', reg_cal:'cal._modulo', reg_risco:'risco._modulo', reg_oport:'oport._modulo', reg_forn:'forn._modulo', reg_acd:'acd._modulo', tr_venc:'trein._modulo'};
     if(modAba2[aba] && !pode(modAba2[aba])) aba = 'painel';
     irPara(aba);
   }).catch(function(e){
@@ -2386,6 +2395,273 @@ function editarProcesso(p){
   };
 }
 
+/* ═════════ Treinamentos ═════════
+   Vencimentos (colaborador × curso que o cargo exige), turmas com
+   participantes e lista de presença, colaboradores e o cadastro de
+   cursos, cargos e matriz. */
+var TR_SIT = {vencido:['s-vencida','Vencido'], nunca:['s-vencida','Nunca fez'], vencendo:['s-pendente','Vence em 60 dias'], em_dia:['s-concluida','Em dia']};
+var TR_EF = {eficaz:['s-concluida','Eficaz'], parcial:['s-pendente','Parcialmente eficaz'], nao_eficaz:['s-vencida','Não eficaz']};
+function trSit(k){ var x = TR_SIT[k] || ['s-cancelada', k]; return '<span class="selo '+x[0]+'">'+x[1]+'</span>'; }
+function trBase(){ return S.tr ? Promise.resolve(S.tr) : api('tr_base').then(function(r){ S.tr = r; return r; }); }
+function trHoras(v){ return v == null || v === '' ? '' : numBR(v, +v % 1 ? 1 : 0)+' h'; }
+
+function telaTrVenc(){
+  var c = $('conteudo'), f = S.filtros.tr_venc = S.filtros.tr_venc || {situacao:'', texto:'', cargo_id:''};
+  c.classList.add('carregando');
+  trBase().then(function(base){
+    return api('tr_vencimentos', {empresa:S.empresa, situacao:f.situacao, texto:f.texto, cargo_id:f.cargo_id}).then(function(r){
+      c.classList.remove('carregando');
+      var R = r.resumo, kpi = function(k, cls, rot, d){ return '<div class="kpi '+cls+(f.situacao === k ? '" style="border-color:var(--azul)' : '')+'" data-sit="'+k+'"><div class="r">'+rot+'</div><div class="v">'+R[k]+'</div><div class="d">'+d+'</div></div>'; };
+      var semMatriz = !base.matriz.length;
+      c.innerHTML = (semMatriz ? '<div class="cartao"><b>Comece pela matriz.</b> <span class="mudo">Cadastre os cursos e diga, em Cursos e cargos, quais o cargo de cada colaborador exige. O quadro de vencimentos sai daí.</span></div>' : '')+
+        '<div class="kpis">'+kpi('vencido', 'ruim', 'Vencidos', 'treinamento fora da validade')+kpi('nunca', 'ruim', 'Nunca fizeram', 'exigido pelo cargo e sem registro')+
+        kpi('vencendo', 'alerta', 'Vencem em 60 dias', 'programar reciclagem')+kpi('em_dia', 'ok', 'Em dia', r.colaboradores+' colaborador(es) ativos')+'</div>'+
+        (r.eficacia_pendente ? '<div class="cartao" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span><b>'+r.eficacia_pendente+'</b> turma(s) com avaliação de eficácia pendente há mais de 30 dias.</span><button class="btn sm" id="trVerEf">Ver turmas</button></div>' : '')+
+        '<div class="barra"><input type="search" id="trBusca" placeholder="Colaborador, matrícula ou curso" value="'+esc(f.texto)+'" style="max-width:300px">'+
+        '<select id="trCargo" style="max-width:220px">'+opcoes(base.cargos.map(function(x){ return [x.id, x.nome]; }), f.cargo_id, 'Todos os cargos')+'</select>'+
+        (f.situacao ? '<button class="chip on" id="trLimpa">'+TR_SIT[f.situacao][1]+' ✕</button>' : '')+'<span class="mudo peq" style="margin-left:auto">'+r.linhas.length+' linha(s)</span></div>'+
+        (r.linhas.length ? '<div class="tab-wrap"><table><thead><tr><th>Colaborador</th><th>Cargo</th><th>Curso</th><th>Último</th><th>Vence</th><th>Situação</th></tr></thead><tbody>'+
+          r.linhas.map(function(x){ return '<tr class="cl" data-p="'+x.pessoa_id+'"><td><b>'+esc(x.pessoa)+'</b>'+(x.matricula ? '<div class="mudo peq">'+esc(x.matricula)+'</div>' : '')+'</td><td>'+esc(x.cargo || '')+'</td><td>'+esc(x.curso)+'</td>'+
+            '<td class="num">'+(dt(x.ultima) || '—')+'</td><td class="num'+(x.situacao === 'vencido' ? ' venc' : '')+'">'+(dt(x.vence) || (x.ultima ? 'sem validade' : '—'))+'</td><td>'+trSit(x.situacao)+'</td></tr>'; }).join('')+'</tbody></table></div>'
+          : '<div class="cartao vazio">'+(semMatriz ? 'Sem matriz de treinamentos ainda.' : 'Nada com esse filtro.')+'</div>');
+      Array.prototype.forEach.call(c.querySelectorAll('[data-sit]'), function(k){ k.onclick = function(){ f.situacao = f.situacao === k.getAttribute('data-sit') ? '' : k.getAttribute('data-sit'); telaTrVenc(); }; });
+      if($('trLimpa')) $('trLimpa').onclick = function(){ f.situacao = ''; telaTrVenc(); };
+      if($('trVerEf')) $('trVerEf').onclick = function(){ S.filtros.tr_turmas = {eficacia:'pendente'}; irPara('tr_turmas'); };
+      var tm; $('trBusca').oninput = function(){ var v = this.value; clearTimeout(tm); tm = setTimeout(function(){ f.texto = v; telaTrVenc(); setTimeout(function(){ var b = $('trBusca'); if(b){ b.focus(); b.setSelectionRange(v.length, v.length); } }, 0); }, 350); };
+      $('trCargo').onchange = function(){ f.cargo_id = this.value; telaTrVenc(); };
+      Array.prototype.forEach.call(c.querySelectorAll('tr[data-p]'), function(tr){ tr.onclick = function(){ abrirTrPessoa(+tr.getAttribute('data-p')); }; });
+    });
+  }).catch(function(e){ c.classList.remove('carregando'); c.innerHTML = '<div class="erro-caixa">'+esc(e.message)+'</div>'; });
+}
+
+function telaTrTurmas(){
+  var c = $('conteudo'), f = S.filtros.tr_turmas = S.filtros.tr_turmas || {eficacia:'', curso_id:''};
+  c.classList.add('carregando');
+  trBase().then(function(base){
+    return api('tr_turmas', {empresa:S.empresa, eficacia:f.eficacia, curso_id:f.curso_id}).then(function(r){
+      c.classList.remove('carregando');
+      c.innerHTML = '<div class="barra"><div class="chips"><button class="chip'+(!f.eficacia ? ' on' : '')+'" data-ef="">Todas</button><button class="chip'+(f.eficacia ? ' on' : '')+'" data-ef="pendente">Eficácia pendente</button></div>'+
+        '<select id="trtCurso" style="max-width:260px">'+opcoes(base.cursos.map(function(x){ return [x.id, x.nome]; }), f.curso_id, 'Todos os cursos')+'</select>'+
+        (pode('trein.turmas') ? '<button class="btn pri" id="trtNova" style="margin-left:auto">+ Registrar turma</button>' : '')+'</div>'+
+        (r.turmas.length ? '<div class="tab-wrap"><table><thead><tr><th>Data</th><th>Curso</th><th>Instrutor</th><th class="num">Pessoas</th><th>Carga</th><th>Eficácia</th></tr></thead><tbody>'+
+          r.turmas.map(function(t){
+            var ef = t.eficacia ? '<span class="selo '+TR_EF[t.eficacia][0]+'">'+TR_EF[t.eficacia][1]+'</span>'
+              : (t.eficacia_prazo && t.eficacia_prazo <= S.hoje ? '<span class="selo s-vencida">avaliar · desde '+dt(t.eficacia_prazo)+'</span>' : '<span class="selo s-cancelada">avaliar a partir de '+dt(t.eficacia_prazo)+'</span>');
+            return '<tr class="cl" data-t="'+t.id+'"><td class="num">'+dt(t.data)+'</td><td><b>'+esc(t.curso)+'</b><div class="mudo peq">'+esc(empNome(t.empresa_id))+'</div></td><td>'+esc(t.instrutor || '')+'</td><td class="num">'+t.participantes+'</td><td>'+trHoras(t.carga_h)+'</td><td>'+ef+'</td></tr>'; }).join('')+'</tbody></table></div>'
+          : '<div class="cartao vazio">Nenhuma turma registrada'+(f.eficacia || f.curso_id ? ' com esse filtro' : '')+'.</div>');
+      Array.prototype.forEach.call(c.querySelectorAll('[data-ef]'), function(b){ b.onclick = function(){ f.eficacia = b.getAttribute('data-ef'); telaTrTurmas(); }; });
+      $('trtCurso').onchange = function(){ f.curso_id = this.value; telaTrTurmas(); };
+      if($('trtNova')) $('trtNova').onclick = function(){ formTurma(null); };
+      Array.prototype.forEach.call(c.querySelectorAll('tr[data-t]'), function(tr){ tr.onclick = function(){ abrirTurma(+tr.getAttribute('data-t')); }; });
+    });
+  }).catch(function(e){ c.classList.remove('carregando'); c.innerHTML = '<div class="erro-caixa">'+esc(e.message)+'</div>'; });
+}
+
+function formTurma(t, part){
+  t = t || {}; part = part || [];
+  trBase().then(function(base){
+    var emps = minhasEmpresas().map(function(e){ return [e.id, e.nome]; });
+    var emp0 = t.empresa_id || S.empresa || (emps[0] || [''])[0];
+    var cursos = base.cursos.filter(function(x){ return +x.ativo || +x.id === +t.curso_id; });
+    if(!cursos.length){ avisar('Cadastre um curso antes, em Treinamentos › Cursos e cargos.', true); return; }
+    modal(t.id ? 'Editar turma' : 'Registrar turma',
+      '<div class="grade"><label class="campo"><span>Curso</span><select id="ttCurso">'+opcoes(cursos.map(function(x){ return [x.id, x.nome]; }), t.curso_id || '', 'Escolha…')+'</select></label>'+
+      '<label class="campo"><span>Empresa</span><select id="ttEmp">'+opcoes(emps, emp0)+'</select></label>'+
+      '<label class="campo"><span>Data do treinamento</span><input type="date" id="ttData" max="'+esc(S.hoje)+'" value="'+esc(t.data || S.hoje)+'"></label>'+
+      '<label class="campo"><span>Carga horária (h)</span><input type="number" step="0.5" min="0" id="ttCarga" value="'+esc(t.carga_h == null ? '' : t.carga_h)+'" placeholder="a do curso"></label>'+
+      '<label class="campo"><span>Instrutor ou entidade</span><input type="text" id="ttInst" maxlength="150" value="'+esc(t.instrutor || '')+'"></label>'+
+      '<label class="campo"><span>Local</span><input type="text" id="ttLocal" maxlength="150" value="'+esc(t.local || '')+'"></label></div>'+
+      '<label class="campo"><span>Observações</span><textarea id="ttObs" maxlength="2000">'+esc(t.obs || '')+'</textarea></label>'+
+      '<div class="campo"><span style="display:block;font-size:12.5px;font-weight:500;color:var(--txt2);margin-bottom:6px">Participantes <b id="ttConta">0</b></span>'+
+        '<div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap"><input type="search" id="ttBusca" placeholder="Nome, matrícula ou cargo" style="flex:1;min-width:180px"><button type="button" class="btn sm" id="ttTodos">Marcar os visíveis</button><button type="button" class="btn sm" id="ttNenhum">Desmarcar todos</button></div>'+
+        '<div id="ttLista" style="max-height:260px;overflow:auto;border:1px solid var(--borda);border-radius:8px;padding:6px 10px">Carregando…</div></div>'+
+      (t.id ? '' : '<p class="mudo peq" style="margin:0">Depois de salvar, anexe a lista de presença ou os certificados na turma. A avaliação de eficácia fica pendente a partir de 30 dias.</p>'),
+      [{t:'Cancelar', fn:function(){ if(t.id) abrirTurma(t.id); else fecharModal(); }}, {t:'Salvar', cls:'pri', fn:function(b){
+        var sel = Array.prototype.filter.call($('ttLista').querySelectorAll('input'), function(x){ return x.checked; }).map(function(x){ return +x.value; });
+        executar(b, api('tr_turma_salvar', {id:t.id || 0, curso_id:val('ttCurso'), empresa_id:val('ttEmp'), data:val('ttData'), carga_h:val('ttCarga'),
+          instrutor:val('ttInst'), local:val('ttLocal'), obs:val('ttObs'), participantes:sel}), function(x){
+            avisar('Turma salva com '+sel.length+' participante(s).'); abrirTurma(x.id); if(S.aba === 'tr_turmas' || S.aba === 'tr_venc') recarregar();
+          });
+      }}]);
+    $('modalF').querySelector('.modal').style.maxWidth = '760px';
+    var marcados = {}; part.forEach(function(p){ marcados[p] = 1; });
+    var pessoas = [];
+    var conta = function(){ $('ttConta').textContent = Object.keys(marcados).length; };
+    var desenha = function(){
+      var q = val('ttBusca').toLowerCase();
+      var vis = pessoas.filter(function(p){ return !q || (p.nome+' '+(p.matricula || '')+' '+(p.cargo || '')).toLowerCase().indexOf(q) >= 0; });
+      $('ttLista').innerHTML = vis.length ? vis.map(function(p){ return '<label style="display:flex;gap:8px;align-items:center;padding:4px 0;font-size:13.5px"><input type="checkbox" value="'+p.id+'"'+(marcados[p.id] ? ' checked' : '')+'> <span>'+esc(p.nome)+'</span><span class="mudo peq">'+esc([p.matricula, p.cargo].filter(Boolean).join(' · '))+'</span></label>'; }).join('')
+        : '<div class="mudo peq" style="padding:6px 0">'+(pessoas.length ? 'Ninguém com essa busca.' : 'Nenhum colaborador nesta empresa. Cadastre em Treinamentos › Colaboradores.')+'</div>';
+      Array.prototype.forEach.call($('ttLista').querySelectorAll('input'), function(x){ x.onchange = function(){ if(x.checked) marcados[x.value] = 1; else delete marcados[x.value]; conta(); }; });
+      conta();
+    };
+    var carrega = function(){ api('tr_pessoas', {empresa:val('ttEmp')}).then(function(r){ pessoas = r.pessoas; desenha(); }).catch(falha); };
+    $('ttEmp').onchange = function(){ marcados = {}; carrega(); };
+    $('ttBusca').oninput = desenha;
+    $('ttTodos').onclick = function(){ Array.prototype.forEach.call($('ttLista').querySelectorAll('input'), function(x){ x.checked = true; marcados[x.value] = 1; }); conta(); };
+    $('ttNenhum').onclick = function(){ marcados = {}; desenha(); };
+    $('ttCurso').onchange = function(){ var cu = cursos.filter(function(x){ return +x.id === +val('ttCurso'); })[0]; if(cu && !val('ttCarga') && cu.carga_h != null) $('ttCarga').value = +cu.carga_h; };
+    carrega();
+  });
+}
+
+function abrirTurma(id){
+  api('tr_turma_detalhe', {id:id}).then(function(r){
+    var t = r.turma, cu = t.curso || {};
+    var ef = t.eficacia ? '<p style="margin:0"><span class="selo '+TR_EF[t.eficacia][0]+'">'+TR_EF[t.eficacia][1]+'</span> <span class="mudo peq">por '+esc(t.eficacia_por_nome || '—')+' em '+dth(t.eficacia_em)+'</span></p>'+(t.eficacia_obs ? '<p style="white-space:pre-wrap;margin:6px 0 0">'+esc(t.eficacia_obs)+'</p>' : '')
+      : (pode('trein.eficacia') ? '<div class="grade"><label class="campo"><span>Resultado</span><select id="efRes">'+opcoes([['eficaz','Eficaz'],['parcial','Parcialmente eficaz'],['nao_eficaz','Não eficaz']], '', 'Escolha…')+'</select></label></div>'+
+          '<label class="campo"><span>Como foi avaliado (prova, observação no posto, indicador) e o que será feito</span><textarea id="efObs"></textarea></label><button class="btn sm pri" id="efSalvar">Registrar avaliação</button>'
+        : '<span class="mudo">Pendente'+(t.eficacia_prazo ? ' · a partir de '+dt(t.eficacia_prazo) : '')+'.</span>');
+    modal(cu.nome || 'Turma',
+      '<div class="mudo peq" style="margin:-6px 0 12px">'+dt(t.data)+' · '+esc(empNome(t.empresa_id))+(t.carga_h != null ? ' · '+trHoras(t.carga_h) : '')+(t.instrutor ? ' · '+esc(t.instrutor) : '')+(t.local ? ' · '+esc(t.local) : '')+'</div>'+
+      (t.obs ? '<p style="white-space:pre-wrap;margin-top:0">'+esc(t.obs)+'</p>' : '')+
+      '<div class="cartao" style="box-shadow:none"><h3>Participantes <small>'+r.participantes.length+'</small></h3>'+
+        r.participantes.map(function(p){ return '<div class="peq" style="padding:3px 0"><a href="#" data-pp="'+p.id+'">'+esc(p.nome)+'</a> <span class="mudo">'+esc([p.matricula, p.cargo].filter(Boolean).join(' · '))+'</span></div>'; }).join('')+'</div>'+
+      '<div class="cartao" style="box-shadow:none"><h3>Lista de presença e certificados</h3>'+
+        (r.anexos.length ? r.anexos.map(function(a){ return '<a class="anexo" target="_blank" rel="noopener" href="'+API+'?action=baixar&tipo=anexo&id='+a.id+'">'+IC('file')+' '+esc(a.nome_original)+' <span class="mudo">'+kb(a.bytes)+'</span></a>'; }).join('') : '<div class="mudo peq">Nada anexado.</div>')+
+        (pode('trein.turmas') ? '<div style="display:flex;gap:8px;margin-top:10px;align-items:center;flex-wrap:wrap"><input type="file" id="ttArq" accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx"><button class="btn sm" id="ttAnexar">Anexar</button></div>' : '')+'</div>'+
+      '<div class="cartao" style="box-shadow:none;margin-bottom:0"><h3>Avaliação de eficácia</h3>'+ef+'</div>',
+      (pode('trein.excluir') ? [{t:'Excluir', cls:'perigo', fn:function(b){
+          modal('Excluir turma', '<p style="margin:0">A turma de '+esc(cu.nome || '')+' em '+dt(t.data)+' sai do histórico dos '+r.participantes.length+' participante(s), com os anexos. Não dá para desfazer.</p>',
+            [{t:'Voltar', fn:function(){ abrirTurma(id); }}, {t:'Excluir', cls:'perigo', fn:function(bb){ executar(bb, api('tr_turma_excluir', {id:id}), function(){ fecharModal(); avisar('Turma excluída.'); recarregar(); }); }}]);
+        }}] : []).concat(pode('trein.turmas') ? [{t:'Editar', fn:function(){ formTurma(t, r.participantes.map(function(p){ return p.id; })); }}] : []).concat([{t:'Fechar', cls:'pri', fn:fecharModal}]));
+    $('modalF').querySelector('.modal').style.maxWidth = '720px';
+    Array.prototype.forEach.call($('modalC').querySelectorAll('[data-pp]'), function(a){ a.onclick = function(e){ e.preventDefault(); abrirTrPessoa(+a.getAttribute('data-pp')); }; });
+    if($('ttAnexar')) $('ttAnexar').onclick = function(){
+      var f = $('ttArq').files[0]; if(!f){ avisar('Escolha o arquivo.', true); return; }
+      if(f.size > 25*1048576){ avisar('Arquivo acima de 25 MB.', true); return; }
+      var fd = new FormData(); fd.append('turma_id', id); fd.append('arquivo', f);
+      executar(this, api('tr_turma_anexo', fd), function(){ avisar('Anexado.'); abrirTurma(id); });
+    };
+    if($('efSalvar')) $('efSalvar').onclick = function(){
+      executar(this, api('tr_eficacia', {turma_id:id, resultado:val('efRes'), obs:val('efObs')}), function(){ avisar('Avaliação registrada.'); abrirTurma(id); if(S.aba === 'tr_turmas' || S.aba === 'tr_venc') recarregar(); });
+    };
+  }).catch(falha);
+}
+
+function telaTrPessoas(){
+  var c = $('conteudo'), f = S.filtros.tr_pessoas = S.filtros.tr_pessoas || {texto:'', inativos:0};
+  c.classList.add('carregando');
+  api('tr_pessoas', {empresa:S.empresa, texto:f.texto, inativos:f.inativos}).then(function(r){
+    c.classList.remove('carregando');
+    var cad = pode('trein.cadastrar');
+    c.innerHTML = '<div class="barra"><input type="search" id="tpBusca" placeholder="Nome, matrícula ou setor" value="'+esc(f.texto)+'" style="max-width:300px">'+
+      '<label class="peq" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="tpIn"'+(f.inativos ? ' checked' : '')+'> Mostrar desligados</label>'+
+      (cad ? '<span style="margin-left:auto;display:flex;gap:8px"><button class="btn" id="tpImp">Importar lista</button><button class="btn pri" id="tpNovo">+ Colaborador</button></span>' : '')+'</div>'+
+      (r.pessoas.length ? '<div class="tab-wrap"><table><thead><tr><th>Nome</th><th>Matrícula</th><th>Cargo</th><th>Setor</th><th>Empresa</th></tr></thead><tbody>'+
+        r.pessoas.map(function(p){ return '<tr class="cl" data-p="'+p.id+'"><td><b>'+esc(p.nome)+'</b>'+(+p.ativo ? '' : ' <span class="selo s-cancelada">desligado</span>')+'</td><td class="num">'+esc(p.matricula || '')+'</td><td>'+esc(p.cargo || '—')+'</td><td>'+esc(p.setor || '')+'</td><td>'+esc(empNome(p.empresa_id))+'</td></tr>'; }).join('')+'</tbody></table></div>'
+        : '<div class="cartao vazio">Nenhum colaborador'+(f.texto ? ' com essa busca' : '')+'.'+(cad && !f.texto ? ' Use Importar lista para trazer da planilha do RH.' : '')+'</div>');
+    var tm; $('tpBusca').oninput = function(){ var v = this.value; clearTimeout(tm); tm = setTimeout(function(){ f.texto = v; telaTrPessoas(); setTimeout(function(){ var b = $('tpBusca'); if(b){ b.focus(); b.setSelectionRange(v.length, v.length); } }, 0); }, 350); };
+    $('tpIn').onchange = function(){ f.inativos = this.checked ? 1 : 0; telaTrPessoas(); };
+    if($('tpNovo')) $('tpNovo').onclick = function(){ formTrPessoa({ativo:1}); };
+    if($('tpImp')) $('tpImp').onclick = importarTrPessoas;
+    Array.prototype.forEach.call(c.querySelectorAll('tr[data-p]'), function(tr){ tr.onclick = function(){ abrirTrPessoa(+tr.getAttribute('data-p')); }; });
+  }).catch(function(e){ c.classList.remove('carregando'); c.innerHTML = '<div class="erro-caixa">'+esc(e.message)+'</div>'; });
+}
+function formTrPessoa(p){
+  trBase().then(function(base){
+    var emps = minhasEmpresas().map(function(e){ return [e.id, e.nome]; });
+    modal(p.id ? 'Editar colaborador' : 'Novo colaborador',
+      '<label class="campo"><span>Nome completo</span><input type="text" id="tpNome" maxlength="150" value="'+esc(p.nome || '')+'"></label>'+
+      '<div class="grade"><label class="campo"><span>Matrícula</span><input type="text" id="tpMat" maxlength="40" value="'+esc(p.matricula || '')+'"></label>'+
+      '<label class="campo"><span>Empresa</span><select id="tpEmp">'+opcoes(emps, p.empresa_id || S.empresa || (emps[0] || [''])[0])+'</select></label>'+
+      '<label class="campo"><span>Cargo</span><select id="tpCargo">'+opcoes(base.cargos.filter(function(x){ return +x.ativo || +x.id === +p.cargo_id; }).map(function(x){ return [x.id, x.nome]; }), p.cargo_id || '', '—')+'</select></label>'+
+      '<label class="campo"><span>Setor</span><input type="text" id="tpSetor" maxlength="80" value="'+esc(p.setor || '')+'"></label>'+
+      '<label class="campo"><span>Admissão</span><input type="date" id="tpAdm" value="'+esc(p.admissao || '')+'"></label></div>'+
+      (p.id ? '<label class="peq" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="tpAtivo"'+(+p.ativo ? ' checked' : '')+'> Ativo (desmarque quando a pessoa sair da empresa: some dos vencimentos e o histórico fica)</label>' : ''),
+      [{t:'Cancelar', fn:fecharModal}, {t:'Salvar', cls:'pri', fn:function(b){
+        executar(b, api('tr_pessoa_salvar', {id:p.id || 0, nome:val('tpNome'), matricula:val('tpMat'), empresa_id:val('tpEmp'), cargo_id:val('tpCargo'),
+          setor:val('tpSetor'), admissao:val('tpAdm'), ativo:$('tpAtivo') ? ($('tpAtivo').checked ? 1 : 0) : 1}), function(x){ avisar('Colaborador salvo.'); abrirTrPessoa(x.id); recarregar(); });
+      }}]);
+  });
+}
+function importarTrPessoas(){
+  var emps = minhasEmpresas().map(function(e){ return [e.id, e.nome]; });
+  modal('Importar colaboradores',
+    '<p class="mudo peq" style="margin-top:0">Copie da planilha do RH e cole abaixo, uma pessoa por linha, nesta ordem: <b>nome; matrícula; cargo; setor</b> (separado por ponto e vírgula ou colado direto do Excel). Matrícula que já existe é atualizada; cargo novo é criado.</p>'+
+    '<label class="campo"><span>Empresa</span><select id="tiEmp">'+opcoes(emps, S.empresa || (emps[0] || [''])[0])+'</select></label>'+
+    '<label class="campo"><span>Lista</span><textarea id="tiTxt" style="min-height:200px;font-family:var(--mono);font-size:12.5px" placeholder="João da Silva;1001;Motorista;Operação"></textarea></label><div id="tiRes"></div>',
+    [{t:'Cancelar', fn:fecharModal}, {t:'Simular', fn:function(b){ imp(b, 1); }}, {t:'Importar', cls:'pri', fn:function(b){ imp(b, 0); }}]);
+  $('modalF').querySelector('.modal').style.maxWidth = '720px';
+  function imp(b, sim){
+    executar(b, api('tr_pessoas_importar', {empresa_id:val('tiEmp'), texto:$('tiTxt').value, simular:sim}), function(r){
+      $('tiRes').innerHTML = '<div class="imp-res"><div><b>'+r.criados+'</b>'+(sim ? 'seriam criados' : 'criados')+'</div><div><b>'+r.atualizados+'</b>'+(sim ? 'seriam atualizados' : 'atualizados')+'</div>'+
+        '<div class="'+(r.erros.length ? 'com-erro' : '')+'"><b>'+r.erros.length+'</b>com problema</div></div>'+
+        (r.erros.length ? '<div class="peq" style="margin-top:8px">'+r.erros.slice(0, 50).map(function(e){ return 'Linha '+e.linha+': '+esc(e.erro); }).join('<br>')+'</div>' : '')+
+        (sim ? '<p class="mudo peq">Nada foi gravado. Se estiver certo, clique em Importar.</p>' : '');
+      if(!sim){ avisar('Importação concluída.'); S.tr = null; recarregar(); }
+    });
+  }
+}
+function abrirTrPessoa(id){
+  api('tr_pessoa_detalhe', {id:id}).then(function(r){
+    var p = r.pessoa;
+    modal(p.nome,
+      '<div class="mudo peq" style="margin:-6px 0 12px">'+esc([p.matricula ? 'Matrícula '+p.matricula : '', p.cargo, p.setor, empNome(p.empresa_id)].filter(Boolean).join(' · '))+(+p.ativo ? '' : ' · desligado')+'</div>'+
+      '<div class="cartao" style="box-shadow:none"><h3>Exigidos pelo cargo</h3>'+(r.exigidos.length ? '<table><tbody>'+r.exigidos.map(function(x){
+        return '<tr><td>'+esc(x.curso)+'</td><td class="num">'+(x.vence ? 'vence '+dt(x.vence) : (x.ultima ? 'feito em '+dt(x.ultima) : ''))+'</td><td>'+trSit(x.situacao)+'</td></tr>'; }).join('')+'</tbody></table>'
+        : '<div class="mudo peq">'+(p.cargo ? 'O cargo '+esc(p.cargo)+' ainda não tem cursos na matriz.' : 'Sem cargo definido.')+'</div>')+'</div>'+
+      '<div class="cartao" style="box-shadow:none;margin-bottom:0"><h3>Histórico <small>'+r.historico.length+'</small></h3>'+(r.historico.length ? r.historico.map(function(h){
+        return '<div class="peq" style="padding:4px 0;border-bottom:1px solid var(--borda)"><a href="#" data-tt="'+h.id+'">'+dt(h.data)+' · '+esc(h.curso)+'</a> <span class="mudo">'+esc([trHoras(h.carga_h), h.instrutor].filter(Boolean).join(' · '))+'</span></div>'; }).join('')
+        : '<div class="mudo peq">Nenhum treinamento registrado.</div>')+'</div>',
+      (pode('trein.excluir') && !r.historico.length ? [{t:'Excluir', cls:'perigo', fn:function(b){ executar(b, api('tr_pessoa_excluir', {id:id}), function(){ fecharModal(); avisar('Colaborador excluído.'); recarregar(); }); }}] : [])
+        .concat(pode('trein.cadastrar') ? [{t:'Editar', fn:function(){ formTrPessoa(p); }}] : []).concat([{t:'Fechar', cls:'pri', fn:fecharModal}]));
+    Array.prototype.forEach.call($('modalC').querySelectorAll('[data-tt]'), function(a){ a.onclick = function(e){ e.preventDefault(); abrirTurma(+a.getAttribute('data-tt')); }; });
+  }).catch(falha);
+}
+
+function telaTrCfg(){
+  var c = $('conteudo'); c.classList.add('carregando');
+  S.tr = null;
+  trBase().then(function(base){
+    c.classList.remove('carregando');
+    var cad = pode('trein.cadastrar');
+    var ativos = base.cursos.filter(function(x){ return +x.ativo; });
+    var req = {}; base.matriz.forEach(function(m){ req[m.cargo_id+'-'+m.curso_id] = 1; });
+    c.innerHTML = '<div class="cartao"><h3>Cursos <small>catálogo; a validade marca quando o treinamento precisa ser refeito</small></h3>'+
+      (base.cursos.length ? '<div class="tab-wrap" style="box-shadow:none"><table><thead><tr><th>Curso</th><th>Tipo</th><th>Carga</th><th>Validade</th></tr></thead><tbody>'+
+        base.cursos.map(function(x){ return '<tr'+(cad ? ' class="cl" data-cu="'+x.id+'"' : '')+'><td><b>'+esc(x.nome)+'</b>'+(+x.ativo ? '' : ' <span class="selo s-cancelada">inativo</span>')+'</td><td>'+esc(x.tipo || '')+'</td><td>'+trHoras(x.carga_h)+'</td><td>'+(x.validade_meses ? x.validade_meses+' meses' : 'não vence')+'</td></tr>'; }).join('')+'</tbody></table></div>'
+        : '<div class="mudo">Nenhum curso ainda.</div>')+
+      (cad ? '<button class="btn sm pri" id="tcNovo" style="margin-top:10px">+ Curso</button>' : '')+'</div>'+
+      '<div class="cartao"><h3>Matriz de treinamentos <small>marque o que cada cargo exige e salve a linha</small></h3>'+
+      (base.cargos.length && ativos.length ? '<div class="tab-wrap" style="box-shadow:none"><table><thead><tr><th>Cargo</th>'+ativos.map(function(x){ return '<th style="text-align:center;font-weight:500;min-width:90px">'+esc(x.nome)+'</th>'; }).join('')+(cad ? '<th></th>' : '')+'</tr></thead><tbody>'+
+        base.cargos.filter(function(x){ return +x.ativo; }).map(function(g){ return '<tr data-g="'+g.id+'"><td><b>'+esc(g.nome)+'</b></td>'+ativos.map(function(x){ return '<td style="text-align:center"><input type="checkbox" value="'+x.id+'"'+(req[g.id+'-'+x.id] ? ' checked' : '')+(cad ? '' : ' disabled')+'></td>'; }).join('')+
+          (cad ? '<td><button class="btn sm tmSal">Salvar</button></td>' : '')+'</tr>'; }).join('')+'</tbody></table></div>'
+        : '<div class="mudo">'+(!ativos.length ? 'Cadastre os cursos primeiro.' : 'Cadastre os cargos (ou importe os colaboradores, que os cargos vêm junto).')+'</div>')+'</div>'+
+      '<div class="cartao"><h3>Cargos</h3><div class="chips">'+base.cargos.map(function(g){ return '<button class="chip"'+(cad ? ' data-cg="'+g.id+'"' : ' disabled')+'>'+esc(g.nome)+(+g.ativo ? '' : ' (inativo)')+'</button>'; }).join('')+'</div>'+
+      (cad ? '<div style="display:flex;gap:8px;margin-top:12px;max-width:420px"><input type="text" id="tgNome" maxlength="120" placeholder="Novo cargo"><button class="btn pri" id="tgAdd">Adicionar</button></div>' : '')+'</div>';
+    if($('tcNovo')) $('tcNovo').onclick = function(){ formCurso({ativo:1}, base); };
+    Array.prototype.forEach.call(c.querySelectorAll('[data-cu]'), function(tr){ tr.onclick = function(){ formCurso(base.cursos.filter(function(x){ return +x.id === +tr.getAttribute('data-cu'); })[0], base); }; });
+    Array.prototype.forEach.call(c.querySelectorAll('.tmSal'), function(b){
+      b.onclick = function(){
+        var tr = b.closest('tr'), cursos = Array.prototype.filter.call(tr.querySelectorAll('input'), function(x){ return x.checked; }).map(function(x){ return +x.value; });
+        executar(b, api('tr_matriz_salvar', {cargo_id:+tr.getAttribute('data-g'), cursos:cursos}), function(){ avisar('Matriz salva.'); S.tr = null; });
+      };
+    });
+    Array.prototype.forEach.call(c.querySelectorAll('[data-cg]'), function(b){
+      b.onclick = function(){
+        var g = base.cargos.filter(function(x){ return +x.id === +b.getAttribute('data-cg'); })[0];
+        modal('Cargo', '<label class="campo"><span>Nome</span><input type="text" id="tgEd" maxlength="120" value="'+esc(g.nome)+'"></label><label class="peq" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="tgAt"'+(+g.ativo ? ' checked' : '')+'> Ativo</label>',
+          [{t:'Cancelar', fn:fecharModal}, {t:'Salvar', cls:'pri', fn:function(bb){ executar(bb, api('tr_cargo_salvar', {id:g.id, nome:val('tgEd'), ativo:$('tgAt').checked ? 1 : 0}), function(){ fecharModal(); telaTrCfg(); }); }}]);
+      };
+    });
+    if($('tgAdd')) $('tgAdd').onclick = function(){ if(!val('tgNome')) return; executar(this, api('tr_cargo_salvar', {nome:val('tgNome')}), function(){ telaTrCfg(); }); };
+  }).catch(function(e){ c.classList.remove('carregando'); c.innerHTML = '<div class="erro-caixa">'+esc(e.message)+'</div>'; });
+}
+function formCurso(x, base){
+  modal(x.id ? 'Editar curso' : 'Novo curso',
+    '<label class="campo"><span>Nome</span><input type="text" id="tcNome" maxlength="150" value="'+esc(x.nome || '')+'" placeholder="Ex.: NR-35 Trabalho em altura"></label>'+
+    '<div class="grade"><label class="campo"><span>Tipo</span><select id="tcTipo">'+opcoes(base.tipos.map(function(t){ return [t, t]; }), x.tipo || '', '—')+'</select></label>'+
+    '<label class="campo"><span>Carga horária (h)</span><input type="number" step="0.5" min="0" id="tcCarga" value="'+esc(x.carga_h == null ? '' : +x.carga_h)+'"></label>'+
+    '<label class="campo"><span>Validade (meses)</span><input type="number" step="1" min="0" id="tcVal" value="'+esc(x.validade_meses || '')+'" placeholder="em branco = não vence"></label></div>'+
+    '<label class="campo"><span>Conteúdo / descrição</span><textarea id="tcDesc" maxlength="2000">'+esc(x.descricao || '')+'</textarea></label>'+
+    (x.id ? '<label class="peq" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="tcAt"'+(+x.ativo ? ' checked' : '')+'> Ativo</label>' : ''),
+    [{t:'Cancelar', fn:fecharModal}, {t:'Salvar', cls:'pri', fn:function(b){
+      executar(b, api('tr_curso_salvar', {id:x.id || 0, nome:val('tcNome'), tipo:val('tcTipo'), carga_h:val('tcCarga'), validade_meses:val('tcVal'), descricao:val('tcDesc'),
+        ativo:$('tcAt') ? ($('tcAt').checked ? 1 : 0) : 1}), function(){ fecharModal(); avisar('Curso salvo.'); telaTrCfg(); });
+    }}]);
+}
+
 /* ═════════ Cadastro de usuários ═════════
    Sem link nem convite: o administrador cadastra nome, usuário e e-mail;
    a pessoa digita o usuário (ou e-mail) na entrada e cria a senha. */
@@ -3059,8 +3335,14 @@ function mostrarEntrada(msg){
 function guardarSenha(login, senha, nome){
   var quer = $('entLembrar').checked;
   try { localStorage.setItem('sgi_lembrar', quer ? '1' : '0'); } catch(e){}
-  if(!quer || !login || !senha || !window.PasswordCredential || !navigator.credentials) return;
-  try { navigator.credentials.store(new PasswordCredential({id:login, password:senha, name:nome || login})).catch(function(){}); } catch(e){}
+  if(!quer || !login || !senha) return;
+  /* O login é feito por fetch; para o navegador entender que houve login
+     (como num formulário comum) o formulário é enviado de verdade para um
+     quadro invisível, que só consulta a sessão. É isso que faz o Chrome,
+     o Edge e o Safari oferecerem salvar a senha e preencherem da próxima vez. */
+  try { HTMLFormElement.prototype.submit.call($('entForm')); } catch(e){}
+  if(window.PasswordCredential && navigator.credentials)
+    try { navigator.credentials.store(new PasswordCredential({id:login, password:senha, name:nome || login})).catch(function(){}); } catch(e){}
 }
 try { if(localStorage.getItem('sgi_lembrar') === '0') $('entLembrar').checked = false; } catch(e){}
 function entrou(user){
