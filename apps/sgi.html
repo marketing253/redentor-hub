@@ -596,6 +596,85 @@ body.fora .entrada{display:flex}
   .ent-lado ul,.ent-lado .rod,.rota{display:none}
   .ent-lado img{width:64px}
 }
+
+/* ── Entrada: visual animado ──
+   Fundo com linhas de ônibus que se desenham e "ônibus" (pontos dourados)
+   correndo nelas; conteúdo entra em cascata; cartão sobe; campos com
+   ícone, olho para ver a senha, botão com carregando e erro que balança.
+   Quem pede menos movimento no sistema vê tudo parado. */
+.ent-lado{overflow:hidden;background:radial-gradient(120% 80% at 0% 100%,#2A2F6C 0%,#12152B 55%) ,#12152B}
+.ent-lado > *:not(.ent-fundo){position:relative;z-index:1}
+.ent-lado > .rod{position:absolute}
+.ent-caixa p.sub{display:block;margin-left:0;padding-left:0;border-left:0;overflow:visible}
+.ent-fundo{position:absolute!important;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+.ent-fundo .via{fill:none;stroke:#3A4070;stroke-width:1.4;stroke-linecap:round;stroke-dasharray:1400;stroke-dashoffset:1400;animation:entVia 2.6s cubic-bezier(.6,.1,.2,1) forwards}
+.ent-fundo .via.o{stroke:#6B5A2E;opacity:.7}
+.ent-fundo .via:nth-of-type(2){animation-delay:.25s}.ent-fundo .via:nth-of-type(3){animation-delay:.5s}
+.ent-fundo .via:nth-of-type(4){animation-delay:.75s}.ent-fundo .via:nth-of-type(5){animation-delay:1s}
+.ent-fundo .bus{fill:var(--ouro-cl);opacity:0;animation:entSurge .6s 2.2s forwards}
+.ent-fundo .bus.b{fill:#8A90C2}
+.ent-fundo .halo{fill:var(--ouro-cl);opacity:0;animation:entSurge .6s 2.2s forwards}
+.ent-fundo .parada{fill:#12152B;stroke:#4A5190;stroke-width:1.4;opacity:0;animation:entSurge .5s 1.8s forwards}
+@keyframes entVia{to{stroke-dashoffset:0}}
+@keyframes entSurge{to{opacity:1}}
+.ent-fundo .halo{animation:entSurge .6s 2.2s forwards}
+.ent-lado .cas{opacity:0;transform:translateY(14px);animation:entSobe .7s cubic-bezier(.2,.7,.2,1) forwards}
+.ent-lado .cas:nth-child(2){animation-delay:.1s}.ent-lado .cas:nth-child(3){animation-delay:.2s}.ent-lado .cas:nth-child(4){animation-delay:.3s}
+.ent-lado .cas:nth-child(5){animation-delay:.4s}.ent-lado .cas:nth-child(6){animation-delay:.5s}.ent-lado .cas:nth-child(7){animation-delay:.6s}
+@keyframes entSobe{to{opacity:1;transform:none}}
+.ent-lado h1 span{background:linear-gradient(90deg,var(--ouro-cl),#F3D58A,var(--ouro-cl));background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:entBrilho 6s 1.2s ease-in-out infinite}
+@keyframes entBrilho{0%,100%{background-position:0 0}50%{background-position:100% 0}}
+.rota-l::after{width:0;animation:entTrilho 1.4s 1s cubic-bezier(.6,.1,.2,1) forwards}
+@keyframes entTrilho{to{width:50%}}
+.rota-l span:nth-child(3) i{animation:entPulso 2.2s 2.4s ease-out infinite}
+@keyframes entPulso{0%{box-shadow:0 0 0 0 rgba(217,168,63,.55)}70%{box-shadow:0 0 0 12px rgba(217,168,63,0)}100%{box-shadow:0 0 0 0 rgba(217,168,63,0)}}
+.ent-lado li{transition:transform .2s}
+.ent-lado li:hover{transform:translateX(4px)}
+.ent-lado li:hover svg{stroke:#F3D58A}
+
+.ent-form{position:relative;background-image:radial-gradient(var(--borda2) 1px,transparent 1px);background-size:22px 22px;background-position:-11px -11px}
+.ent-form::before{content:'';position:absolute;inset:0;background:radial-gradient(60% 50% at 50% 45%,var(--bg) 30%,transparent 100%);pointer-events:none}
+.ent-form > .ent-caixa{opacity:0;transform:translateY(18px) scale(.985);animation:entCaixa .8s .15s cubic-bezier(.2,.7,.2,1) forwards}
+.ent-caixa{position:relative;
+  box-shadow:0 1px 2px #1b1f4b0f,0 18px 50px -12px #1b1f4b2e}
+.ent-caixa::before{content:'';position:absolute;left:24px;right:24px;top:-1px;height:3px;border-radius:0 0 3px 3px;background:linear-gradient(90deg,var(--azul),var(--ouro-cl))}
+@keyframes entCaixa{to{opacity:1;transform:none}}
+.ent-form > .ent-caixa.pronta{opacity:1;transform:none;animation:none}
+.ent-form > .ent-caixa.pronta.treme{animation:entTreme .42s cubic-bezier(.36,.07,.19,.97)}
+@keyframes entTreme{10%,90%{transform:translateX(-1px)}20%,80%{transform:translateX(3px)}30%,50%,70%{transform:translateX(-6px)}40%,60%{transform:translateX(6px)}}
+.ent-passo{animation:entPasso .45s cubic-bezier(.2,.7,.2,1)}
+@keyframes entPasso{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
+.ent-in{position:relative;display:block}
+.ent-in > svg{position:absolute;left:12px;top:50%;width:18px;height:18px;margin-top:-9px;stroke:var(--txt3);fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none;transition:stroke .2s}
+.ent-caixa .ent-in input{padding-left:40px!important;transition:border-color .2s,box-shadow .2s}
+.ent-caixa .ent-in input:focus{border-color:var(--azul);box-shadow:0 0 0 4px #3B41921f;outline:none}
+.ent-in:focus-within > svg{stroke:var(--azul)}
+.ent-olho{position:absolute;right:6px;top:50%;margin-top:-16px;width:32px;height:32px;border:0;background:none;border-radius:6px;cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--txt3)}
+.ent-olho:hover{background:var(--sup2);color:var(--txt)}
+.ent-olho svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.ent-caixa .ent-in input.com-olho{padding-right:42px!important}
+.ent-caixa .btn.pri{position:relative;overflow:hidden;background:linear-gradient(180deg,#454BA3,var(--azul));transition:transform .15s,box-shadow .2s,filter .2s;box-shadow:0 6px 18px -6px #3B419299}
+.ent-caixa .btn.pri:hover{transform:translateY(-1px);box-shadow:0 10px 24px -8px #3B4192aa;filter:brightness(1.05)}
+.ent-caixa .btn.pri:active{transform:translateY(0) scale(.99)}
+.ent-caixa .btn.pri::after{content:'';position:absolute;top:0;left:-60%;width:40%;height:100%;background:linear-gradient(100deg,transparent,#ffffff40,transparent);transform:skewX(-20deg);transition:left .6s}
+.ent-caixa .btn.pri:hover::after{left:120%}
+.ent-caixa .btn.pri:disabled{color:transparent;cursor:progress}
+.ent-caixa .btn.pri:disabled::before{content:'';position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border:2px solid #ffffff66;border-top-color:#fff;border-radius:50%;animation:entGira .7s linear infinite}
+@keyframes entGira{to{transform:rotate(360deg)}}
+.ent-erro:not(:empty){animation:entPasso .3s}
+@media (prefers-reduced-motion:reduce){
+  .ent-fundo .via,.ent-fundo .bus,.ent-fundo .halo,.ent-fundo .parada,.ent-lado .cas,.ent-caixa,.rota-l::after,.ent-lado h1 span,.rota-l span:nth-child(3) i,.ent-passo,.ent-caixa.treme,.ent-form > .ent-caixa{animation:none!important;opacity:1!important;transform:none!important;stroke-dashoffset:0!important}
+  .rota-l::after{width:50%}
+  .ent-fundo animateMotion{display:none}
+}
+.ent-caixa div.campo{margin-bottom:12px}
+.ent-caixa div.campo label>span{display:block;font-size:12.5px;font-weight:500;color:var(--txt2);margin-bottom:4px}
+.ent-caixa .campo>.ent-in{margin:0;font-size:inherit;font-weight:400;color:var(--txt)}
+@media(max-width:860px){
+  .ent-lado{padding:28px 22px 30px}
+  .ent-fundo{opacity:.6}
+  .ent-form{padding:24px 16px 40px}
+}
 </style>
 </head>
 <body>
@@ -603,31 +682,47 @@ body.fora .entrada{display:flex}
 <!-- Entrada própria (só no modo separado) -->
 <section class="entrada" id="entrada">
   <div class="ent-lado">
-    <img src="../img/redentor.png" alt="Redentor">
-    <h1>SGI <span>Redentor</span></h1>
-    <p>Sistema de Gestão Integrada das empresas do grupo: qualidade, segurança e meio ambiente no mesmo lugar.</p>
-    <div class="rota" aria-hidden="true">
+    <svg class="ent-fundo" viewBox="0 0 600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <path id="via1" class="via" d="M-40 760 C 120 700, 160 560, 300 540 S 520 470, 660 300"/>
+      <path id="via2" class="via o" d="M-40 860 C 140 820, 260 760, 360 640 S 520 520, 660 520"/>
+      <path id="via3" class="via" d="M120 -40 C 140 140, 60 260, 180 380 S 420 500, 460 940"/>
+      <path id="via4" class="via" d="M660 120 C 500 140, 420 60, 300 120 S 120 260, -40 220"/>
+      <path id="via5" class="via o" d="M560 -40 C 520 160, 600 300, 480 420 S 380 700, 520 940"/>
+      <circle class="parada" cx="300" cy="540" r="5"/><circle class="parada" cx="180" cy="380" r="5"/>
+      <circle class="parada" cx="360" cy="640" r="5"/><circle class="parada" cx="300" cy="120" r="5"/><circle class="parada" cx="480" cy="420" r="5"/>
+      <circle class="halo" r="9" opacity=".18"><animateMotion dur="14s" repeatCount="indefinite" begin="2s"><mpath href="#via1"/></animateMotion></circle>
+      <circle class="bus" r="4"><animateMotion dur="14s" repeatCount="indefinite" begin="2s"><mpath href="#via1"/></animateMotion></circle>
+      <circle class="bus b" r="3"><animateMotion dur="18s" repeatCount="indefinite" begin="2.5s"><mpath href="#via3"/></animateMotion></circle>
+      <circle class="halo" r="8" opacity=".15"><animateMotion dur="16s" repeatCount="indefinite" begin="3s"><mpath href="#via2"/></animateMotion></circle>
+      <circle class="bus" r="3.5"><animateMotion dur="16s" repeatCount="indefinite" begin="3s"><mpath href="#via2"/></animateMotion></circle>
+      <circle class="bus b" r="3"><animateMotion dur="20s" repeatCount="indefinite" begin="2.2s"><mpath href="#via4"/></animateMotion></circle>
+      <circle class="bus" r="3"><animateMotion dur="22s" repeatCount="indefinite" begin="4s"><mpath href="#via5"/></animateMotion></circle>
+    </svg>
+    <img class="cas" src="../img/redentor.png" alt="Redentor">
+    <h1 class="cas">SGI <span>Redentor</span></h1>
+    <p class="cas">Sistema de Gestão Integrada das empresas do grupo: qualidade, segurança e meio ambiente no mesmo lugar.</p>
+    <div class="rota cas" aria-hidden="true">
       <div class="rota-t">Caminho de uma não conformidade</div>
       <div class="rota-l"><span><i></i>Registro</span><span><i></i>Causa</span><span><i></i>Plano de ação</span><span class="fim"><i></i>Eficácia</span></div>
     </div>
-    <ul>
+    <ul class="cas">
       <li><svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg><div><b>Documentos</b>Lista mestra, revisões, aprovação e ciência de leitura.</div></li>
       <li><svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-6"/></svg><div><b>Indicadores</b>Metas por empresa, lançamento mensal e o que está fora.</div></li>
       <li><svg viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg><div><b>Não conformidades</b>Registro, análise de causa, plano de ação e eficácia.</div></li>
     </ul>
-    <div class="rod">Acesso restrito a usuários autorizados</div>
+    <div class="rod cas">Acesso restrito a usuários autorizados</div>
   </div>
   <div class="ent-form">
     <form class="ent-caixa" id="entForm" autocomplete="on">
       <h2 id="entTit">Entrar</h2>
       <p class="sub" id="entSub">Use seu usuário ou e-mail e sua senha.</p>
       <div id="entPassoUsu">
-        <label class="campo"><span>Usuário ou e-mail</span><input type="text" id="entUsu" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
-        <label class="campo" id="entSenhaL"><span>Senha</span><input type="password" id="entSenha" autocomplete="current-password"></label>
+        <label class="campo"><span>Usuário ou e-mail</span><span class="ent-in"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><input type="text" id="entUsu" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="ex.: joao.silva ou joao@empresa.com"></span></label>
+        <div class="campo" id="entSenhaL"><label for="entSenha" style="display:block"><span>Senha</span></label><span class="ent-in"><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><input type="password" id="entSenha" class="com-olho" autocomplete="current-password"><button type="button" class="ent-olho" aria-label="Mostrar senha" data-olho="entSenha"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span></div>
       </div>
       <div id="entPassoNova" style="display:none">
-        <label class="campo"><span>Nova senha</span><input type="password" id="entNova" autocomplete="new-password" minlength="6"></label>
-        <label class="campo"><span>Repita a nova senha</span><input type="password" id="entNova2" autocomplete="new-password" minlength="6"></label>
+        <div class="campo"><label for="entNova" style="display:block"><span>Nova senha</span></label><span class="ent-in"><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><input type="password" id="entNova" class="com-olho" autocomplete="new-password" minlength="6"><button type="button" class="ent-olho" aria-label="Mostrar senha" data-olho="entNova"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span></div>
+        <label class="campo"><span>Repita a nova senha</span><span class="ent-in"><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><input type="password" id="entNova2" autocomplete="new-password" minlength="6"></span></label>
         <p class="ent-dica" style="margin:0 0 12px">Pelo menos 6 caracteres. Só você vai saber essa senha.</p>
       </div>
       <label class="peq" id="entLembrarL" style="display:flex;gap:8px;align-items:center;margin:2px 0 12px;color:var(--txt2);cursor:pointer">
@@ -2866,11 +2961,27 @@ function auth(acao, corpo){
       return j;
     }); });
 }
-function entErro(m){ $('entErro').textContent = m || ''; }
+function entErro(m){
+  $('entErro').textContent = m || '';
+  if(!m) return;
+  var cx = $('entForm'); cx.classList.remove('treme'); void cx.offsetWidth; cx.classList.add('treme');
+}
+$('entForm').addEventListener('animationend', function(e){ if(e.animationName === 'entCaixa') this.classList.add('pronta'); if(e.animationName === 'entTreme') this.classList.remove('treme'); });
+Array.prototype.forEach.call(document.querySelectorAll('[data-olho]'), function(b){
+  b.onclick = function(){
+    var i = $(b.getAttribute('data-olho')), ver = i.type === 'password';
+    i.type = ver ? 'text' : 'password';
+    b.setAttribute('aria-label', ver ? 'Esconder senha' : 'Mostrar senha');
+    b.innerHTML = ver ? '<svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10.6 10.6 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6C3.9 8.4 2 12 2 12s3.5 7 10 7a9.8 9.8 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>'
+                      : '<svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+    i.focus();
+  };
+});
 function entPasso(p, nome){
   ent.passo = p;
   $('entPassoUsu').style.display = p === 'usu' ? '' : 'none';
   $('entPassoNova').style.display = p === 'nova' ? '' : 'none';
+  var vis = $(p === 'nova' ? 'entPassoNova' : 'entPassoUsu'); vis.classList.remove('ent-passo'); void vis.offsetWidth; vis.classList.add('ent-passo');
   $('entVoltar').style.display = p === 'nova' ? '' : 'none';
   $('entDica').style.display = p === 'usu' ? '' : 'none';
   $('entTit').textContent = p === 'nova' ? 'Olá, ' + String(nome || '').split(' ')[0] : 'Entrar';
