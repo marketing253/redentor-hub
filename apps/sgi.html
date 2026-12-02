@@ -602,6 +602,27 @@ html[data-tema="escuro"] .mod-btn{color:var(--info)}
 .mod-btn svg,.usu-btn svg{width:14px;height:14px;stroke-width:2}
 .mod-menu,.usu-menu{position:absolute;top:calc(100% + 6px);left:0;min-width:240px;background:var(--sup);border:1px solid var(--borda2);border-radius:10px;box-shadow:0 12px 32px rgba(17,24,39,.16);padding:6px;display:none;z-index:50}
 .mod-menu.on,.usu-menu.on{display:block}
+.sino{position:relative}
+.sino-btn{position:relative;width:38px;height:36px;display:flex;align-items:center;justify-content:center;border:none;background:none;border-radius:8px;cursor:pointer;color:var(--txt2)}
+.sino-btn:hover{background:var(--sup2)}
+.sino-btn svg{width:20px;height:20px;stroke-width:1.7}
+.sino-n{position:absolute;top:2px;right:1px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--azul);color:#fff;font:600 11px/14px var(--mono);text-align:center;border:2px solid var(--sup)}
+.sino-n.venc{background:var(--ruim)}
+.sino-btn.toca svg{animation:sino .9s var(--ease) 2;transform-origin:50% 10%}
+@keyframes sino{0%,100%{transform:rotate(0)}20%{transform:rotate(14deg)}40%{transform:rotate(-12deg)}60%{transform:rotate(8deg)}80%{transform:rotate(-4deg)}}
+@media(prefers-reduced-motion:reduce){ .sino-btn.toca svg{animation:none} }
+.sino-menu{position:absolute;top:calc(100% + 6px);right:0;width:360px;max-width:calc(100vw - 24px);max-height:70vh;overflow:auto;background:var(--sup);border:1px solid var(--borda2);border-radius:10px;box-shadow:0 12px 32px rgba(17,24,39,.16);display:none;z-index:50}
+.sino-menu.on{display:block}
+.sino-cab{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;border-bottom:1px solid var(--borda);font-weight:600;font-size:14px}
+.sino-cab label{font-weight:400;font-size:12px;color:var(--txt3);display:flex;gap:6px;align-items:center;cursor:pointer}
+.sino-cab input{width:auto;height:auto;margin:0}
+.sino-menu .pend{padding:10px 14px;margin:0;border-radius:0}
+.sino-menu .vazio{padding:24px 14px}
+.sino-pe{display:block;width:100%;border:0;border-top:1px solid var(--borda);background:none;padding:10px;font:inherit;font-size:13px;color:var(--azul);cursor:pointer}
+.sino-pe:hover{background:var(--sup2)}
+.aviso-ab .aviso-txt{margin:0 0 12px;color:var(--txt2)}
+.aviso-ab .aviso-venc{background:var(--ruim-bg);color:var(--ruim);border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:13px;font-weight:500}
+body.trava #modalX{display:none}
 .mod-menu button,.usu-menu button{display:flex;align-items:center;gap:10px;width:100%;height:40px;padding:0 12px;border:none;background:none;border-radius:6px;text-align:left;font-family:inherit;font-size:14px;color:var(--txt);cursor:pointer}
 .mod-menu button:hover,.usu-menu button:hover{background:var(--sup2)}
 .mod-menu button.on{color:var(--azul);font-weight:600}
@@ -929,6 +950,8 @@ tbody tr{transition:background-color .15s var(--ease)}
   <div class="mod-sel"><button type="button" class="mod-btn" id="modBtn" aria-haspopup="true"><span id="modNome">Visão geral</span><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button><div class="mod-menu" id="modMenu" role="menu"></div></div>
   <nav class="sub" id="subNav"></nav>
   <div class="mbar-dir" id="mbarDir">
+    <div class="sino"><button type="button" class="sino-btn" id="sinoBtn" aria-haspopup="true" aria-label="Pendências" title="Pendências"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="sino-n" id="sinoN" hidden></span></button>
+      <div class="sino-menu" id="sinoMenu" role="menu"></div></div>
     <div class="usu"><button type="button" class="usu-btn" id="usuBtn" aria-haspopup="true"><span class="av" id="usuAv"></span><span id="usuNm"></span><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
       <div class="usu-menu" id="usuMenu" role="menu"><div class="pp"><b id="usuNm2"></b><span id="usuPp"></span></div><button type="button" id="usuSenha">Trocar minha senha</button><button type="button" id="usuSair">Sair</button></div></div>
   </div>
@@ -1077,9 +1100,9 @@ function modal(titulo, html, botoes){
   $('modalF').classList.add('on');
   var f = $('modalC').querySelector('input:not([type=hidden]),select,textarea'); if(f) setTimeout(function(){ f.focus(); }, 50);
 }
-function fecharModal(){ $('modalF').classList.remove('on'); }
+function fecharModal(){ $('modalF').classList.remove('on'); document.body.classList.remove('trava'); }
 $('modalX').onclick = fecharModal;
-$('modalF').addEventListener('mousedown', function(e){ if(e.target === this) fecharModal(); });
+$('modalF').addEventListener('mousedown', function(e){ if(e.target === this && !document.body.classList.contains('trava')) fecharModal(); });
 function val(id){ var e = $(id); return e ? e.value.trim() : ''; }
 function opcoes(lista, atual, vazio){
   var h = vazio !== undefined ? '<option value="">'+esc(vazio)+'</option>' : '';
@@ -1100,7 +1123,7 @@ function fecharGaveta(){ $('veu').classList.remove('on'); $('gaveta').classList.
 $('veu').onclick = fecharGaveta; $('gavFechar').onclick = fecharGaveta;
 document.addEventListener('keydown', function(e){
   if(e.key !== 'Escape') return;
-  if($('modalF').classList.contains('on')) fecharModal(); else if(visAtual) fecharVisor(); else if(gavAtual) fecharGaveta();
+  if($('modalF').classList.contains('on')){ if(!document.body.classList.contains('trava')) fecharModal(); } else if(visAtual) fecharVisor(); else if(gavAtual) fecharGaveta();
 });
 
 /* ═════════ Navegação ═════════ */
@@ -1262,9 +1285,11 @@ function desenharAcaoFaixa(md){
   if($('fxNova')) $('fxNova').onclick = function(){ novaOcorrencia(); };
   if($('fxNovoDoc')) $('fxNovoDoc').onclick = function(){ formDoc({revisao_meses:12}); };
 }
-function fecharMenus(){ $('modMenu').classList.remove('on'); $('usuMenu').classList.remove('on'); }
+function fecharMenus(){ $('modMenu').classList.remove('on'); $('usuMenu').classList.remove('on'); $('sinoMenu').classList.remove('on'); }
 $('modBtn').onclick = function(e){ e.stopPropagation(); $('usuMenu').classList.remove('on'); $('modMenu').classList.toggle('on'); };
-$('usuBtn').onclick = function(e){ e.stopPropagation(); $('modMenu').classList.remove('on'); $('usuMenu').classList.toggle('on'); };
+$('usuBtn').onclick = function(e){ e.stopPropagation(); $('modMenu').classList.remove('on'); $('sinoMenu').classList.remove('on'); $('usuMenu').classList.toggle('on'); };
+$('sinoBtn').onclick = function(e){ e.stopPropagation(); $('modMenu').classList.remove('on'); $('usuMenu').classList.remove('on'); $('sinoMenu').classList.toggle('on'); };
+$('sinoMenu').onclick = function(e){ e.stopPropagation(); if(e.target.closest('.pend')) $('sinoMenu').classList.remove('on'); };
 document.addEventListener('click', function(e){ if(!e.target.closest('.mod-sel') && !e.target.closest('.usu')) fecharMenus(); });
 document.addEventListener('keydown', function(e){ if(e.key === 'Escape') fecharMenus(); });
 $('usuSair').onclick = function(){ fecharMenus(); $('btnSair').onclick(); };
@@ -1334,6 +1359,90 @@ function telaPendencias(mod){
   }).catch(erro);
 }
 
+/* ═════════ NOTIFICAÇÕES ═════════
+   Sino no canto: conta o que está com a pessoa (as mesmas pendências do
+   "Com você"), toca um aviso quando chega uma nova e, ao abrir o sistema,
+   mostra a lista. Com algo vencido, o aviso só sai abrindo uma pendência. */
+function itensMinhas(m){
+  var itens = [];
+  var add = function(ic, t, d, prazo, fn){ itens.push({ic:ic, t:t, d:d, prazo:prazo || '', fn:fn}); };
+  m.aprovar.forEach(function(d){ add('file', d.acao+' · '+d.codigo+(d.versao ? ' rev. '+d.versao : ''), d.titulo, d.prazo, (d.acao === 'Elaborar' ? 'abrirElaboracao(' : 'verDoc(')+d.id+')'); });
+  m.verificar.forEach(function(o){ add('check', 'Verificar eficácia · '+o.numero, o.titulo, '', 'abrirOc('+o.id+')'); });
+  m.acoes.forEach(function(a){ add('wrench', a.descricao, 'Ação da '+a.numero+' · '+a.titulo, a.prazo, 'abrirOc('+a.ocorrencia_id+')'); });
+  m.ocorrencias.forEach(function(o){ add('flag', o.numero+' · '+o.titulo, 'Você é o responsável · '+rotStatus(o), o.prazo, 'abrirOc('+o.id+')'); });
+  m.ciencia.forEach(function(d){ add('eye', 'Ler e dar ciência · '+d.codigo, d.titulo+' · rev. '+d.versao_vigente, '', 'verDoc('+d.id+')'); });
+  (m.registros || []).forEach(function(x){ add('check', x.acao+' · '+x.numero, x.titulo, x.prazo, 'abrirReg('+x.id+')'); });
+  return itens;
+}
+function ordemPrazo(itens){
+  return itens.slice().sort(function(a, b){ var x = a.prazo || '9', y = b.prazo || '9'; return x < y ? -1 : (x > y ? 1 : 0); });
+}
+var SINO = {timer:null, primeira:true};
+function sinoSom(){ try { return localStorage.getItem('sgi_som') !== '0'; } catch(e){ return true; } }
+function tocarAviso(){
+  if(!sinoSom()) return;
+  try {
+    var C = window.AudioContext || window.webkitAudioContext; if(!C) return;
+    var ctx = SINO.ctx || (SINO.ctx = new C()); if(ctx.state === 'suspended') ctx.resume();
+    [[880, 0], [1320, .16]].forEach(function(n){
+      var o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + n[1];
+      o.type = 'sine'; o.frequency.value = n[0]; o.connect(g); g.connect(ctx.destination);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + .02); g.gain.exponentialRampToValueAtTime(0.0001, t + .5);
+      o.start(t); o.stop(t + .55);
+    });
+  } catch(e){}
+}
+/* O navegador só deixa tocar som depois do primeiro clique na página. */
+document.addEventListener('pointerdown', function(){
+  try { var C = window.AudioContext || window.webkitAudioContext; if(C && !SINO.ctx) SINO.ctx = new C(); if(SINO.ctx && SINO.ctx.state === 'suspended') SINO.ctx.resume(); } catch(e){}
+}, {once:true});
+function chavePend(i){ return i.fn+'|'+i.t; }
+function sinoDesenhar(itens){
+  itens = ordemPrazo(itens);
+  var n = itens.length, nv = itens.filter(function(i){ return i.prazo && vencido(i.prazo); }).length;
+  var b = $('sinoN'); b.hidden = !n; b.textContent = n > 99 ? '99+' : n; b.classList.toggle('venc', nv > 0);
+  $('sinoBtn').setAttribute('aria-label', n ? n+' pendência(s) com você'+(nv ? ', '+nv+' vencida(s)' : '') : 'Nenhuma pendência');
+  document.title = (n ? '('+n+') ' : '') + document.title.replace(/^\(\d+\+?\) /, '');
+  $('sinoMenu').innerHTML = '<div class="sino-cab"><span>Com você'+(n ? ' · '+n : '')+'</span><label><input type="checkbox" id="sinoSom"'+(sinoSom() ? ' checked' : '')+'> Aviso sonoro</label></div>'+
+    (n ? itens.slice(0, 20).map(function(i){ return pend(i.ic, i.t, i.d, i.prazo, i.fn); }).join('') : '<div class="vazio">Nada esperando por você.</div>')+
+    '<button type="button" class="sino-pe" id="sinoTodas">Ver tudo na Visão geral</button>';
+  $('sinoSom').onchange = function(){ try { localStorage.setItem('sgi_som', this.checked ? '1' : '0'); } catch(e){} if(this.checked) tocarAviso(); };
+  $('sinoTodas').onclick = function(){ $('sinoMenu').classList.remove('on'); irPara('painel'); };
+  /* Pendência nova desde a última olhada: som, sino balançando e aviso. */
+  var chave = 'sgi_vistas_'+S.eu.id, antes = null;
+  try { antes = JSON.parse(localStorage.getItem(chave) || 'null'); } catch(e){}
+  var novas = antes ? itens.filter(function(i){ return antes.indexOf(chavePend(i)) < 0; }) : [];
+  try { localStorage.setItem(chave, JSON.stringify(itens.map(chavePend))); } catch(e){}
+  if(novas.length && !SINO.primeira){
+    tocarAviso();
+    $('sinoBtn').classList.remove('toca'); void $('sinoBtn').offsetWidth; $('sinoBtn').classList.add('toca');
+    avisar(novas.length > 1 ? novas.length+' pendências novas com você.' : 'Nova pendência: '+novas[0].t);
+  }
+  if(SINO.primeira){ SINO.primeira = false; if(n) avisoAbertura(itens, nv); }
+}
+function sinoAtualizar(){
+  if(!S.eu || !S.eu.papel) return;
+  api('painel', {}).then(function(p){ sinoDesenhar(itensMinhas(p.minhas)); }).catch(function(){});
+}
+function sinoLigar(){
+  if(SINO.timer) return;
+  SINO.timer = setInterval(function(){ if(!document.hidden) sinoAtualizar(); }, 60000);
+  document.addEventListener('visibilitychange', function(){ if(!document.hidden) sinoAtualizar(); });
+  sinoAtualizar();
+}
+/* Ao abrir o sistema. Com pendência vencida não dá para só fechar:
+   é preciso abrir uma delas. */
+function avisoAbertura(itens, nv){
+  var h = '<div class="aviso-ab">'+(nv ? '<div class="aviso-venc">'+nv+' pendência'+(nv > 1 ? 's vencidas' : ' vencida')+'. Resolva para seguir.</div>' : '')+
+    '<p class="aviso-txt">Estas tarefas estão esperando por você. Clique em uma para resolver.</p>'+
+    itens.slice(0, 12).map(function(i){ return pend(i.ic, i.t, i.d, i.prazo, 'fecharModal();'+i.fn); }).join('')+
+    (itens.length > 12 ? '<div class="mudo peq" style="margin-top:8px">E mais '+(itens.length - 12)+' na Visão geral.</div>' : '')+'</div>';
+  var bts = [{t:'Resolver agora', cls:'pri', fn:function(){ fecharModal(); new Function(itens[0].fn)(); }}];
+  if(!nv) bts.push({t:'Ver depois', fn:fecharModal});
+  modal('Você tem '+itens.length+' pendência'+(itens.length > 1 ? 's' : ''), h, bts);
+  if(nv) document.body.classList.add('trava');
+}
+
 $('filtroEmpresa').onchange = function(){ S.empresa = this.value; try { sessionStorage.setItem('sgi_emp', S.empresa); } catch(e){} recarregar(); };
 $('btnNovo').onclick = function(){ novaOcorrencia(); };
 
@@ -1369,6 +1478,7 @@ function iniciar(){
     var modAba2 = {ocorrencias:'nc._modulo', acoes:'nc._modulo', documentos:'doc._modulo', indicadores:'ind._modulo', reg_aud:'aud._modulo', reg_cal:'cal._modulo', reg_risco:'risco._modulo', reg_oport:'oport._modulo', reg_forn:'forn._modulo'};
     if(modAba2[aba] && !pode(modAba2[aba])) aba = 'painel';
     irPara(aba);
+    sinoLigar();
   }).catch(function(e){
     if(SOLO && e.sessao){ mostrarEntrada(); return; }
     $('conteudo').innerHTML = '<div class="boas cartao"><h2>Não foi possível abrir o SGI</h2><p class="erro-caixa">'+esc(e.message)+'</p>'+
@@ -1387,14 +1497,7 @@ function telaPainel(){
     var ab = p.abertas, rm = p.reclamacoes_mes, ra = p.reclamacoes_mes_anterior, ind = p.indicadores, m = p.minhas;
 
     /* Com você: tudo que espera a pessoa, por urgência. */
-    var itens = [];
-    var add = function(ic, t, d, prazo, fn){ itens.push({ic:ic, t:t, d:d, prazo:prazo || '', fn:fn}); };
-    m.aprovar.forEach(function(d){ add('file', d.acao+' · '+d.codigo+(d.versao ? ' rev. '+d.versao : ''), d.titulo, d.prazo, (d.acao === 'Elaborar' ? 'abrirElaboracao(' : 'verDoc(')+d.id+')'); });
-    m.verificar.forEach(function(o){ add('check', 'Verificar eficácia · '+o.numero, o.titulo, '', 'abrirOc('+o.id+')'); });
-    m.acoes.forEach(function(a){ add('wrench', a.descricao, 'Ação da '+a.numero+' · '+a.titulo, a.prazo, 'abrirOc('+a.ocorrencia_id+')'); });
-    m.ocorrencias.forEach(function(o){ add('flag', o.numero+' · '+o.titulo, 'Você é o responsável · '+rotStatus(o), o.prazo, 'abrirOc('+o.id+')'); });
-    m.ciencia.forEach(function(d){ add('eye', 'Ler e dar ciência · '+d.codigo, d.titulo+' · rev. '+d.versao_vigente, '', 'verDoc('+d.id+')'); });
-    (m.registros || []).forEach(function(x){ add('check', x.acao+' · '+x.numero, x.titulo, x.prazo, 'abrirReg('+x.id+')'); });
+    var itens = itensMinhas(m);
     var em7 = new Date(Date.now() + 7*864e5).toISOString().slice(0, 10);
     var grupos = [['venc', 'Vencidos', function(i){ return i.prazo && vencido(i.prazo); }],
                   ['', 'Até 7 dias', function(i){ return i.prazo && !vencido(i.prazo) && i.prazo <= em7; }],
