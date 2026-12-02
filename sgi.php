@@ -1799,6 +1799,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     foreach($vers as &$v){
       $v['enviado_por_nome'] = $n[(int)$v['enviado_por']] ?? null; $v['decidido_por_nome'] = $n[(int)$v['decidido_por']] ?? null;
       $v['previa'] = sgi_previa_ok($v['nome_original']);
+      $v['pdf'] = sgi_pdf_ok($v['nome_original']);
     }
     unset($v);
     $ciencias = array();
@@ -2624,6 +2625,53 @@ function sgi_doc_minha_vez(SgiDb $db, $me, $d, $versao_pendente){
 }
 
 /* Arquivos que a tela de revisão sabe mostrar além de PDF e imagem. */
+/* Word antigo, PowerPoint e afins: o servidor converte para PDF com o
+   LibreOffice na primeira vez que alguém abre e guarda a cópia. Sem o
+   LibreOffice instalado (no PC de teste, por exemplo), continua só baixando. */
+function sgi_soffice(){
+  static $b = false;
+  if($b !== false) return $b;
+  $b = null;
+  foreach(array('/usr/bin/soffice', '/usr/bin/libreoffice', '/usr/lib/libreoffice/program/soffice', '/opt/libreoffice/program/soffice') as $c)
+    if(@is_executable($c)){ $b = $c; break; }
+  return $b;
+}
+function sgi_pdf_ok($nome){
+  $ext = strtolower(pathinfo((string)$nome, PATHINFO_EXTENSION));
+  return in_array($ext, array('doc','docx','rtf','odt','ppt','pptx','pps','ppsx','odp'), true) && sgi_soffice() !== null;
+}
+function sgi_pdf_convertido($origem){
+  $dir = sgi_pasta().'/pdf';
+  if(!is_dir($dir)) @mkdir($dir, 0755, true);
+  $dest = $dir.'/'.pathinfo($origem, PATHINFO_FILENAME).'.pdf';
+  if(is_file($dest) && filesize($dest) > 0) return $dest;
+  $bin = sgi_soffice();
+  if(!$bin) sgi_erro('Este tipo de arquivo não abre na tela. Baixe para abrir.');
+  /* Um de cada vez: o LibreOffice não gosta de duas conversões no mesmo perfil. */
+  $trava = fopen($dir.'/.trava', 'c');
+  if($trava) flock($trava, LOCK_EX);
+  try {
+    if(is_file($dest) && filesize($dest) > 0) return $dest;
+    $tmp = sys_get_temp_dir().'/sgi_pdf_'.bin2hex(random_bytes(6));
+    @mkdir($tmp, 0700, true);
+    $cmd = (is_executable('/usr/bin/timeout') ? '/usr/bin/timeout 120 ' : '').escapeshellarg($bin).
+      ' --headless --norestore --nolockcheck -env:UserInstallation=file:///tmp/sgi_lo_perfil --convert-to pdf --outdir '.
+      escapeshellarg($tmp).' '.escapeshellarg($origem).' 2>&1';
+    $saida = array(); $cod = 0;
+    exec('HOME=/tmp '.$cmd, $saida, $cod);
+    $gerado = $tmp.'/'.pathinfo($origem, PATHINFO_FILENAME).'.pdf';
+    if(!is_file($gerado) || !filesize($gerado)){
+      error_log('[sgi] conversão para PDF falhou ('.$cod.'): '.implode(' ', $saida));
+      @array_map('unlink', glob($tmp.'/*') ?: array()); @rmdir($tmp);
+      sgi_erro('Não consegui converter o arquivo para mostrar na tela. Baixe para abrir.');
+    }
+    rename($gerado, $dest);
+    @array_map('unlink', glob($tmp.'/*') ?: array()); @rmdir($tmp);
+    return $dest;
+  } finally {
+    if($trava){ flock($trava, LOCK_UN); fclose($trava); }
+  }
+}
 function sgi_previa_ok($nome){
   return in_array(strtolower(pathinfo((string)$nome, PATHINFO_EXTENSION)), array('docx','xlsx','xls','ods','csv','txt'), true);
 }
@@ -2648,6 +2696,11 @@ function sgi_arquivo_permitido(SgiDb $db, $uid, $tipo, $id, $modo = 'ver'){
        (Word, Excel...) só sai baixando. */
     if($modo === 'previa'){
       if(!sgi_previa_ok($v['nome_original'])) sgi_erro('Este tipo de arquivo não tem visualização. Baixe para abrir.');
+      return $v;
+    }
+    /* Cópia em PDF para ver na tela: vale a mesma regra de consultar. */
+    if($modo === 'pdf'){
+      if(!sgi_pdf_ok($v['nome_original'])) sgi_erro('Este tipo de arquivo não abre na tela. Baixe para abrir.');
       return $v;
     }
     if($modo === 'ver' && !preg_match('#^(application/pdf|image/(png|jpeg|webp|gif))$#', (string)$v['mime'])) $modo = 'baixar';
@@ -2753,10 +2806,14 @@ if(!defined('SGI_TESTE')){
 
     if($acao === 'baixar'){
       $f = sgi_arquivo_permitido($db, $uid, (string)($_GET['tipo'] ?? ''), (int)($_GET['id'] ?? 0),
-        !empty($_GET['baixar']) ? 'baixar' : (!empty($_GET['imprimir']) ? 'imprimir' : (!empty($_GET['previa']) ? 'previa' : 'ver')));
+        !empty($_GET['baixar']) ? 'baixar' : (!empty($_GET['imprimir']) ? 'imprimir' : (!empty($_GET['previa']) ? 'previa' : (!empty($_GET['pdf']) ? 'pdf' : 'ver'))));
       $caminho = sgi_pasta().'/'.basename($f['arquivo']);
       if(!is_file($caminho)){ http_response_code(404); $json(array('ok'=>false, 'erro'=>'O arquivo sumiu do servidor.')); }
       $mime = $f['mime'] ?: 'application/octet-stream';
+      if(!empty($_GET['pdf']) && empty($_GET['baixar']) && empty($_GET['imprimir']) && empty($_GET['previa'])){
+        $caminho = sgi_pdf_convertido($caminho); $mime = 'application/pdf';
+        $f['nome_original'] = pathinfo((string)$f['nome_original'], PATHINFO_FILENAME).'.pdf';
+      }
       $emLinha = preg_match('#^(application/pdf|image/(png|jpeg|webp|gif))$#', $mime) && empty($_GET['baixar']);
       $nome = str_replace(array('"', "\r", "\n"), '', $f['nome_original']);
       header('Content-Type: '.$mime);

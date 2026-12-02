@@ -2458,6 +2458,21 @@ function mostrarArquivo(v, pd){
   };
   if(ext === 'pdf'){ alvo.innerHTML = '<iframe title="'+esc(nome)+'" src="'+urlVersao(v.id)+'#view=FitH"></iframe>'; return; }
   if(/^(png|jpe?g|webp|gif)$/.test(ext)){ alvo.innerHTML = '<div class="img"><img alt="'+esc(nome)+'" src="'+urlVersao(v.id)+'"></div>'; return; }
+  /* Word antigo, PowerPoint…: o servidor entrega convertido em PDF. */
+  if(v.pdf){
+    alvo.innerHTML = '<div class="vis-vazio">Preparando '+esc(nome)+' para mostrar na tela…</div>';
+    var cv = visAtual && visAtual.versao;
+    fetch(urlVersao(v.id, '&pdf=1'), {credentials:'same-origin'}).then(function(res){
+      if(!res.ok || /json/.test(res.headers.get('Content-Type') || '')) return res.json().then(function(j){ throw new Error(j.erro || 'Não consegui abrir o arquivo.'); });
+      return res.blob();
+    }).then(function(b){
+      if(!visAtual || visAtual.versao !== cv) return;
+      if(SINO.pdfUrl) URL.revokeObjectURL(SINO.pdfUrl);
+      SINO.pdfUrl = URL.createObjectURL(new Blob([b], {type:'application/pdf'}));
+      alvo.innerHTML = '<iframe title="'+esc(nome)+'" src="'+SINO.pdfUrl+'#view=FitH"></iframe>';
+    }).catch(function(e){ if(visAtual && visAtual.versao === cv) semPrevia(e.message); });
+    return;
+  }
   if(!v.previa){ semPrevia(ext === 'doc' ? 'Word antigo (.doc) não abre aqui. Salve como .docx ou PDF na próxima revisão.' : 'Este tipo de arquivo não abre na tela.'); return; }
   alvo.innerHTML = '<div class="vis-vazio">Abrindo '+esc(nome)+'…</div>';
   var corrente = visAtual && visAtual.versao;

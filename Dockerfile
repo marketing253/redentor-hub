@@ -31,6 +31,17 @@ RUN set -eux; \
     apt-get purge -y --auto-remove -o APT::AutoRemove::RecommendsImportant=false; \
     rm -rf /var/lib/apt/lists/*
 
+# LibreOffice sem interface: o SGI converte Word antigo (.doc), PowerPoint
+# e afins em PDF para mostrar o documento na tela de revisão. As fontes
+# Carlito e Caladea têm as mesmas medidas de Calibri e Cambria, para o
+# documento não mudar de página na conversão.
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends \
+        libreoffice-writer-nogui libreoffice-impress-nogui \
+        fonts-liberation fonts-dejavu-core fonts-crosextra-carlito fonts-crosextra-caladea; \
+    rm -rf /var/lib/apt/lists/*
+
 # mod_rewrite (endereço curto das TVs), mod_headers e mod_expires:
 # os .htaccess do projeto usam os três. mod_deflate comprime a resposta:
 # o painel do TV Indoor tem 331 KB, e sai com 96 KB comprimido.
