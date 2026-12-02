@@ -701,6 +701,52 @@ tbody tr{transition:background-color .15s var(--ease)}
   .conteudo.entra > *,.conteudo.entra .kpis > *,.modal-f.on .modal{animation:none!important}
   .kpi:hover,.btn:active:not(:disabled){transform:none}
 }
+
+/* ── Efeitos discretos (2) ──
+   Números que contam, esqueleto no carregamento, barra fina de progresso,
+   aviso com ✓ que se desenha, fases e etapas que se preenchem, gráfico que
+   se traça, marcador do submenu que desliza e selo que troca com um pulo.
+   Tudo desliga com "reduzir movimento". */
+@keyframes sgiBrilho{0%{background-position:200% 0}100%{background-position:-200% 0}}
+.esq{background:linear-gradient(90deg,var(--sup2) 25%,var(--sup) 50%,var(--sup2) 75%);background-size:200% 100%;animation:sgiBrilho 1.4s ease-in-out infinite;border-radius:12px}
+.esq-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.esq-kpis .esq{height:104px}
+.esq-linha{height:14px;border-radius:6px;margin:10px 0}
+#barraTopo{position:fixed;top:0;left:0;height:2px;width:0;z-index:200;background:linear-gradient(90deg,var(--azul),var(--ouro-cl));opacity:0;pointer-events:none;
+  transition:width .25s ease,opacity .3s ease}
+#barraTopo.on{opacity:1;width:80%;transition:width 3s cubic-bezier(.1,.6,.2,1),opacity .15s}
+#barraTopo.fim{opacity:0;width:100%;transition:width .2s ease,opacity .35s .15s}
+@keyframes sgiAviso{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}
+.aviso.mostra{animation:sgiAviso .28s cubic-bezier(.2,.7,.2,1)}
+.aviso .ok-ic{display:inline-block;width:16px;height:16px;vertical-align:-3px;margin-right:8px}
+.aviso .ok-ic path{fill:none;stroke:#4cc38a;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:24;stroke-dashoffset:24;animation:sgiTraca .4s .12s ease-out forwards}
+@keyframes sgiTraca{to{stroke-dashoffset:0}}
+@keyframes sgiTraco{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes sgiPonto{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:none}}
+@keyframes sgiPulso{0%{box-shadow:0 0 0 0 rgba(59,65,146,.35)}70%{box-shadow:0 0 0 8px rgba(59,65,146,0)}100%{box-shadow:0 0 0 0 rgba(59,65,146,0)}}
+.passos .passo{animation:sgiSobe .35s cubic-bezier(.2,.7,.2,1) both}
+.passos .passo:nth-child(2){animation-delay:.07s}.passos .passo:nth-child(3){animation-delay:.14s}.passos .passo:nth-child(4){animation-delay:.21s}.passos .passo:nth-child(5){animation-delay:.28s}.passos .passo:nth-child(6){animation-delay:.35s}
+.passo.feito::after,.passo.agora::after{transform-origin:left center;animation:sgiTraco .45s cubic-bezier(.6,.1,.2,1) both}
+.passo:nth-child(2)::after{animation-delay:.1s}.passo:nth-child(3)::after{animation-delay:.2s}.passo:nth-child(4)::after{animation-delay:.3s}.passo:nth-child(5)::after{animation-delay:.4s}.passo:nth-child(6)::after{animation-delay:.5s}
+.passo.agora::before{animation:sgiPulso 2.6s .8s ease-out infinite}
+.etapas .parada{animation:sgiSobe .35s cubic-bezier(.2,.7,.2,1) both}
+.etapas .parada:nth-child(2){animation-delay:.07s}.etapas .parada:nth-child(3){animation-delay:.14s}.etapas .parada:nth-child(4){animation-delay:.21s}.etapas .parada:nth-child(5){animation-delay:.28s}
+.etapas .parada.atual i{animation:sgiPulso 2.6s .8s ease-out infinite}
+.fases i{transform-origin:left center;animation:sgiTraco .6s cubic-bezier(.6,.1,.2,1) both}
+.fases i:nth-child(2){animation-delay:.08s}.fases i:nth-child(3){animation-delay:.16s}.fases i:nth-child(4){animation-delay:.24s}
+.parada.gargalo i{animation:sgiPulso 2.6s 1s ease-out infinite}
+.graf .g-linha{stroke-dasharray:1;stroke-dashoffset:1;animation:sgiTraca .9s .1s cubic-bezier(.6,.1,.2,1) forwards}
+.graf .g-pt,.graf .g-val{transform-box:fill-box;transform-origin:center;animation:sgiPonto .3s cubic-bezier(.2,.7,.2,1) both}
+.sub{position:relative}
+.sub-marca{position:absolute;bottom:0;height:2px;background:var(--ouro-cl);border-radius:2px;pointer-events:none;transition:left .32s cubic-bezier(.2,.7,.2,1),width .32s cubic-bezier(.2,.7,.2,1)}
+.sub.com-marca button.on{border-bottom-color:transparent}
+@keyframes sgiTroca{0%{transform:scale(.85);opacity:.3}60%{transform:scale(1.06);opacity:1}100%{transform:none}}
+.selo.troca{animation:sgiTroca .45s cubic-bezier(.2,.7,.2,1)}
+@media (prefers-reduced-motion:reduce){
+  .esq,.aviso.mostra,.aviso .ok-ic path,.passos .passo,.passo::after,.passo.agora::before,.etapas .parada,.etapas .parada.atual i,.fases i,.parada.gargalo i,
+  .graf .g-linha,.graf .g-pt,.graf .g-val,.selo.troca{animation:none!important;stroke-dashoffset:0!important}
+  .sub-marca,#barraTopo{transition:none}
+}
 </style>
 </head>
 <body>
@@ -813,6 +859,7 @@ tbody tr{transition:background-color .15s var(--ease)}
   <div class="modal-r" id="modalR"></div>
 </div></div>
 <div class="aviso" id="aviso"></div>
+<div id="barraTopo" aria-hidden="true"></div>
 
 <script>
 'use strict';
@@ -855,19 +902,37 @@ function tipoCurto(t){ return {nc:'RNC', reclamacao:'RECLAMAÇÃO', melhoria:'ME
 
 function avisar(msg, erro){
   var a = $('aviso'); a.textContent = msg; a.className = 'aviso' + (erro ? ' erro' : ''); a.style.display = 'block';
+  if(!erro) a.insertAdjacentHTML('afterbegin', '<svg class="ok-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg>');
+  void a.offsetWidth; a.classList.add('mostra');
   clearTimeout(avisar.t); avisar.t = setTimeout(function(){ a.style.display = 'none'; }, erro ? 6000 : 2800);
 }
 
+/* Barra fina no topo enquanto há pedido ao servidor (só aparece se demorar
+   mais que 150 ms, para não piscar). */
+var progresso = { n:0, t:null };
+function progressoIni(){
+  if(progresso.n++ > 0) return;
+  clearTimeout(progresso.t);
+  progresso.t = setTimeout(function(){ var b = $('barraTopo'); if(!b) return; b.className = ''; void b.offsetWidth; b.className = 'on'; }, 150);
+}
+function progressoFim(){
+  if(--progresso.n > 0) return;
+  progresso.n = 0; clearTimeout(progresso.t);
+  var b = $('barraTopo'); if(!b || b.className !== 'on') return;
+  b.className = 'fim'; setTimeout(function(){ if(b.className === 'fim') b.className = ''; }, 600);
+}
 function api(acao, corpo){
   var o = { method:'POST', credentials:'same-origin', cache:'no-store' };
   if(corpo instanceof FormData) o.body = corpo;
   else { o.headers = {'Content-Type':'application/json'}; o.body = JSON.stringify(corpo || {}); }
+  progressoIni();
   return fetch(API + '?action=' + encodeURIComponent(acao), o)
     .then(function(r){ return r.text().then(function(t){
       var j; try { j = JSON.parse(t); } catch(e){ throw new Error('Resposta inesperada do servidor (HTTP '+r.status+').'); }
       if(!j.ok){ var e2 = new Error(j.erro || 'Falha'); e2.sessao = j.sessao === false; throw e2; }
       return j;
-    }); });
+    }); })
+    .then(function(j){ progressoFim(); return j; }, function(e){ progressoFim(); throw e; });
 }
 function falha(e){ if(SOLO && e && e.sessao){ mostrarEntrada('Sua sessão expirou. Entre de novo.'); return; } avisar(e.message || String(e), true); }
 
@@ -973,6 +1038,10 @@ function desenharAbas(){
 function irPara(aba){
   S.aba = aba; desenharAbas();
   S.trocouEm = Date.now(); /* o conteúdo novo desta tela entra com movimento (observador abaixo) */
+  /* Esqueleto: blocos cinza no formato da tela enquanto os dados chegam. */
+  var cc0 = $('conteudo');
+  if(cc0 && !/^(config)$/.test(aba)) cc0.innerHTML = '<div class="esq-kpis"><div class="esq"></div><div class="esq"></div><div class="esq"></div></div>'+
+    '<div class="cartao"><div class="esq esq-linha" style="width:40%"></div><div class="esq esq-linha"></div><div class="esq esq-linha" style="width:85%"></div><div class="esq esq-linha" style="width:70%"></div></div>';
   if(SOLO){
     var a = ABAS.filter(function(x){ return x.k === aba; })[0] || ABAS[0];
     $('cabTit').textContent = a.t; $('cabSub').textContent = a.st;
@@ -999,7 +1068,39 @@ function recarregar(){ irPara(S.aba); }
     if(Date.now() - (S.trocouEm || 0) > 3000 || cc.classList.contains('carregando')) return;
     cc.classList.remove('entra'); void cc.offsetWidth; cc.classList.add('entra');
     clearTimeout(t); t = setTimeout(function(){ cc.classList.remove('entra'); }, 800);
+    contarNumeros(cc);
   }).observe(cc, {childList:true});
+})();
+/* Números que contam de 0 até o valor (inteiros simples, até 4 dígitos). */
+function contarNumeros(raiz){
+  if(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  Array.prototype.forEach.call(raiz.querySelectorAll('.kpi .v, .sit .sv, .fases-leg b, .parada b'), function(el){
+    var txt = el.textContent.trim();
+    if(!/^\d{1,4}$/.test(txt) || el.getAttribute('data-contou')) return;
+    var fim = +txt; el.setAttribute('data-contou', '1');
+    if(fim < 2) return;
+    var t0 = null, dur = 650;
+    var passo = function(ts){
+      if(!t0) t0 = ts;
+      var p = Math.min(1, (ts - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+      el.textContent = String(Math.round(fim * e));
+      if(p < 1) requestAnimationFrame(passo); else el.textContent = txt;
+    };
+    el.textContent = '0'; requestAnimationFrame(passo);
+  });
+}
+/* Selo que troca (fase da NC, situação do documento) dá um pulo de leve
+   quando o mesmo registro é redesenhado com outra situação. */
+(function(){
+  var topo = $('gavTopo'), antes = {};
+  if(!topo) return;
+  new MutationObserver(function(){
+    var k = gavAtual ? (gavAtual.tipo || '')+':'+(gavAtual.id || '') : '', sel = topo.querySelector('.selo');
+    if(!k || !sel) return;
+    var txt = sel.textContent;
+    if(antes[k] && antes[k] !== txt){ sel.classList.remove('troca'); void sel.offsetWidth; sel.classList.add('troca'); }
+    antes[k] = txt;
+  }).observe(topo, {childList:true});
 })();
 
 /* ── Módulos (modo separado): cada um com o seu menu ── */
@@ -1019,6 +1120,17 @@ MODULOS.forEach(function(m){ m.ic = icAba(m.k === 'geral' ? 'painel' : m.k === '
 var MOD_NOVOS = ['aud','cal','risco','oport','forn'];
 function icAba(k){ var a = ABAS.filter(function(x){ return x.k === k; })[0]; return a ? a.ic : ''; }
 function moduloDe(aba){ return MODULOS.filter(function(m){ return m.abas.some(function(x){ return x[0] === aba; }); })[0] || MODULOS[0]; }
+/* Traço dourado da sub-aba ativa: desliza da posição anterior até a nova. */
+var marcaAntes = null;
+function marcaSub(){
+  var sn = $('subNav'), on = sn && sn.querySelector('button.on');
+  if(!sn || !on || sn.style.display === 'none'){ marcaAntes = null; return; }
+  var m = document.createElement('div'); m.className = 'sub-marca'; sn.appendChild(m); sn.classList.add('com-marca');
+  var alvo = {l:on.offsetLeft, w:on.offsetWidth};
+  if(marcaAntes){ m.style.transition = 'none'; m.style.left = marcaAntes.l+'px'; m.style.width = marcaAntes.w+'px'; void m.offsetWidth; m.style.transition = ''; }
+  requestAnimationFrame(function(){ m.style.left = alvo.l+'px'; m.style.width = alvo.w+'px'; });
+  marcaAntes = alvo;
+}
 function desenharModulos(vePainel){
   var md = moduloDe(S.aba);
   var vis = MODULOS.filter(function(m){ return (m.gestor ? vePainel : true) && (!m.perm || pode(m.perm)); });
@@ -1030,6 +1142,7 @@ function desenharModulos(vePainel){
     return '<button type="button" class="'+(x[0] === S.aba ? 'on' : '')+'" data-ir="'+x[0]+'">'+esc(x[1])+'</button>';
   }).join('') : '';
   $('subNav').style.display = md.abas.length > 1 ? '' : 'none';
+  marcaSub();
   Array.prototype.forEach.call(document.querySelectorAll('#modMenu [data-ir], #subNav [data-ir]'), function(b){
     b.onclick = function(){ fecharMenus(); irPara(b.getAttribute('data-ir')); };
   });
@@ -2110,12 +2223,12 @@ function grafInd(i, serie, W, H, grande){
   }
   var d = '', antes = false;
   serie.forEach(function(v, k){ if(v === null){ antes = false; return; } d += (antes ? 'L' : 'M') + x(k).toFixed(1) + ' ' + y(v).toFixed(1) + ' '; antes = true; });
-  s += '<path class="g-linha" d="' + d + '"/>';
+  s += '<path class="g-linha" pathLength="1" d="' + d + '"/>';
   var ult = ultimoValor(serie);
   serie.forEach(function(v, k){
     if(v === null) return;
     var cls = classeMeta(i, v) === 'fora' ? 'g-pt fora' : 'g-pt';
-    s += '<circle class="' + cls + '" cx="' + x(k) + '" cy="' + y(v) + '" r="' + (ult && ult.k === k ? (grande ? 5 : 4) : (grande ? 4 : 3)) + '"><title>' + mesNome(IND.meses[k]) + ': ' + numBR(v, +i.casas) + ' ' + esc(i.unidade || '') + '</title></circle>';
+    s += '<circle class="' + cls + '" style="animation-delay:' + (0.15 + k * 0.06).toFixed(2) + 's" cx="' + x(k) + '" cy="' + y(v) + '" r="' + (ult && ult.k === k ? (grande ? 5 : 4) : (grande ? 4 : 3)) + '"><title>' + mesNome(IND.meses[k]) + ': ' + numBR(v, +i.casas) + ' ' + esc(i.unidade || '') + '</title></circle>';
     if(grande){
       /* Rótulo acima do ponto quando ele é um pico, abaixo quando é um vale:
          assim o texto nunca fica em cima da linha nem do rótulo do vizinho. */
@@ -2125,7 +2238,7 @@ function grafInd(i, serie, W, H, grande){
       var ly = vale ? y(v) + 18 : y(v) - 10;
       if(ly > H - pb - 2) ly = y(v) - 10;
       if(ly < pt - 4) ly = y(v) + 18;
-      s += '<text class="g-val" x="' + x(k) + '" y="' + ly + '" text-anchor="middle">' + numCurto(v, +i.casas) + '</text>';
+      s += '<text class="g-val" style="animation-delay:' + (0.2 + k * 0.06).toFixed(2) + 's" x="' + x(k) + '" y="' + ly + '" text-anchor="middle">' + numCurto(v, +i.casas) + '</text>';
     }
   });
   MES1.forEach(function(m, k){ s += '<text class="g-mes' + (ult && ult.k === k ? ' on' : '') + '" x="' + x(k) + '" y="' + (H - 6) + '" text-anchor="middle">' + (grande ? mesNome(IND.meses[k]).split('/')[0] : m) + '</text>'; });
