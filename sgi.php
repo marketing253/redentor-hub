@@ -591,10 +591,26 @@ function sgi_login_falhou(SgiDb $db, $ip, $msg){
   if(!defined('SGI_TESTE')) usleep(500000);
   sgi_erro($msg);
 }
+/* Acha a conta pelo e-mail ou pelo usuário. No usuário não importam
+   maiúsculas, acentos nem espaço × ponto: "Andre Felipe", "andre felipe"
+   e "andre.felipe" são a mesma conta. */
 function sgi_achar_login(SgiDb $db, $login){
-  $login = mb_strtolower(trim((string)$login), 'UTF-8');
+  $login = trim((string)$login);
   if($login === '') return null;
-  return $db->linha("SELECT * FROM sgi_usuarios WHERE ativo=1 AND (LOWER(username)=? OR LOWER(email)=?) ORDER BY id LIMIT 1", array($login, $login));
+  $u = $db->linha("SELECT * FROM sgi_usuarios WHERE ativo=1 AND LOWER(email)=? ORDER BY id LIMIT 1", array(mb_strtolower($login, 'UTF-8')));
+  if($u) return $u;
+  $alvo = sgi_login_normalizar($login);
+  if($alvo === '') return null;
+  foreach($db->q("SELECT * FROM sgi_usuarios WHERE ativo=1 ORDER BY id") as $x)
+    if(sgi_login_normalizar($x['username']) === $alvo) return $x;
+  return null;
+}
+/* Outra conta (ativa ou não) com o mesmo usuário, comparado do mesmo jeito. */
+function sgi_usuario_igual(SgiDb $db, $login, $menos_id){
+  $alvo = sgi_login_normalizar($login);
+  foreach($db->q("SELECT id, ativo, username FROM sgi_usuarios WHERE id<>? ORDER BY ativo DESC, id", array((int)$menos_id)) as $x)
+    if(sgi_login_normalizar($x['username']) === $alvo) return $x;
+  return null;
 }
 
 /* Entrar: usuário ou e-mail + senha. Com a senha de primeiro acesso, ou
@@ -2227,14 +2243,11 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     $nome = sgi_txt($b, 'nome', 120, true, 'nome completo');
     $atual = $id ? $db->linha("SELECT * FROM sgi_usuarios WHERE id=?", array($id)) : null;
     if($id && !$atual) sgi_erro('Usuário não encontrado.');
-    /* O usuário digitado vira um login válido ("André Felipe" → andre.felipe).
-       Quem veio do Hub com espaço no usuário pode continuar com ele. */
-    $digitado = trim((string)($b['usuario'] ?? ''));
-    if($atual && mb_strtolower($digitado, 'UTF-8') === mb_strtolower($atual['username'], 'UTF-8')) $login = mb_strtolower($atual['username'], 'UTF-8');
-    else {
-      $login = sgi_login_normalizar($digitado);
-      if(!preg_match('/^[a-z0-9._-]{3,60}$/', $login)) sgi_erro('Usuário: use de 3 a 60 letras ou números (espaço vira ponto, ex.: andre.felipe).');
-    }
+    /* O usuário fica como foi digitado, com espaço e acento ("Andre Felipe").
+       Para entrar, maiúsculas, acentos e espaço × ponto não importam. */
+    $login = preg_replace('/\s+/u', ' ', trim((string)($b['usuario'] ?? '')));
+    if(mb_strlen($login, 'UTF-8') < 3 || mb_strlen($login, 'UTF-8') > 60 || !preg_match('/^[\p{L}0-9 ._-]+$/u', $login) || strlen(sgi_login_normalizar($login)) < 3)
+      sgi_erro('Usuário: de 3 a 60 caracteres, com letras, números, espaço, ponto ou hífen (ex.: Andre Felipe).');
     /* E-mail obrigatório no cadastro novo; quem veio do Hub sem e-mail pode
        ser editado e ganha o e-mail quando ele for informado. */
     $email = mb_strtolower(trim((string)($b['email'] ?? '')), 'UTF-8');
@@ -2245,7 +2258,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     if($atual && $atual['role'] === 'admin' && empty($me['admin_hub'])) sgi_erro('Só um administrador do SGI altera outro administrador.');
     if($atual && $id === (int)$me['id'] && $atual['role'] === 'admin') $admin = true;
     /* Usuário antigo desativado com o mesmo login volta a ser usado. */
-    $outro = $db->linha("SELECT id, ativo FROM sgi_usuarios WHERE LOWER(username)=? AND id<>?", array($login, $id));
+    $outro = sgi_usuario_igual($db, $login, $id);
     if($outro && (int)$outro['ativo']) sgi_erro('Já existe alguém com o usuário "'.$login.'".');
     if($outro && !$id){ $id = (int)$outro['id']; $atual = $db->linha("SELECT * FROM sgi_usuarios WHERE id=?", array($id)); }
     elseif($outro) sgi_erro('O usuário "'.$login.'" pertence a uma conta desativada.');

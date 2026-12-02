@@ -394,7 +394,7 @@ function falha_login($f){ try { $f(); return null; } catch(SgiErro $e){ return $
 confere('membro não cadastra usuário', erro(3, 'usuario_salvar', array('nome'=>'X Y', 'usuario'=>'xy', 'email'=>'xy@x.com')) !== null);
 $chefe = api(2, 'usuario_salvar', array('nome'=>'Chefe Novo', 'usuario'=>'Chefe', 'email'=>'Chefe@Empresa.com'));
 confere('usuário novo nasce com a senha provisória', $chefe['trocar'] === true
-  && $db->valor("SELECT username FROM sgi_usuarios WHERE id=?", array($chefe['id'])) === 'chefe'
+  && $db->valor("SELECT username FROM sgi_usuarios WHERE id=?", array($chefe['id'])) === 'Chefe'
   && $db->valor("SELECT email FROM sgi_usuarios WHERE id=?", array($chefe['id'])) === 'chefe@empresa.com');
 $chefe = $chefe['id'];
 confere('usuário repetido barrado', erro(2, 'usuario_salvar', array('nome'=>'Outro', 'usuario'=>'chefe', 'email'=>'o@x.com')) !== null);
@@ -413,7 +413,7 @@ confere('senhas diferentes barradas', strpos((string)falha_login(function() use 
 confere('senha curta barrada', falha_login(function() use ($db, $IP){ sgi_criar_senha($db, array('login'=>'chefe', 'atual'=>'12345678', 'senha'=>'abc', 'senha2'=>'abc'), $IP); }) !== null);
 confere('não pode manter 12345678', falha_login(function() use ($db, $IP){ sgi_criar_senha($db, array('login'=>'chefe', 'atual'=>'12345678', 'senha'=>'12345678', 'senha2'=>'12345678'), $IP); }) !== null);
 $r = sgi_criar_senha($db, array('login'=>'chefe', 'atual'=>'12345678', 'senha'=>'abc12345', 'senha2'=>'abc12345'), $IP);
-confere('criar senha já entra', (int)$r['uid'] === $chefe && $r['user']['username'] === 'chefe');
+confere('criar senha já entra', (int)$r['uid'] === $chefe && $r['user']['username'] === 'Chefe');
 confere('12345678 não vale mais', falha_login(function() use ($db, $IP){ sgi_login($db, array('login'=>'chefe', 'senha'=>'12345678'), $IP); }) !== null);
 confere('não cria senha por cima da definitiva', falha_login(function() use ($db, $IP){ sgi_criar_senha($db, array('login'=>'chefe', 'atual'=>'abc12345', 'senha'=>'outra123', 'senha2'=>'outra123'), $IP); }) !== null);
 confere('entra pelo usuário', (int)sgi_login($db, array('login'=>'Chefe', 'senha'=>'abc12345'), $IP)['uid'] === $chefe);
@@ -761,7 +761,11 @@ confere('admin vira nível comum com superior', $db->valor("SELECT role FROM sgi
 
 echo "Usuário digitado com espaço e acento\n";
 $af = api(1, 'usuario_salvar', array('nome'=>'André Felipe', 'usuario'=>'André Felipe', 'email'=>'andre@x.com'));
-confere('usuário com espaço e acento vira andre.felipe', $db->valor("SELECT username FROM sgi_usuarios WHERE id=?", array($af['id'])) === 'andre.felipe');
+confere('usuário fica como foi digitado, com espaço e acento', $db->valor("SELECT username FROM sgi_usuarios WHERE id=?", array($af['id'])) === 'André Felipe');
+$db->q("UPDATE sgi_usuarios SET senha_hash=?, trocar_senha=0 WHERE id=?", array(password_hash('af123456', PASSWORD_DEFAULT), $af['id']));
+confere('entra com maiúscula, sem acento ou com ponto', isset(sgi_login($db, array('login'=>'andre felipe', 'senha'=>'af123456'), 'ip')['uid'])
+  && isset(sgi_login($db, array('login'=>'ANDRE.FELIPE', 'senha'=>'af123456'), 'ip')['uid']) && isset(sgi_login($db, array('login'=>'  André   Felipe ', 'senha'=>'af123456'), 'ip')['uid']));
+confere('outro usuário que só muda acento ou ponto é barrado', erro(1, 'usuario_salvar', array('nome'=>'Outro André', 'usuario'=>'andre.felipe', 'email'=>'outro.af@x.com')) !== null);
 $db->q("UPDATE sgi_usuarios SET username='luiz gustavo', email=NULL WHERE id=?", array($af['id']));
 confere('usuário antigo com espaço pode ser editado sem e-mail', erro(1, 'usuario_salvar', array('id'=>$af['id'], 'nome'=>'Luiz Gustavo', 'usuario'=>'luiz gustavo', 'email'=>'')) === null
   && $db->valor("SELECT username FROM sgi_usuarios WHERE id=?", array($af['id'])) === 'luiz gustavo');
