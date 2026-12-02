@@ -436,7 +436,7 @@ confere('senha trocada vale', (int)sgi_login($db, array('login'=>'chefe', 'senha
 $db->q("UPDATE sgi_usuarios SET ativo=0 WHERE id=6");
 $db->q("UPDATE sgi_usuarios SET senha_hash=? WHERE id=6", array(password_hash('eva12345', PASSWORD_DEFAULT)));
 confere('desativado não entra', falha_login(function() use ($db, $IP){ sgi_login($db, array('login'=>'eva', 'senha'=>'eva12345'), $IP); }) !== null);
-confere('desativado some da lista', !in_array(6, array_column(api(1, 'acessos_lista')['usuarios'], 'id'), true));
+confere('desativado aparece na lista como inativo', (function(){ foreach(api(1, 'acessos_lista')['usuarios'] as $u) if($u['id'] === 6) return $u['ativo'] === false; return false; })());
 $volta = api(1, 'usuario_salvar', array('nome'=>'Eva Voltou', 'usuario'=>'eva', 'email'=>'eva@x.com'));
 confere('cadastrar de novo o login desativado reaproveita a conta com senha provisória', $volta['id'] === 6 && $volta['trocar'] === true
   && falha_login(function() use ($db, $IP){ sgi_login($db, array('login'=>'eva', 'senha'=>'eva12345'), $IP); }) !== null);
@@ -772,6 +772,54 @@ confere('usuário antigo com espaço pode ser editado sem e-mail', erro(1, 'usua
 confere('quem já tem e-mail não pode apagar', (function() use ($db, $af){ $db->q("UPDATE sgi_usuarios SET email='lg@x.com' WHERE id=?", array($af['id'])); return erro(1, 'usuario_salvar', array('id'=>$af['id'], 'nome'=>'Luiz Gustavo', 'usuario'=>'luiz gustavo', 'email'=>'')) !== null; })());
 confere('cadastro novo exige e-mail', erro(1, 'usuario_salvar', array('nome'=>'Sem Email', 'usuario'=>'sem.email', 'email'=>'')) !== null);
 confere('usuário curto demais barrado', erro(1, 'usuario_salvar', array('nome'=>'X', 'usuario'=>'é', 'email'=>'x@x.com')) !== null);
+
+echo "Categoria nova, código automático e revisão\n";
+$cat = api(1, 'doc_categoria_salvar', array('sigla'=>'di', 'nome'=>'Documentos Internos'));
+$rot = array_column($cat['categorias'], 'rotulo');
+confere('categoria nova entra na lista com sigla - nome', in_array('DI - Documentos Internos', $rot, true) && in_array('DI - Documentos Internos', array_column(api(2, 'eu')['listas']['categorias'], 'rotulo'), true));
+confere('sigla repetida é barrada', erro(1, 'doc_categoria_salvar', array('sigla'=>'DI', 'nome'=>'Outra')) !== null);
+confere('sigla com espaço é barrada', erro(1, 'doc_categoria_salvar', array('sigla'=>'D I', 'nome'=>'Outra')) !== null);
+confere('leitor não cria categoria', erro(4, 'doc_categoria_salvar', array('sigla'=>'XX', 'nome'=>'Leitor')) !== null);
+confere('repetir a mesma categoria não duplica', api(1, 'doc_categoria_salvar', array('sigla'=>'DI', 'nome'=>'Documentos Internos'))['nome'] === 'Documentos Internos');
+confere('código sugerido pela sigla da categoria', api(2, 'doc_proximo_codigo', array('tipo'=>'Documentos Internos'))['codigo'] === 'DI-0001');
+$di = api(2, 'doc_salvar', array('tipo'=>'Documentos Internos', 'titulo'=>'Política de frota limpa', 'empresa_id'=>$A, 'processo'=>'Manutenção',
+  'revisao'=>'3', 'indicadores'=>'Índice de limpeza da frota', 'elaborador_id'=>3, 'consensadores'=>array(5), 'aprovador_id'=>2,
+  'prazo_elaboracao'=>date('Y-m-d', strtotime('+30 days'))));
+confere('documento recebe DI-0001', $di['codigo'] === 'DI-0001' && api(2, 'doc_proximo_codigo', array('tipo'=>'Documentos Internos'))['codigo'] === 'DI-0002');
+$dd = api(2, 'doc_detalhe', array('id'=>$di['id']))['documento'];
+confere('revisão planejada e outras informações gravadas', (int)$dd['revisao_prevista'] === 3 && (int)$dd['proxima_revisao'] === 3 && $dd['indicadores'] === 'Índice de limpeza da frota');
+confere('categoria inexistente é barrada', erro(2, 'doc_salvar', array('tipo'=>'Não existe', 'titulo'=>'Teste qualquer coisa', 'empresa_id'=>$A)) !== null);
+confere('sem categoria é barrado', erro(2, 'doc_salvar', array('tipo'=>'', 'titulo'=>'Teste qualquer coisa 2', 'empresa_id'=>$A)) !== null);
+confere('revisão inválida é barrada', erro(2, 'doc_salvar', array('id'=>$di['id'], 'codigo'=>'DI-0001', 'tipo'=>'Documentos Internos', 'titulo'=>'Política de frota limpa', 'empresa_id'=>$A, 'revisao'=>'0')) !== null);
+$v = api(3, 'doc_versao_enviar', array('documento_id'=>$di['id'], 'alteracao'=>'Primeira versão no SGI'), arquivo('pol.pdf'));
+confere('primeira entrega usa a revisão do cadastro', $v['versao'] === 3 && $v['etapa'] === 'consenso');
+confere('revisão menor que a última é barrada no cadastro', erro(2, 'doc_salvar', array('id'=>$di['id'], 'codigo'=>'DI-0001', 'tipo'=>'Documentos Internos', 'titulo'=>'Política de frota limpa', 'empresa_id'=>$A, 'revisao'=>'2')) !== null);
+confere('documento com categoria antiga continua editável', (function() use ($db, $di, $A){ $db->q("UPDATE sgi_documentos SET tipo='Tipo velho' WHERE id=?", array($di['id']));
+  return erro(2, 'doc_salvar', array('id'=>$di['id'], 'codigo'=>'DI-0001', 'tipo'=>'Tipo velho', 'titulo'=>'Política de frota limpa', 'empresa_id'=>$A)) === null; })());
+
+echo "Cadastro de usuário (janela)\n";
+$nu = api(1, 'usuario_cadastro', array('nome'=>'Paula Souza Lima', 'email'=>'paula@x.com', 'nivel'=>'n:'.$nid['Usuário'], 'superior_id'=>2, 'empresas'=>array($A)));
+$pl = $db->linha("SELECT * FROM sgi_usuarios WHERE id=?", array($nu['id']));
+confere('novo usuário: login sugerido e senha provisória', $nu['usuario'] === 'paula.lima' && $nu['provisoria'] === true && password_verify('12345678', $pl['senha_hash']) && (int)$pl['trocar_senha'] === 1);
+confere('novo usuário: nível e superior gravados', (int)$db->valor("SELECT nivel_id FROM sgi_acessos WHERE usuario_id=?", array($nu['id'])) === $nid['Usuário']
+  && (int)$db->valor("SELECT superior_id FROM sgi_acessos WHERE usuario_id=?", array($nu['id'])) === 2);
+confere('nível é obrigatório', erro(1, 'usuario_cadastro', array('nome'=>'Sem Nível', 'email'=>'sn@x.com', 'empresas'=>array($A))) !== null);
+confere('e-mail repetido é barrado', erro(1, 'usuario_cadastro', array('nome'=>'Outra Paula', 'email'=>'PAULA@x.com', 'nivel'=>'leitor', 'empresas'=>array($A))) !== null);
+confere('senhas diferentes são barradas', erro(1, 'usuario_cadastro', array('id'=>$nu['id'], 'nome'=>'Paula Souza Lima', 'email'=>'paula@x.com', 'nivel'=>'leitor', 'empresas'=>array($A), 'senha'=>'abc12345', 'senha2'=>'abc12399')) !== null);
+api(1, 'usuario_cadastro', array('id'=>$nu['id'], 'nome'=>'Paula S. Lima', 'email'=>'paula.lima@x.com', 'nivel'=>'n:'.$nid['Consulta'], 'superior_id'=>0, 'empresas'=>array($A), 'senha'=>'paula123', 'senha2'=>'paula123'));
+$pl = $db->linha("SELECT * FROM sgi_usuarios WHERE id=?", array($nu['id']));
+confere('edição troca nome, e-mail, nível e tira o superior', $pl['name'] === 'Paula S. Lima' && $pl['email'] === 'paula.lima@x.com'
+  && (int)$db->valor("SELECT nivel_id FROM sgi_acessos WHERE usuario_id=?", array($nu['id'])) === $nid['Consulta'] && $db->valor("SELECT superior_id FROM sgi_acessos WHERE usuario_id=?", array($nu['id'])) === null);
+confere('senha definida na janela já vale', isset(sgi_login($db, array('login'=>'paula.lima@x.com', 'senha'=>'paula123'), 'ip')['uid']));
+api(1, 'usuario_cadastro', array('id'=>$nu['id'], 'nome'=>'Paula S. Lima', 'email'=>'paula.lima@x.com', 'nivel'=>'n:'.$nid['Consulta'], 'empresas'=>array($A)));
+confere('senha em branco mantém a atual', isset(sgi_login($db, array('login'=>'paula.lima', 'senha'=>'paula123'), 'ip')['uid']));
+api(1, 'usuario_cadastro', array('id'=>$nu['id'], 'ativo'=>0, 'nome'=>'Paula S. Lima', 'email'=>'paula.lima@x.com', 'nivel'=>'n:'.$nid['Consulta'], 'empresas'=>array($A)));
+confere('inativar bloqueia a entrada', falha_login(function() use ($db){ sgi_login($db, array('login'=>'paula.lima', 'senha'=>'paula123'), 'ip'); }) !== null);
+api(1, 'usuario_cadastro', array('id'=>$nu['id'], 'ativo'=>1, 'nome'=>'Paula S. Lima', 'email'=>'paula.lima@x.com', 'nivel'=>'n:'.$nid['Consulta'], 'empresas'=>array($A)));
+confere('permitir acesso devolve a entrada com a mesma senha', isset(sgi_login($db, array('login'=>'paula.lima', 'senha'=>'paula123'), 'ip')['uid']));
+confere('ninguém se inativa', erro(1, 'usuario_cadastro', array('id'=>1, 'ativo'=>0, 'nome'=>'Admin do Hub', 'email'=>'adm@x.com', 'nivel'=>'adm')) !== null);
+confere('gestor comum não cria administrador', erro(2, 'usuario_cadastro', array('nome'=>'Novo Adm', 'email'=>'na@x.com', 'nivel'=>'adm')) !== null);
+confere('leitor não cadastra usuário', erro(4, 'usuario_cadastro', array('nome'=>'Qualquer', 'email'=>'q@x.com', 'nivel'=>'leitor', 'empresas'=>array($A))) !== null);
 
 echo "\n$ok ok, ".count($falhas)." falha(s)\n";
 array_map('unlink', glob(SGI_PASTA.'/*') ?: array()); @unlink(SGI_PASTA.'/.htaccess'); @rmdir(SGI_PASTA);

@@ -36,7 +36,7 @@ date_default_timezone_set('America/Sao_Paulo');
    (testes/sgi_teste.php).
    ============================================================ */
 
-define('SGI_SCHEMA', 14);
+define('SGI_SCHEMA', 15);
 /* Senha de primeiro acesso (e de quando o gestor reseta). Quem entra com
    ela é obrigado a criar a própria senha antes de continuar. */
 define('SGI_SENHA_INICIAL', '12345678');
@@ -456,6 +456,11 @@ function sgi_estrutura(SgiDb $db){
   try { $db->ddl("ALTER TABLE sgi_usuarios ADD COLUMN trocar_senha TINYINT(1) NOT NULL DEFAULT 0"); } catch(Throwable $e){}
   if((int)$db->valor("SELECT valor FROM sgi_config WHERE chave='schema'") < 13)
     $db->q("UPDATE sgi_usuarios SET senha_hash=?, trocar_senha=1 WHERE senha_hash=''", array(password_hash(SGI_SENHA_INICIAL, PASSWORD_DEFAULT)));
+  /* Esquema 15: cadastro de documento enxuto. Revisão que está sendo
+     elaborada (a primeira pode não ser a 1) e "outras informações". */
+  foreach(array('revisao_prevista INT NULL', 'indicadores TEXT NULL') as $col){
+    try { $db->ddl("ALTER TABLE sgi_documentos ADD COLUMN $col"); } catch(Throwable $e){}
+  }
   /* Esquema 10: mapa de processos. Cada processo tem tipo (gestão,
      principal, apoio), dono, objetivo, entradas, saídas, recursos e o
      fluxograma anexado (PDF ou imagem). */
@@ -774,7 +779,29 @@ function sgi_prefixos_padrao(){
 }
 function sgi_doc_prefixos(SgiDb $db){
   $p = json_decode(sgi_cfg($db)['doc_prefixos'] ?? '', true);
-  return is_array($p) ? $p : sgi_prefixos_padrao();
+  return is_array($p) ? $p + sgi_prefixos_padrao() : sgi_prefixos_padrao();
+}
+/* Categorias de documento: as do padrão mais as criadas pelo "+ Novo".
+   Cada uma tem nome e sigla; a sigla puxa o código automático. */
+function sgi_doc_tipos(SgiDb $db){ return array_map('strval', array_keys(sgi_doc_prefixos($db))); }
+function sgi_doc_categorias(SgiDb $db){
+  $r = array();
+  foreach(sgi_doc_prefixos($db) as $nome => $sig){
+    $nome = (string)$nome;
+    $r[] = array('nome'=>$nome, 'sigla'=>(string)$sig, 'rotulo'=>$sig !== '' ? $sig.' - '.$nome : $nome);
+  }
+  usort($r, function($a, $b){ return strcmp($a['rotulo'], $b['rotulo']); });
+  return $r;
+}
+function sgi_cfg_gravar(SgiDb $db, $k, $v){
+  $chave = 'cfg_'.$k;
+  if($db->valor("SELECT chave FROM sgi_config WHERE chave=?", array($chave)) !== null)
+    $db->q("UPDATE sgi_config SET valor=? WHERE chave=?", array($v, $chave));
+  else $db->q("INSERT INTO sgi_config (chave, valor) VALUES (?, ?)", array($chave, $v));
+}
+/* Próxima revisão: a planejada no cadastro, se for maior que a última. */
+function sgi_doc_proxima_rev(SgiDb $db, $d){
+  return max(sgi_doc_ultima_rev($db, $d) + 1, (int)($d['revisao_prevista'] ?? 0));
 }
 function sgi_doc_proximo_codigo(SgiDb $db, $tipo){
   $pre = sgi_doc_prefixos($db)[(string)$tipo] ?? '';
@@ -1183,7 +1210,9 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
   $L = sgi_listas();
   $hoje = sgi_hoje();
 
+  $L['tipos_documento'] = sgi_doc_tipos($db);
   if($acao === 'eu'){
+    $L['categorias'] = sgi_doc_categorias($db);
     $emp = $db->q("SELECT id, nome, sigla, ativo, ordem FROM sgi_empresas ORDER BY ordem, nome");
     $usuarios = array();
     if($me['papel']){
@@ -1669,6 +1698,24 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     return array('codigo'=>sgi_doc_proximo_codigo($db, (string)($b['tipo'] ?? '')));
   }
 
+  /* "+ Novo" na lista de categorias: sigla + nome. A sigla vira o
+     começo do código automático (DI-0001). */
+  case 'doc_categoria_salvar': {
+    sgi_exige_modulo($me, 'doc'); sgi_exige_perm($me, 'doc.substituir_arquivo', 'membro');
+    $nome = sgi_txt($b, 'nome', 40, true, 'nome da categoria');
+    $sig = strtoupper(trim((string)($b['sigla'] ?? '')));
+    if(!preg_match('/^[A-Z0-9][A-Z0-9._\-]{0,11}$/', $sig)) sgi_erro('Sigla: até 12 letras ou números, sem espaço (ex.: DI, FORALM).');
+    $pre = sgi_doc_prefixos($db);
+    foreach($pre as $n => $s){
+      if(sgi_titulo_chave($n) === sgi_titulo_chave($nome) && (string)$s === $sig) return array('nome'=>(string)$n, 'categorias'=>sgi_doc_categorias($db));
+      if((string)$s === $sig) sgi_erro('A sigla '.$sig.' já é da categoria '.$n.'.');
+    }
+    if(isset($pre[$nome])) sgi_erro('Já existe a categoria '.$nome.' (sigla '.($pre[$nome] ?: 'sem sigla').').');
+    $pre[$nome] = $sig;
+    sgi_cfg_gravar($db, 'doc_prefixos', json_encode($pre, JSON_UNESCAPED_UNICODE));
+    return array('nome'=>$nome, 'categorias'=>sgi_doc_categorias($db));
+  }
+
   /* Rascunho que nunca foi vigente sai de vez; o que já valeu vai para
      obsoleto, para não perder o rastro que a ISO pede. */
   case 'doc_excluir': {
@@ -1731,7 +1778,8 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       'enviar'=>$d['status'] !== 'obsoleto' && !$vp && ((int)$d['elaborador_id'] === $me['id'] || sgi_pode_perm_doc($me)),
       'recolher'=>$vp && !array_filter($par, function($x) use ($vp){ return (int)$x['versao_id'] === $vp; })
         && ((int)$db->valor("SELECT enviado_por FROM sgi_doc_versoes WHERE id=?", array($vp)) === $me['id'] || $me['papel'] === 'gestor'));
-    $d['proxima_revisao'] = sgi_doc_ultima_rev($db, $d) + 1;
+    $d['proxima_revisao'] = sgi_doc_proxima_rev($db, $d);
+    $d['ultima_revisao'] = sgi_doc_ultima_rev($db, $d);
     return array('documento'=>$d, 'versoes'=>$vers, 'ciencias'=>$ciencias, 'li'=>$li, 'historico'=>$hist,
                  'pareceres'=>$par, 'fluxo'=>$fluxo, 'pode'=>$pode);
   }
@@ -1747,7 +1795,8 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       'empresa_id'=>$emp,
       'codigo'=>strtoupper((string)sgi_txt($b, 'codigo', 40)),
       'titulo'=>sgi_txt($b, 'titulo', 200, true, 'título'),
-      'tipo'=>sgi_txt($b, 'tipo', 40, true, 'tipo'),
+      'tipo'=>sgi_escolha($b, 'tipo', array_merge(sgi_doc_tipos($db), array_filter(array((string)$db->valor("SELECT tipo FROM sgi_documentos WHERE id=?", array($id))))))
+        ?: sgi_erro('Escolha a categoria.'),
       'origem'=>sgi_txt($b, 'origem', 120),
       'validade'=>sgi_data($b, 'validade', false, 'validade'),
       'processo'=>sgi_txt($b, 'processo', 80),
@@ -1756,6 +1805,13 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       'exige_ciencia'=>!empty($b['exige_ciencia']) ? 1 : 0,
       'atualizado_em'=>sgi_agora(),
     );
+    if(array_key_exists('indicadores', $b)) $c['indicadores'] = sgi_txt($b, 'indicadores', 2000) ?: null;
+    /* Revisão que está sendo elaborada: maior que a última já registrada. */
+    $rvp = trim((string)($b['revisao'] ?? ''));
+    if($rvp !== ''){
+      if(!preg_match('/^\d{1,4}$/', $rvp) || (int)$rvp < 1) sgi_erro('Revisão: use um número inteiro de 1 a 9999.');
+      $c['revisao_prevista'] = (int)$rvp;
+    }
     /* Quem participa: elaborador anexa o arquivo, consensadores avaliam,
        aprovador dá a palavra final. Sem aprovador, aprova o gestor do SGI. */
     $c['elaborador_id'] = sgi_usuario_valido($db, $b['elaborador_id'] ?? null);
@@ -1791,6 +1847,8 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     if($id){
       $d = sgi_doc_carregar($db, $me, $id);
       if($d['empresa_id'] === null) sgi_exige($me, 'gestor');
+      if(isset($c['revisao_prevista']) && $c['revisao_prevista'] <= sgi_doc_ultima_rev($db, $d) && (int)$c['revisao_prevista'] !== (int)$d['revisao_prevista'])
+        sgi_erro('A última revisão deste documento é a '.sgi_doc_ultima_rev($db, $d).'. A revisão nova precisa ser maior.');
       if($d['status'] === 'obsoleto') sgi_erro('Documento obsoleto não é editado.');
       /* Elaborador definido num documento parado: a elaboração começa. */
       if($c['elaborador_id'] && !$d['etapa'] && !$d['versao_vigente']){
@@ -1825,7 +1883,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
        entra, por exemplo, na rev. 15), mas sempre maior que a última. */
     $ult = sgi_doc_ultima_rev($db, $d);
     $rv = trim((string)($b['revisao'] ?? ''));
-    if($rv === '') $v = $ult + 1;
+    if($rv === '') $v = sgi_doc_proxima_rev($db, $d);
     else {
       if(!preg_match('/^\d{1,4}$/', $rv) || (int)$rv < 1 || (int)$rv > 9999) sgi_erro('Número da revisão inválido: use um número inteiro de 1 a 9999.');
       $v = (int)$rv;
@@ -2211,7 +2269,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       if($k === 'doc_prefixos'){
         $lim = array(); $usados = array();
         foreach((array)$v as $tipo => $pre){
-          if(!in_array((string)$tipo, sgi_listas()['tipos_documento'], true)) continue;
+          if(!in_array((string)$tipo, sgi_doc_tipos($db), true)) continue;
           $pre = strtoupper(trim((string)$pre));
           if($pre === ''){ $lim[$tipo] = ''; continue; }
           if(!preg_match('/^[A-Z0-9][A-Z0-9._\-]{0,11}$/', $pre)) sgi_erro('Prefixo de "'.$tipo.'": use até 12 letras, números, ponto ou hífen.');
@@ -2323,15 +2381,82 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
   case 'acessos_lista': {
     sgi_exige_perm($me, 'geral.usuarios', 'gestor');
     $r = array();
-    foreach($db->q("SELECT u.id, u.name, u.username, u.email, u.role, u.senha_hash, u.trocar_senha, u.senha_em, a.papel, a.empresas, a.nivel_id, a.superior_id FROM sgi_usuarios u
-                    LEFT JOIN sgi_acessos a ON a.usuario_id=u.id WHERE u.ativo=1 ORDER BY u.name") as $u){
-      $r[] = array('id'=>(int)$u['id'], 'nome'=>$u['name'] ?: $u['username'], 'usuario'=>$u['username'], 'email'=>$u['email'],
+    foreach($db->q("SELECT u.id, u.name, u.username, u.email, u.role, u.ativo, u.senha_hash, u.trocar_senha, u.senha_em, a.papel, a.empresas, a.nivel_id, a.superior_id FROM sgi_usuarios u
+                    LEFT JOIN sgi_acessos a ON a.usuario_id=u.id ORDER BY u.ativo DESC, u.name") as $u){
+      $r[] = array('id'=>(int)$u['id'], 'ativo'=>(bool)(int)$u['ativo'], 'nome'=>$u['name'] ?: $u['username'], 'usuario'=>$u['username'], 'email'=>$u['email'],
         'trocar'=>(bool)(int)$u['trocar_senha'], 'provisoria'=>(bool)(int)$u['trocar_senha'] && $u['senha_em'] === null,
         'admin_hub'=>$u['role'] === 'admin', 'papel'=>$u['role'] === 'admin' ? 'gestor' : $u['papel'],
         'nivel_id'=>$u['nivel_id'] ? (int)$u['nivel_id'] : null, 'superior_id'=>$u['superior_id'] ? (int)$u['superior_id'] : null,
         'empresas'=>array_map('intval', (array)json_decode($u['empresas'] ?: '[]', true)));
     }
     return array('usuarios'=>$r);
+  }
+
+  /* Janela "Cadastro de usuário": conta, nível, superior, empresas,
+     status (permitir acesso / inativar) e senha numa gravação só.
+     Senha em branco mantém a atual; usuário novo sem senha entra com a
+     de primeiro acesso (12345678) e cria a dele. */
+  case 'usuario_cadastro': {
+    sgi_exige_perm($me, 'geral.usuarios', 'gestor');
+    $id = (int)($b['id'] ?? 0);
+    $atual = $id ? $db->linha("SELECT * FROM sgi_usuarios WHERE id=?", array($id)) : null;
+    if($id && !$atual) sgi_erro('Usuário não encontrado.');
+    $nome = sgi_txt($b, 'nome', 120, true, 'nome');
+    $email = mb_strtolower(trim((string)($b['email'] ?? '')), 'UTF-8');
+    if($email === '' && (!$atual || !empty($atual['email']))) sgi_erro('Informe o e-mail.');
+    if($email !== '' && (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 160)) sgi_erro('E-mail inválido.');
+    if($email !== '' && $db->valor("SELECT id FROM sgi_usuarios WHERE LOWER(email)=? AND id<>?", array($email, $id))) sgi_erro('Já existe alguém com o e-mail '.$email.'.');
+    $ativo = !isset($b['ativo']) || !empty($b['ativo']);
+    $nivel = trim((string)($b['nivel'] ?? ''));
+    $adm = $nivel === 'adm';
+    $nivel_id = 0; $papel = '';
+    if($adm) $papel = 'gestor';
+    elseif(preg_match('/^n:(\d+)$/', $nivel, $m)){
+      $nivel_id = (int)$m[1];
+      $nv = $db->linha("SELECT permissoes FROM sgi_niveis WHERE id=?", array($nivel_id));
+      if(!$nv) sgi_erro('Nível de acesso não encontrado.');
+      $papel = sgi_papel_de_perms(sgi_limpar_perms(json_decode($nv['permissoes'] ?: '[]', true))) ?: 'leitor';
+    } elseif(in_array($nivel, array('gestor','membro','leitor'), true)) $papel = $nivel;
+    else sgi_erro('Escolha o nível de acesso.');
+    $eraAdm = $atual && $atual['role'] === 'admin';
+    if(($adm || $eraAdm) && empty($me['admin_hub'])) sgi_erro('Só um administrador do SGI mexe no cadastro de um administrador.');
+    if($atual && $id === (int)$me['id']){
+      if(!$ativo) sgi_erro('Você não pode inativar a própria conta.');
+      if($eraAdm && !$adm) sgi_erro('Você não pode tirar o seu próprio acesso de administrador.');
+    }
+    $sup = (int)($b['superior_id'] ?? 0);
+    if($sup && !$db->valor("SELECT id FROM sgi_usuarios WHERE id=?", array($sup))) sgi_erro('Superior imediato não encontrado.');
+    if($sup && $sup === $id) sgi_erro('A pessoa não pode ser superior dela mesma.');
+    $s1 = (string)($b['senha'] ?? ''); $s2 = (string)($b['senha2'] ?? '');
+    if($s1 !== '' || $s2 !== '') sgi_senha_valida($s1, $s2);
+    /* Empresas: com uma empresa só, ela vai sozinha. */
+    $ativas = array_map('intval', array_column($db->q("SELECT id FROM sgi_empresas WHERE ativo=1"), 'id'));
+    $emp = array_values(array_intersect(array_unique(array_map('intval', (array)($b['empresas'] ?? array()))), $ativas));
+    if(!$emp && count($ativas) === 1) $emp = $ativas;
+    if(!$emp && $atual) $emp = array_map('intval', (array)json_decode((string)$db->valor("SELECT empresas FROM sgi_acessos WHERE usuario_id=?", array($id)) ?: '[]', true));
+    if($papel !== 'gestor' && !$emp) sgi_erro('Escolha pelo menos uma empresa para este usuário.');
+    if($papel === 'gestor' && $adm) $emp = array();
+
+    $db->inicio();
+    try {
+      $dados = array('name'=>$nome, 'email'=>$email !== '' ? $email : null, 'role'=>$adm ? 'admin' : 'user', 'ativo'=>$ativo ? 1 : 0);
+      if($s1 !== ''){ $dados['senha_hash'] = password_hash($s1, PASSWORD_DEFAULT); $dados['senha_em'] = sgi_agora(); $dados['trocar_senha'] = 0; }
+      if($atual) $db->atualizar('sgi_usuarios', $dados, $id);
+      else {
+        /* Usuário para entrar: nome.sobrenome; também entra pelo e-mail. */
+        $login = sgi_usuario_sugerido($db, $nome); $base = $login; $i = 2;
+        while(sgi_usuario_igual($db, $login, 0)) $login = $base.$i++;
+        $dados += array('username'=>$login, 'telefone'=>'', 'criado_em'=>sgi_agora());
+        if($s1 === '') $dados += array('senha_hash'=>password_hash(SGI_SENHA_INICIAL, PASSWORD_DEFAULT), 'trocar_senha'=>1);
+        $id = $db->inserir('sgi_usuarios', $dados);
+      }
+      $db->q("DELETE FROM sgi_acessos WHERE usuario_id=?", array($id));
+      $db->inserir('sgi_acessos', array('usuario_id'=>$id, 'papel'=>$papel, 'empresas'=>json_encode($emp),
+        'nivel_id'=>$nivel_id ?: null, 'superior_id'=>$sup ?: null, 'atualizado_em'=>sgi_agora()));
+      $db->fim();
+    } catch(Exception $e){ $db->desfaz(); throw $e; }
+    $u = $db->linha("SELECT username, trocar_senha FROM sgi_usuarios WHERE id=?", array($id));
+    return array('id'=>$id, 'usuario'=>$u['username'], 'provisoria'=>(bool)(int)$u['trocar_senha'] && $s1 === '' && !$atual);
   }
 
   case 'acesso_salvar': {

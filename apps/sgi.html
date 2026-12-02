@@ -379,6 +379,78 @@ html[data-tema="escuro"] .passo.agora::before{background:var(--info);border-colo
 }
 .modal-f{position:fixed;inset:0;background:rgba(17,24,39,.45);z-index:60;display:none;align-items:flex-start;justify-content:center;padding:48px 16px;overflow-y:auto}
 .modal-f.on{display:flex}
+/* Janela de cadastro (documento e usuário) */
+.obr{color:var(--ruim);font-weight:500;margin-left:2px}
+.jd{display:grid;grid-template-columns:minmax(0,1fr) 190px;gap:0;margin:-20px}
+.jd-main{padding:20px 24px;min-width:0}
+.jd-l1{display:grid;grid-template-columns:minmax(170px,1.1fr) minmax(120px,.9fr) 112px minmax(200px,2fr);gap:0 12px;align-items:start;
+  background:var(--sup2);margin:-20px -24px 16px;padding:16px 24px 4px;border-bottom:1px solid var(--borda)}
+.jd-l2{display:grid;grid-template-columns:90px 1fr;gap:0 8px}
+.jd-proc{max-width:340px}
+.jd-sec{margin:20px 0 10px;font-size:13px;font-weight:500;color:var(--txt2);display:flex;align-items:center;gap:10px}
+.jd-sec::after{content:'';flex:1;height:1px;background:var(--borda2)}
+.jd-resp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 20px;align-items:start}
+.jd-dica{margin:28px 0 12px}
+.jd-cons .cx-pessoas{max-height:132px}
+.jd-prazo{display:flex;align-items:center;gap:8px;flex-wrap:wrap;position:relative}
+.jd-prazo input[type=number]{width:76px}
+.jd-data{position:absolute;left:0;bottom:0;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0}
+.jd-mais{margin-top:16px;border-top:1px solid var(--borda);padding-top:12px}
+.jd-mais summary{cursor:pointer;font-size:13px;color:var(--txt2);font-weight:500;margin-bottom:10px}
+.jd-etapas{list-style:none;margin:0;padding:24px 18px;background:var(--sup2);border-left:1px solid var(--borda);border-radius:0 0 0 0;display:flex;flex-direction:column;gap:26px;position:relative}
+.jd-etapas li{display:flex;align-items:center;gap:12px;font-size:13px;color:var(--txt3);position:relative}
+.jd-etapas li i{font-style:normal;width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex:none;
+  font-family:var(--mono);font-size:12px;background:var(--sup);border:1px solid var(--borda2);color:var(--txt3)}
+.jd-etapas li+li::before{content:'';position:absolute;left:12px;top:-26px;width:2px;height:26px;background:var(--borda2)}
+.jd-etapas li.feito{color:var(--txt2)} .jd-etapas li.feito i{background:var(--ok-bg);border-color:transparent;color:var(--ok)}
+.jd-etapas li.agora{color:var(--txt);font-weight:500} .jd-etapas li.agora i{background:var(--azul);border-color:var(--azul);color:#fff;box-shadow:0 0 0 4px var(--info-bg)}
+html[data-tema="escuro"] .jd-etapas li.agora i{background:var(--info);border-color:var(--info);color:#0b0d14}
+.num-mm{display:grid;grid-template-columns:1fr 26px;grid-template-rows:1fr 1fr;gap:2px}
+.num-mm input{grid-row:1/3;font-family:var(--mono);-moz-appearance:textfield}
+.num-mm input::-webkit-inner-spin-button,.num-mm input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.num-mm .mm{border:1px solid var(--borda2);background:var(--sup);border-radius:5px;cursor:pointer;font-size:13px;line-height:1;padding:0;color:var(--txt2)}
+.num-mm .mm:hover{background:var(--sup2);color:var(--txt)}
+input.mono{font-family:var(--mono)}
+.cbx{position:relative}
+.cbx-b{width:100%;display:flex;align-items:center;gap:6px;justify-content:space-between;text-align:left;background:var(--sup);border:1px solid var(--borda2);border-radius:8px;padding:8px 10px;cursor:pointer;min-height:38px}
+.cbx-b .cbx-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cbx-b i{color:var(--txt3)}
+.cbx.on .cbx-b{border-color:var(--azul);box-shadow:0 0 0 3px var(--info-bg)}
+.cbx-p{position:absolute;z-index:5;top:calc(100% + 4px);left:0;width:max(100%,280px);background:var(--sup);border:1px solid var(--borda2);border-radius:10px;box-shadow:0 8px 24px rgba(17,24,39,.14);padding:8px}
+.cbx-l{list-style:none;margin:6px 0 0;padding:0;max-height:240px;overflow:auto}
+.cbx-l li{padding:7px 10px;border-radius:6px;cursor:pointer;font-size:13.5px}
+.cbx-l li:hover{background:var(--sup2)}
+.cbx-l li[aria-selected="true"]{color:var(--azul);font-weight:500}
+.cbx-l .cbx-add{display:flex;align-items:center;gap:6px;color:var(--azul);font-weight:500}
+.cbx-novo{padding:6px 2px 2px}
+.ic-b{border:1px solid var(--borda2);background:var(--sup);border-radius:8px;cursor:pointer;color:var(--txt2);padding:6px;display:inline-flex;align-items:center}
+.ic-b:hover{color:var(--ruim);border-color:var(--ruim)}
+#dPrazoCal:hover{color:var(--azul);border-color:var(--azul)}
+.modal-r.jd-rodape{justify-content:flex-start;background:var(--sup2);border-radius:0 0 14px 14px}
+.modal-r.jd-rodape .jd-canc{margin-left:0}
+.btn.perigo-l{color:var(--ruim)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.seg{display:inline-flex;border:1px solid var(--borda2);border-radius:9px;padding:3px;gap:3px;margin-bottom:16px;background:var(--sup2)}
+.seg button{border:0;background:none;border-radius:7px;padding:6px 14px;cursor:pointer;font-size:13px;color:var(--txt2)}
+.seg button[aria-checked="true"][data-at="1"]{background:var(--sup);color:var(--ok);font-weight:500;box-shadow:var(--sombra)}
+.seg button[aria-checked="true"][data-at="0"]{background:var(--sup);color:var(--ruim);font-weight:500;box-shadow:var(--sombra)}
+.seg button:disabled{opacity:.45;cursor:not-allowed}
+.tab-usu .lk{border:0;background:none;padding:0;color:var(--azul);font-weight:500;cursor:pointer;text-align:left}
+.tab-usu .lk:hover{text-decoration:underline}
+html[data-tema="escuro"] .tab-usu .lk{color:var(--info)}
+.tab-usu tr.inativo td{color:var(--txt3)} .tab-usu tr.inativo .lk{color:var(--txt3)}
+.so-leitor{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media(max-width:760px){
+  .jd{grid-template-columns:1fr}
+  .jd-etapas{order:-1;flex-direction:row;gap:6px;padding:12px 16px;border-left:0;border-bottom:1px solid var(--borda);overflow-x:auto}
+  .jd-etapas li{flex-direction:column;gap:4px;font-size:11px;min-width:64px;text-align:center}
+  .jd-etapas li+li::before{display:none}
+  .jd-l1{grid-template-columns:1fr 1fr;padding:14px 16px 4px;margin:-20px -16px 16px}
+  .jd-tit{grid-column:1/-1}
+  .jd-main{padding:20px 16px}
+  .jd-resp{grid-template-columns:1fr}
+  .jd-dica{margin:-6px 0 12px}
+}
 /* Mapa de processos */
 .mapa-p{display:grid;grid-template-columns:110px minmax(0,1fr) 110px;gap:12px;align-items:stretch}
 .mapa-p .ponta{border:1px dashed var(--borda2);border-radius:12px;display:flex;align-items:center;justify-content:center;text-align:center;padding:12px;font-size:12.5px;color:var(--txt2);line-height:1.4;background:var(--sup)}
@@ -874,6 +946,10 @@ function esc(s){ return s == null ? '' : String(s).replace(/[&<>"']/g, function(
   return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 /* Ícones de linha (traço do lucide), um só conjunto em todo o SGI. */
 var ICONES = {
+  chev:'<path d="m6 9 6 6 6-6"/>',
+  cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  plus:'<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
+  trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   file:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
   check:'<circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
   wrench:'<path d="M14.7 6.3a4 4 0 0 0 5 5L21 13l-8 8-3-3-5.5 1.5L6 14l-3-3 8-8 1.7 1.3a4 4 0 0 0 2 2z"/>',
@@ -1719,56 +1795,183 @@ function carregarDocs(){
   }).catch(function(e){ $('docLista').innerHTML = '<div class="erro-caixa">'+esc(e.message)+'</div>'; });
 }
 
+/* ═════════ Cadastro de documento interno ═════════
+   Uma janela só, com o básico: categoria, código, revisão, título,
+   processo e responsáveis. As etapas do fluxo ficam na lateral, com a
+   atual destacada. O resto (empresa, normas, restrição…) fica fechado
+   em "Mais opções". */
+var ETAPAS_JD = ['Cadastro inicial', 'Elaboração', 'Consenso', 'Aprovação', 'Publicação'];
+function etapaJd(d){
+  if(!d.id) return 0;
+  if(d.etapa === 'elaboracao') return 1;
+  if(d.etapa === 'consenso') return 2;
+  if(d.etapa === 'aprovacao') return 3;
+  if(d.status === 'vigente' || d.status === 'obsoleto') return 4;
+  return 0;
+}
+function categoriasDoc(atual){
+  var l = (S.L.categorias || []).slice();
+  if(atual && !l.some(function(c){ return c.nome === atual; })) l.unshift({nome:atual, sigla:'', rotulo:atual});
+  return l;
+}
+function diasAte(data){
+  if(!data) return 0;
+  return Math.round((new Date(data+'T12:00:00') - new Date(S.hoje+'T12:00:00')) / 864e5);
+}
+function dataMais(dias){
+  var t = new Date(S.hoje+'T12:00:00'); t.setDate(t.getDate() + dias);
+  return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');
+}
 function formDoc(d, depois){
+  var novo = !d.id;
   var emps = minhasEmpresas().map(function(e){ return [e.id, e.nome]; });
   var escopo = S.eu.papel === 'gestor' ? [['', 'Todas as empresas (corporativo)']].concat(emps) : emps;
   var normas = (d.normas || '').split(',');
-  modal(d.id ? 'Editar '+d.codigo : 'Novo documento',
-    '<div class="grade"><label class="campo"><span>Tipo</span><select id="dTipo">'+opcoes(S.L.tipos_documento, d.tipo, 'Escolha…')+'</select></label>'+
-    '<label class="campo"><span>Código</span><input type="text" id="dCod" maxlength="40" value="'+esc(d.codigo)+'" placeholder="'+(d.id ? '' : 'Automático pelo tipo')+'"><small class="mudo peq" id="dCodDica"></small></label></div>'+
-    '<label class="campo"><span>Título</span><input type="text" id="dTit" maxlength="200" value="'+esc(d.titulo)+'"></label>'+
-    '<div class="grade"><label class="campo"><span>Aplica-se a</span><select id="dEmp">'+opcoes(escopo, d.id ? (d.empresa_id || '') : (S.empresa || (S.eu.papel === 'gestor' ? '' : (emps[0] || [''])[0])))+'</select></label>'+
-    '<label class="campo"><span>Processo / setor</span><input type="text" id="dProc" maxlength="80" value="'+esc(d.processo)+'"></label>'+
-    '<label class="campo"><span>Revisar a cada (meses)</span><input type="number" id="dRev" min="1" max="60" value="'+esc(d.revisao_meses || 12)+'"></label></div>'+
-    '<div class="grade" id="dExt"'+(d.tipo === 'Documento externo' ? '' : ' hidden')+'><label class="campo"><span>Órgão emissor</span><input type="text" id="dOrig" maxlength="120" list="dOrigens" value="'+esc(d.origem)+'" placeholder="ABNT, URBS, Ministério do Trabalho…"><datalist id="dOrigens">'+(S.docOrigens || []).map(function(o){ return '<option value="'+esc(o)+'">'; }).join('')+'</datalist></label>'+
-    '<label class="campo"><span>Validade</span><input type="date" id="dVal" value="'+esc(d.validade)+'"></label></div>'+
-    '<label class="campo"><span>Normas</span><div class="chips">'+paresObj(S.L.normas).map(function(n){ return '<label class="chip"><input type="checkbox" class="dNorma" value="'+n[0]+'"'+(normas.indexOf(n[0]) >= 0 ? ' checked' : '')+'> '+esc(n[1])+'</label>'; }).join('')+'</div></label>'+
-    '<label class="peq" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="dCien"'+(+d.exige_ciencia ? ' checked' : '')+'> Exigir ciência de leitura de quem tem acesso</label>'+
-    '<h4 class="cf-sub" style="margin-top:24px">Quem participa</h4>'+
-    '<div class="grade"><label class="campo"><span>Elaborador · anexa o arquivo</span>'+selPessoa('dElab', d.elaborador_id, 'Quem tiver permissão')+'</label>'+
-    '<label class="campo"><span>Prazo da elaboração</span><input type="date" id="dPrazo" value="'+esc(d.etapa === 'elaboracao' ? d.etapa_prazo : '')+'"></label></div>'+
-    '<div class="campo"><span>Consensadores · avaliam antes da aprovação</span>'+caixaPessoas('dCons', d.consensadores)+'</div>'+
-    '<label class="campo"><span>Aprovador</span>'+selPessoa('dApr', d.aprovador_id, 'Gestor do SGI')+'</label>'+
-    '<p class="mudo peq" style="margin-top:0">Sem prazo, a elaboração tem 30 dias. Consenso e aprovação têm '+diasEtapa()+' dias cada.</p>'+
-    '<h4 class="cf-sub" style="margin-top:24px">Quem pode ver</h4>'+
-    '<label class="peq" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="dRestr"'+(+d.restrito ? ' checked' : '')+'> Restringir consulta, impressão e download</label>'+
-    '<div id="dAcesso"'+(+d.restrito ? '' : ' hidden')+'><p class="mudo peq">Quem participa, quem cadastrou e o gestor do SGI sempre veem. Coluna sem marcação: ninguém além deles.</p>'+matrizAcesso(d.acesso)+'</div>',
-    [{t:'Cancelar', fn:fecharModal}, {t:'Salvar', cls:'pri', fn:function(b){
+  var ult = +d.ultima_revisao || +d.versao_vigente || 0;
+  var rev = +d.revisao_prevista > ult ? +d.revisao_prevista : (d.proxima_revisao || ult + 1 || 1);
+  var procs = (S.processos || []).filter(function(p){ return +p.ativo || p.nome === d.processo; }).map(function(p){ return [p.nome, p.nome]; });
+  if(d.processo && !procs.some(function(p){ return p[0] === d.processo; })) procs.unshift([d.processo, d.processo]);
+  var prazoDias = d.etapa === 'elaboracao' && d.etapa_prazo ? Math.max(1, diasAte(d.etapa_prazo)) : 30;
+  var et = etapaJd(d);
+  var podeExcluir = !novo && d.status === 'rascunho' && !+d.versao_vigente && !+d.ultima_revisao && (pode('doc.excluir') || S.eu.papel === 'gestor');
+  var cats = categoriasDoc(d.tipo);
+  var podeCat = pode('doc.substituir_arquivo') || nivel() >= 2;
+  var rot = function(nome){ var c = cats.filter(function(x){ return x.nome === nome; })[0]; return c ? c.rotulo : ''; };
+  var ast = '<b class="obr" aria-hidden="true">*</b>';
+  modal(novo ? 'Cadastro de documento interno' : 'Cadastro de documento interno · '+d.codigo,
+    '<div class="jd"><div class="jd-main">'+
+    '<div class="jd-l1">'+
+      '<div class="campo"><span>Categoria'+ast+'</span><div class="cbx" id="dCat" data-v="'+esc(d.tipo || '')+'">'+
+        '<button type="button" class="cbx-b" aria-haspopup="listbox"><span class="cbx-t">'+(d.tipo ? esc(rot(d.tipo)) : '<i>Selecione</i>')+'</span>'+IC('chev')+'</button>'+
+        '<div class="cbx-p" hidden><input type="search" class="cbx-q" placeholder="Buscar categoria" aria-label="Buscar categoria">'+
+        '<ul class="cbx-l" role="listbox"></ul>'+
+        '<div class="cbx-novo" hidden><div class="jd-l2"><label class="campo"><span>Sigla</span><input type="text" id="ncSig" maxlength="12" placeholder="DI" autocapitalize="characters"></label>'+
+        '<label class="campo"><span>Nome</span><input type="text" id="ncNome" maxlength="40" placeholder="Documentos Internos"></label></div>'+
+        '<div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn sm" id="ncVoltar">Voltar</button><button type="button" class="btn sm pri" id="ncCriar">Criar categoria</button></div></div>'+
+        '</div></div></div>'+
+      '<label class="campo"><span>Código'+ast+'</span><input type="text" id="dCod" maxlength="40" class="mono" value="'+esc(d.codigo)+'" placeholder="'+(novo ? 'pela categoria' : '')+'"></label>'+
+      '<div class="campo"><span>Revisão'+ast+'</span><div class="num-mm"><input type="number" id="dRevN" min="'+(ult + 1 > 1 && !novo ? ult + 1 : 1)+'" max="9999" value="'+rev+'" aria-label="Revisão">'+
+        '<button type="button" class="mm" id="dRevMais" aria-label="Aumentar revisão">+</button><button type="button" class="mm" id="dRevMenos" aria-label="Diminuir revisão">−</button></div></div>'+
+      '<label class="campo jd-tit"><span>Título'+ast+'</span><input type="text" id="dTit" maxlength="200" value="'+esc(d.titulo)+'"></label>'+
+    '</div>'+
+    '<label class="campo jd-proc"><span>Processo'+ast+'</span><select id="dProc">'+opcoes(procs, d.processo || '', 'Selecione')+'</select></label>'+
+    '<h4 class="jd-sec">Responsáveis</h4>'+
+    '<div class="jd-resp">'+
+      '<label class="campo"><span>Elaborador'+ast+'</span>'+selPessoa('dElab', d.elaborador_id, 'Selecione')+'</label>'+
+      '<div class="campo"><span>Prazo'+ast+'</span><div class="jd-prazo"><input type="number" id="dPrazoN" min="1" max="365" value="'+prazoDias+'" aria-label="Prazo em dias"> dia(s)'+
+        '<button type="button" class="btn sm ic-b" id="dPrazoCal" title="Escolher a data no calendário" aria-label="Escolher a data">'+IC('cal')+'</button>'+
+        '<input type="date" id="dPrazo" class="jd-data" tabindex="-1" aria-hidden="true"><small class="mudo peq" id="dPrazoAte"></small></div></div>'+
+      '<div class="campo jd-cons"><span>Consensadores'+ast+'</span>'+caixaPessoas('dCons', d.consensadores)+'</div>'+
+      '<p class="mudo peq jd-dica">Prazo: '+diasEtapa()+' dia(s) a partir da elaboração.</p>'+
+      '<label class="campo"><span>Aprovador'+ast+'</span>'+selPessoa('dApr', d.aprovador_id, 'Selecione')+'</label>'+
+      '<p class="mudo peq jd-dica">Prazo: '+diasEtapa()+' dia(s) a partir do consenso.</p>'+
+    '</div>'+
+    '<h4 class="jd-sec">Outras informações</h4>'+
+    '<label class="campo"><span>Indicadores de desempenho</span><textarea id="dInd" maxlength="2000" placeholder="Indicadores ligados a este documento (opcional)">'+esc(d.indicadores || '')+'</textarea></label>'+
+    '<details class="jd-mais"'+(+d.restrito || d.tipo === 'Documento externo' ? ' open' : '')+'><summary>Mais opções</summary>'+
+      '<div class="grade"><label class="campo"><span>Aplica-se a</span><select id="dEmp">'+opcoes(escopo, d.id ? (d.empresa_id || '') : (S.empresa || (S.eu.papel === 'gestor' ? '' : (emps[0] || [''])[0])))+'</select></label>'+
+      '<label class="campo"><span>Revisar a cada (meses)</span><input type="number" id="dRev" min="1" max="60" value="'+esc(d.revisao_meses || 12)+'"></label></div>'+
+      '<div class="grade" id="dExt"'+(d.tipo === 'Documento externo' ? '' : ' hidden')+'><label class="campo"><span>Órgão emissor</span><input type="text" id="dOrig" maxlength="120" list="dOrigens" value="'+esc(d.origem)+'" placeholder="ABNT, URBS, Ministério do Trabalho…"><datalist id="dOrigens">'+(S.docOrigens || []).map(function(o){ return '<option value="'+esc(o)+'">'; }).join('')+'</datalist></label>'+
+      '<label class="campo"><span>Validade</span><input type="date" id="dVal" value="'+esc(d.validade)+'"></label></div>'+
+      '<label class="campo"><span>Normas</span><div class="chips">'+paresObj(S.L.normas).map(function(n){ return '<label class="chip"><input type="checkbox" class="dNorma" value="'+n[0]+'"'+(normas.indexOf(n[0]) >= 0 ? ' checked' : '')+'> '+esc(n[1])+'</label>'; }).join('')+'</div></label>'+
+      '<label class="peq" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="dCien"'+(+d.exige_ciencia ? ' checked' : '')+'> Exigir ciência de leitura de quem tem acesso</label>'+
+      '<label class="peq" style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" id="dRestr"'+(+d.restrito ? ' checked' : '')+'> Restringir consulta, impressão e download</label>'+
+      '<div id="dAcesso"'+(+d.restrito ? '' : ' hidden')+'><p class="mudo peq">Quem participa, quem cadastrou e o gestor do SGI sempre veem. Coluna sem marcação: ninguém além deles.</p>'+matrizAcesso(d.acesso)+'</div>'+
+    '</details>'+
+    '</div>'+
+    '<ol class="jd-etapas" aria-label="Etapas do documento">'+ETAPAS_JD.map(function(t, i){
+      return '<li class="'+(i < et ? 'feito' : i === et ? 'agora' : '')+'"'+(i === et ? ' aria-current="step"' : '')+'><i>'+(i + 1)+'</i>'+t+'</li>'; }).join('')+'</ol>'+
+    '</div>',
+    [{t:'Gravar', cls:'pri', fn:function(b){
+      var cat = $('dCat').getAttribute('data-v'), elab = val('dElab'), cons = marcados('dCons');
+      var falta = [];
+      if(!cat) falta.push('categoria');
+      if(!val('dCod') && !novo) falta.push('código');
+      if(!val('dRevN')) falta.push('revisão');
+      if(!val('dTit')) falta.push('título');
+      if(novo){
+        if(!val('dProc')) falta.push('processo');
+        if(!elab) falta.push('elaborador');
+        if(!cons.length) falta.push('consensadores');
+        if(!val('dApr')) falta.push('aprovador');
+      }
+      if(falta.length){ avisar('Preencha: '+falta.join(', ')+'.', true); return; }
       var ns = Array.prototype.filter.call(document.querySelectorAll('.dNorma'), function(x){ return x.checked; }).map(function(x){ return x.value; });
-      var restr = $('dRestr').checked, elab = val('dElab');
-      var ext = val('dTipo') === 'Documento externo';
-      executar(b, api('doc_salvar', {id:d.id || 0, codigo:val('dCod'), tipo:val('dTipo'), titulo:val('dTit'), empresa_id:val('dEmp'),
+      var restr = $('dRestr').checked, ext = cat === 'Documento externo';
+      var dias = Math.max(1, Math.min(365, +val('dPrazoN') || 30));
+      executar(b, api('doc_salvar', {id:d.id || 0, codigo:val('dCod'), tipo:cat, titulo:val('dTit'), revisao:val('dRevN'), empresa_id:val('dEmp'),
         processo:val('dProc'), revisao_meses:val('dRev'), normas:ns, exige_ciencia:$('dCien').checked ? 1 : 0,
-        origem:ext ? val('dOrig') : '', validade:ext ? val('dVal') : '',
-        elaborador_id:elab, prazo_elaboracao:val('dPrazo'), consensadores:marcados('dCons'), aprovador_id:val('dApr'),
+        origem:ext ? val('dOrig') : '', validade:ext ? val('dVal') : '', indicadores:val('dInd'),
+        elaborador_id:elab, prazo_elaboracao:elab ? dataMais(dias) : '', consensadores:cons, aprovador_id:val('dApr'),
         restrito:restr ? 1 : 0, acesso:restr ? lerAcesso() : null, ignorar_parecido:b.getAttribute('data-ignorar') ? 1 : 0}), function(r){
-          if(avisoParecido(r, b, 'Salvar mesmo assim', function(x){ return '<span class="placa">'+esc(x.codigo)+'</span> '+esc(x.titulo)+' · '+esc({rascunho:'rascunho', vigente:'vigente', obsoleto:'obsoleto'}[x.status] || x.status); })) return;
-          fecharModal(); avisar('Documento salvo'+(r.codigo && !d.id ? ' como '+r.codigo : '')+'.'); if(S.aba === 'documentos') carregarDocs(); abrirDoc(r.id);
-          if(!d.id && (!elab || +elab === S.eu.id)) setTimeout(function(){ formVersao({id:r.id, codigo:r.codigo || val('dCod')}); }, 300);
+          if(avisoParecido(r, b, 'Gravar mesmo assim', function(x){ return '<span class="placa">'+esc(x.codigo)+'</span> '+esc(x.titulo)+' · '+esc({rascunho:'rascunho', vigente:'vigente', obsoleto:'obsoleto'}[x.status] || x.status); })) return;
+          fecharModal(); avisar('Documento gravado'+(r.codigo && novo ? ' como '+r.codigo : '')+'.'); if(S.aba === 'documentos') carregarDocs(); abrirDoc(r.id);
+          if(novo && (!elab || +elab === S.eu.id)) setTimeout(function(){ formVersao({id:r.id, codigo:r.codigo || val('dCod'), proxima_revisao:+val('dRevN')}); }, 300);
         });
-    }}]);
-  $('modalF').querySelector('.modal').style.maxWidth = '760px';
+    }},
+    {t:'Excluir', cls:'perigo-l', fn:function(){ if(podeExcluir) excluirRascunho(d); }},
+    {t:'Cancelar', cls:'jd-canc', fn:fecharModal}]);
+  var bts = $('modalR').querySelectorAll('button');
+  bts[1].disabled = !podeExcluir; bts[1].title = podeExcluir ? 'Apaga o rascunho de vez' : 'Só rascunho que nunca foi vigente é excluído';
+  $('modalR').classList.add('jd-rodape');
+  $('modalF').querySelector('.modal').style.maxWidth = '980px';
   $('dRestr').onchange = function(){ $('dAcesso').hidden = !this.checked; };
-  /* Código: mostra o próximo da sequência do tipo; quem quiser digita outro. */
-  function dicaCodigo(){
-    $('dExt').hidden = val('dTipo') !== 'Documento externo';
-    if(d.id || !val('dTipo')){ $('dCodDica').textContent = ''; return; }
-    api('doc_proximo_codigo', {tipo:val('dTipo')}).then(function(r){
-      $('dCodDica').textContent = r.codigo ? 'Vazio = '+r.codigo : 'Este tipo não tem prefixo: digite o código.';
-      $('dCod').placeholder = r.codigo || 'Digite o código';
+
+  /* Revisão com + e −; nunca abaixo da próxima permitida. */
+  var minRev = !novo && ult ? ult + 1 : 1;
+  $('dRevMais').onclick = function(){ $('dRevN').value = Math.min(9999, (+$('dRevN').value || minRev - 1) + 1); };
+  $('dRevMenos').onclick = function(){ $('dRevN').value = Math.max(minRev, (+$('dRevN').value || minRev) - 1); };
+
+  /* Prazo em dias ou pelo calendário: um atualiza o outro. */
+  function mostraAte(){ var n = Math.max(1, +val('dPrazoN') || 30); $('dPrazo').value = dataMais(n); $('dPrazoAte').textContent = 'até '+dt(dataMais(n)); }
+  $('dPrazoN').oninput = mostraAte; mostraAte();
+  $('dPrazoCal').onclick = function(){ var c = $('dPrazo'); c.min = dataMais(1); try { c.showPicker(); } catch(e){ c.focus(); c.click(); } };
+  $('dPrazo').onchange = function(){ if(this.value){ $('dPrazoN').value = Math.max(1, diasAte(this.value)); mostraAte(); } };
+
+  /* Categoria: lista com busca e "+ Novo" para criar ali mesmo. */
+  var cbx = $('dCat'), pp = cbx.querySelector('.cbx-p'), q = cbx.querySelector('.cbx-q'), ul = cbx.querySelector('.cbx-l');
+  var codMexeu = !novo;
+  $('dCod').oninput = function(){ codMexeu = true; };
+  function lista(){
+    var t = q.value.trim().toLowerCase();
+    ul.innerHTML = (podeCat ? '<li class="cbx-add" role="option" tabindex="-1">'+IC('plus')+' Novo</li>' : '')+
+      cats.filter(function(c){ return !t || c.rotulo.toLowerCase().indexOf(t) >= 0; }).map(function(c){
+        return '<li role="option" tabindex="-1" data-v="'+esc(c.nome)+'"'+(c.nome === cbx.getAttribute('data-v') ? ' aria-selected="true"' : '')+'>'+esc(c.rotulo)+'</li>'; }).join('');
+  }
+  function abre(on){ pp.hidden = !on; cbx.classList.toggle('on', on); if(on){ cbx.querySelector('.cbx-novo').hidden = true; ul.hidden = false; q.hidden = false; q.value = ''; lista(); setTimeout(function(){ q.focus(); }, 20); } }
+  function escolhe(nome){
+    cbx.setAttribute('data-v', nome); cbx.querySelector('.cbx-t').textContent = rot(nome); abre(false);
+    $('dExt').hidden = nome !== 'Documento externo';
+    if(novo) api('doc_proximo_codigo', {tipo:nome}).then(function(r){
+      if(!codMexeu) $('dCod').value = r.codigo || '';
+      $('dCod').placeholder = r.codigo ? r.codigo : 'digite o código';
     }).catch(function(){});
   }
-  $('dTipo').onchange = dicaCodigo; dicaCodigo();
+  cbx.querySelector('.cbx-b').onclick = function(){ abre(pp.hidden); };
+  q.oninput = lista;
+  q.onkeydown = function(e){
+    if(e.key === 'Enter'){ e.preventDefault(); var f = ul.querySelector('li[data-v]'); if(f) escolhe(f.getAttribute('data-v')); }
+    if(e.key === 'Escape'){ e.stopPropagation(); abre(false); }
+  };
+  ul.onclick = function(e){
+    var li = e.target.closest('li'); if(!li) return;
+    if(li.classList.contains('cbx-add')){ ul.hidden = true; q.hidden = true; cbx.querySelector('.cbx-novo').hidden = false; $('ncSig').value = ''; $('ncNome').value = q.value; $('ncSig').focus(); return; }
+    escolhe(li.getAttribute('data-v'));
+  };
+  $('ncVoltar').onclick = function(){ abre(true); };
+  $('ncSig').oninput = function(){ this.value = this.value.toUpperCase().replace(/\s+/g, ''); };
+  $('ncCriar').onclick = function(){
+    executar(this, api('doc_categoria_salvar', {sigla:val('ncSig'), nome:val('ncNome')}), function(r){
+      S.L.categorias = r.categorias; S.L.tipos_documento = r.categorias.map(function(c){ return c.nome; });
+      cats = categoriasDoc(d.tipo); escolhe(r.nome); avisar('Categoria criada.');
+    });
+  };
+  document.addEventListener('mousedown', function fora(e){
+    if(!document.body.contains(cbx)){ document.removeEventListener('mousedown', fora); return; }
+    if(!pp.hidden && !cbx.contains(e.target)) abre(false);
+  });
+  if(novo && d.tipo) escolhe(d.tipo);
+
   ligarBuscas();
   /* Imprimir ou baixar pressupõe consultar: marca a consulta junto. */
   Array.prototype.forEach.call(document.querySelectorAll('#modalC .acx'), function(x){
@@ -1778,6 +1981,12 @@ function formDoc(d, depois){
       if(!x.checked && k === 'ver'){ irmao('imprimir').checked = false; irmao('baixar').checked = false; }
     };
   });
+}
+function excluirRascunho(d){
+  modal('Excluir rascunho · '+d.codigo, '<p class="mudo" style="margin-top:0">O rascunho nunca foi vigente, então sai de vez: dados, arquivos enviados e histórico. Não dá para desfazer.</p>'+
+    '<label class="campo"><span>Digite '+esc(d.codigo)+' para confirmar</span><input type="text" id="excCod" autocomplete="off"></label>',
+    [{t:'Voltar', fn:fecharModal}, {t:'Excluir', cls:'perigo', fn:function(b){
+      executar(b, api('doc_excluir', {id:d.id, confirmar:val('excCod')}), function(){ fecharModal(); fecharGaveta(); avisar('Rascunho excluído.'); if(S.aba === 'documentos') carregarDocs(); }); }}]);
 }
 
 /* ── peças do formulário de documento ── */
@@ -1920,12 +2129,7 @@ function desenharDoc(r){
         }}]);
     };
   });
-  if($('btExcDoc')) $('btExcDoc').onclick = function(){
-    modal('Excluir rascunho · '+d.codigo, '<p class="mudo" style="margin-top:0">O rascunho nunca foi vigente, então sai de vez: dados, arquivos enviados e histórico. Não dá para desfazer.</p>'+
-      '<label class="campo"><span>Digite '+esc(d.codigo)+' para confirmar</span><input type="text" id="excCod" autocomplete="off"></label>',
-      [{t:'Voltar', fn:fecharModal}, {t:'Excluir', cls:'perigo', fn:function(b){
-        executar(b, api('doc_excluir', {id:d.id, confirmar:val('excCod')}), function(){ fecharModal(); fecharGaveta(); avisar('Rascunho excluído.'); if(S.aba === 'documentos') carregarDocs(); }); }}]);
-  };
+  if($('btExcDoc')) $('btExcDoc').onclick = function(){ excluirRascunho(d); };
   if($('btObs')) $('btObs').onclick = function(){
     modal('Tornar obsoleto · '+d.codigo, '<p class="mudo" style="margin-top:0">O documento sai da lista de vigentes, mas o histórico fica guardado.</p><label class="campo"><span>Motivo</span><textarea id="obMot"></textarea></label>',
       [{t:'Voltar', fn:fecharModal}, {t:'Tornar obsoleto', cls:'perigo', fn:function(b){
@@ -2313,8 +2517,7 @@ function telaConfig(){
     '<div class="cartao"><h3>Empresas <small>cada registro do SGI pertence a uma delas</small></h3><div id="cfEmp"></div><button class="btn sm pri" id="cfNovaEmp" style="margin-top:10px">+ Empresa</button></div>'+
     '<div class="cartao"><h3>Níveis de acesso <small>o que cada nível pode fazer em cada módulo</small></h3><div id="cfNiveis"></div>'+
       '<button class="btn sm pri" id="cfNovoNivel" style="margin-top:12px">+ Nível</button></div>'+
-    '<div class="cartao"><h3>Acessos <small>nível, superior imediato e empresas de cada pessoa</small></h3>'+
-    '<div class="mudo peq" style="margin-bottom:10px">Cada pessoa entra com usuário ou e-mail e senha. Usuário novo, ou com a senha resetada, entra com <b>12345678</b> e o SGI obriga a criar a senha dela. Administradores do SGI têm acesso total.</div>'+
+    '<div class="cartao"><h3>Usuários <small>clique no nome para abrir o cadastro</small></h3>'+
     '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><input type="search" id="cfBusca" placeholder="Buscar pessoa…" style="max-width:320px">'+
       '<button class="btn sm pri" id="cfNovoUsu">+ Novo usuário</button></div>'+
     '<div id="cfAcessos" class="vazio">Carregando…</div></div>'+
@@ -2372,67 +2575,43 @@ function editarEmpresa(e, depois){
       });
     }}]);
 }
+function nivelUsu(u){ return u.admin_hub ? 'adm' : (u.nivel_id ? 'n:'+u.nivel_id : (u.papel || '')); }
+function nomeNivel(v){
+  if(v === 'adm') return 'Administrador do SGI';
+  if(v.indexOf('n:') === 0){ var n = (S.niveis || []).filter(function(x){ return +x.id === +v.slice(2); })[0]; return n ? n.nome : '—'; }
+  return {leitor:'Leitor', membro:'Membro', gestor:'Gestor'}[v] || '—';
+}
+/* Lista de usuários: nome, e-mail, nível, superior e status. Clicar no
+   nome abre o cadastro; a lixeira apaga a conta (só administrador). */
 function desenharAcessos(lista, filtro){
   filtro = (filtro || '').toLowerCase();
-  var emps = S.empresas.filter(function(e){ return +e.ativo; });
+  S.acessos = lista;
+  var nomes = {}; lista.forEach(function(u){ nomes[u.id] = u.nome; });
   var ls = lista.filter(function(u){ return !filtro || (u.nome + ' ' + u.usuario + ' ' + (u.email || '')).toLowerCase().indexOf(filtro) >= 0; });
-  /* Com níveis cadastrados, a pessoa recebe um nível; sem eles, segue o papel antigo. */
-  var opNivel = [['','Sem acesso']].concat((S.niveis || []).length
-    ? S.niveis.map(function(n){ return ['n:'+n.id, n.nome]; })
-    : [['leitor','Leitor'],['membro','Membro'],['gestor','Gestor']]).concat([['adm','Administrador do SGI (acesso total)']]);
-  var opSup = [['','—']].concat(lista.filter(function(u){ return u.papel || u.admin_hub; }).map(function(u){ return [u.id, u.nome]; }));
   $('cfAcessos').className = '';
-  $('cfAcessos').innerHTML = '<div class="tab-wrap" style="box-shadow:none"><table><thead><tr><th>Nome completo · usuário · e-mail</th><th>Nível de acesso</th><th>Superior imediato</th><th>Empresas</th><th></th></tr></thead><tbody>'+
+  $('cfAcessos').innerHTML = ls.length ? '<div class="tab-wrap" style="box-shadow:none"><table class="tab-usu"><thead><tr><th>Nome</th><th>E-mail</th><th>Nível</th><th>Superior imediato</th><th>Status</th><th><span class="so-leitor">Excluir</span></th></tr></thead><tbody>'+
     ls.map(function(u){
-      var pessoa = '<td><b>'+esc(u.nome)+'</b>'+(u.trocar ? ' <span class="selo s-analise" title="'+(u.provisoria ? 'Ainda com a senha de primeiro acesso (12345678)' : 'Vai trocar a senha no próximo acesso')+'">'+(u.provisoria ? 'senha provisória' : 'trocar senha')+'</span>' : '')+
-        '<div class="mudo peq">'+esc(u.usuario)+(u.email ? ' · '+esc(u.email) : ' · <i>sem e-mail</i>')+'</div>'+
-        '<div style="margin-top:4px"><button class="btn sm aEditar">Editar</button>'+(u.id !== S.eu.id && (!u.admin_hub || S.eu.admin_hub) ? ' <button class="btn sm aSenha">Senha</button>' : '')+'</div></td>';
-      var atual = u.admin_hub ? 'adm' : (u.nivel_id ? 'n:'+u.nivel_id : (u.papel || ''));
-      /* Só administrador mexe em quem é (ou passa a ser) administrador. */
-      var trava = u.admin_hub && !S.eu.admin_hub;
-      var ops = S.eu.admin_hub || u.admin_hub ? opNivel : opNivel.filter(function(o){ return o[0] !== 'adm'; });
-      return '<tr data-u="'+u.id+'">'+pessoa+
-        '<td><select class="aNivel" style="min-width:150px"'+(trava ? ' disabled' : '')+'>'+opcoes(ops, atual)+'</select></td>'+
-        '<td><select class="aSup" style="min-width:150px">'+opcoes(opSup.filter(function(o){ return +o[0] !== u.id; }), u.superior_id || '')+'</select></td>'+
-        '<td class="aEmp">'+emps.map(function(e){ return '<label class="peq" style="display:inline-flex;gap:4px;margin:0 10px 4px 0"><input type="checkbox" value="'+e.id+'"'+(u.empresas.indexOf(+e.id) >= 0 ? ' checked' : '')+'> '+esc(e.sigla || e.nome)+'</label>'; }).join('')+'</td>'+
-        '<td style="white-space:nowrap"><button class="btn sm aSalvar">Salvar</button> '+
-          (u.papel && !u.admin_hub ? '<button class="btn sm aRemover" title="Tira o acesso ao SGI; a conta continua">Remover</button> ' : '')+
-          (S.eu.admin_hub && u.id !== S.eu.id ? '<button class="btn sm perigo aExcluir" title="Apaga a conta da pessoa no SGI">Excluir conta</button>' : '')+'</td></tr>';
-    }).join('')+'</tbody></table></div>';
+      var lixo = S.eu.admin_hub && u.id !== S.eu.id && !u.admin_hub;
+      return '<tr data-u="'+u.id+'"'+(u.ativo ? '' : ' class="inativo"')+'><td><button type="button" class="lk aEditar">'+esc(u.nome)+'</button>'+
+        (u.ativo && u.trocar ? ' <span class="selo s-analise" title="'+(u.provisoria ? 'Ainda com a senha de primeiro acesso (12345678)' : 'Vai trocar a senha no próximo acesso')+'">'+(u.provisoria ? 'senha provisória' : 'trocar senha')+'</span>' : '')+'</td>'+
+        '<td class="peq">'+(u.email ? esc(u.email) : '<i class="mudo">sem e-mail</i>')+'</td>'+
+        '<td class="peq">'+esc(nomeNivel(nivelUsu(u)))+'</td>'+
+        '<td class="peq">'+(u.superior_id ? esc(nomes[u.superior_id] || '—') : '—')+'</td>'+
+        '<td>'+(u.ativo ? selo('vigente', 'Ativo') : selo('obsoleto', 'Inativo'))+'</td>'+
+        '<td class="c">'+(lixo ? '<button type="button" class="ic-b aExcluir" title="Excluir a conta de '+esc(u.nome)+'" aria-label="Excluir '+esc(u.nome)+'">'+IC('trash')+'</button>' : '')+'</td></tr>';
+    }).join('')+'</tbody></table></div>' : '<div class="vazio">Ninguém encontrado.</div>';
   Array.prototype.forEach.call($('cfAcessos').querySelectorAll('tr[data-u]'), function(tr){
-    var uu = lista.filter(function(x){ return x.id === +tr.getAttribute('data-u'); })[0];
-    tr.querySelector('.aEditar').onclick = function(){ editarUsuario(uu); };
-    if(tr.querySelector('.aSenha')) tr.querySelector('.aSenha').onclick = function(){ novaSenha(uu); };
-    var sel = tr.querySelector('.aNivel'), sup = tr.querySelector('.aSup'), cx = tr.querySelector('.aEmp');
-    var ajusta = function(){ cx.style.opacity = sel.value === 'gestor' || sel.value === 'adm' || !sel.value ? .35 : 1; };
-    sel.onchange = ajusta; ajusta();
-    var u0 = lista.filter(function(x){ return x.id === +tr.getAttribute('data-u'); })[0];
-    if(tr.querySelector('.aRemover')) tr.querySelector('.aRemover').onclick = function(){
-      modal('Remover do SGI', '<p style="margin:0">'+esc(u0.nome)+' perde o acesso aos módulos do SGI. O cadastro continua, e dá para dar acesso de novo depois.</p>',
-        [{t:'Cancelar', fn:fecharModal}, {t:'Remover do SGI', cls:'perigo', fn:function(b){
-          executar(b, api('pessoa_remover', {usuario_id:u0.id}), function(){ fecharModal(); avisar('Acesso removido.'); telaConfig(); }); }}]);
-    };
-    if(tr.querySelector('.aExcluir')) tr.querySelector('.aExcluir').onclick = function(){
-      modal('Excluir conta', '<p style="margin-top:0"><b>Isto apaga a conta de '+esc(u0.nome)+' no SGI</b>: ela deixa de entrar, e não dá para desfazer. '+
-        'O que ela registrou no SGI continua, mas sem o nome dela.</p><p>Se a ideia é só tirar do SGI, use <b>Remover</b>.</p>'+
-        '<label class="campo"><span>Para confirmar, digite o usuário: '+esc(u0.usuario)+'</span><input type="text" id="exConf" autocomplete="off"></label>',
-        [{t:'Cancelar', fn:fecharModal}, {t:'Excluir conta', cls:'perigo', fn:function(b){
-          executar(b, api('pessoa_excluir', {usuario_id:u0.id, confirmar:val('exConf')}), function(){ fecharModal(); avisar('Conta excluída.'); telaConfig(); }); }}]);
-    };
-    tr.querySelector('.aSalvar').onclick = function(){
-      var id = +tr.getAttribute('data-u'), emp = Array.prototype.filter.call(cx.querySelectorAll('input'), function(x){ return x.checked; }).map(function(x){ return +x.value; });
-      var v = sel.value, corpo = {usuario_id:id, empresas:emp, superior_id:+sup.value || 0};
-      if(v === 'adm'){ corpo.admin = 1; corpo.papel = 'gestor'; }
-      else if(v.indexOf('n:') === 0){ corpo.nivel_id = +v.slice(2); corpo.papel = 'leitor'; } else corpo.papel = v;
-      executar(this, api('acesso_salvar', corpo), function(){
-        avisar('Acesso salvo.');
-        var u = lista.filter(function(x){ return x.id === id; })[0];
-        u.nivel_id = corpo.nivel_id || null; u.papel = v ? (corpo.nivel_id ? 'nivel' : (v === 'adm' ? 'gestor' : v)) : null; u.empresas = emp; u.superior_id = corpo.superior_id || null;
-        if(u.admin_hub !== (v === 'adm')){ u.admin_hub = v === 'adm'; desenharAcessos(lista, $('cfBusca').value); }
-        api('eu').then(function(r){ S.usuarios = r.usuarios; });
-      });
-    };
+    var u = lista.filter(function(x){ return x.id === +tr.getAttribute('data-u'); })[0];
+    tr.querySelector('.aEditar').onclick = function(){ editarUsuario(u); };
+    if(tr.querySelector('.aExcluir')) tr.querySelector('.aExcluir').onclick = function(){ excluirConta(u); };
   });
+}
+function excluirConta(u0){
+  modal('Excluir conta', '<p style="margin-top:0"><b>Isto apaga a conta de '+esc(u0.nome)+' no SGI</b>: ela deixa de entrar, e não dá para desfazer. '+
+    'O que ela registrou no SGI continua, mas sem o nome dela.</p><p>Para só bloquear a entrada, abra o cadastro e use <b>Inativar</b>.</p>'+
+    '<label class="campo"><span>Para confirmar, digite o usuário: '+esc(u0.usuario)+'</span><input type="text" id="exConf" autocomplete="off"></label>',
+    [{t:'Cancelar', fn:fecharModal}, {t:'Excluir conta', cls:'perigo', fn:function(b){
+      executar(b, api('pessoa_excluir', {usuario_id:u0.id, confirmar:val('exConf')}), function(){ fecharModal(); avisar('Conta excluída.'); telaConfig(); }); }}]);
 }
 
 /* ═════════ Mapa de processos ═════════
@@ -2534,31 +2713,63 @@ function editarProcesso(p){
   };
 }
 
-/* ═════════ Cadastro de usuários ═════════
-   Sem link nem convite: o administrador cadastra nome, usuário e e-mail;
-   a pessoa digita o usuário (ou e-mail) na entrada e cria a senha. */
+/* ═════════ Cadastro de usuário ═════════
+   Status (permitir acesso / inativar), nome, e-mail, nível, superior e
+   senha numa janela só. Senha em branco mantém a atual; usuário novo sem
+   senha entra com 12345678 e cria a dele no primeiro acesso. */
 function editarUsuario(u){
   u = u || {};
-  modal(u.id ? 'Editar usuário' : 'Novo usuário',
-    '<label class="campo"><span>Nome completo</span><input type="text" id="uNome" maxlength="120" value="'+esc(u.nome || '')+'"></label>'+
-    '<div class="grade"><label class="campo"><span>Usuário (para entrar)</span><input type="text" id="uUsu" maxlength="60" autocapitalize="off" spellcheck="false" value="'+esc(u.usuario || '')+'" placeholder="ex.: Joao Silva"></label>'+
-    '<label class="campo"><span>E-mail</span><input type="email" id="uEmail" maxlength="160" value="'+esc(u.email || '')+'"></label></div>'+
-    '<p class="mudo peq" style="margin:-4px 0 10px">O usuário pode ter espaço e acento (ex.: Andre Felipe). Para entrar, tanto faz maiúscula ou minúscula, com ou sem acento. A pessoa também pode entrar pelo e-mail.</p>'+
-    (S.eu.admin_hub && u.id !== S.eu.id ? '<label class="peq" style="display:flex;gap:6px;align-items:center;margin-bottom:10px"><input type="checkbox" id="uAdm"'+(u.admin_hub ? ' checked' : '')+'> Administrador do SGI (acesso total)</label>' : '')+
-    (u.id ? '' : '<p class="mudo peq" style="margin:0">A pessoa entra com o usuário ou o e-mail e a senha de primeiro acesso <b>12345678</b>; logo em seguida o SGI obriga a criar a senha dela. Depois de salvar, defina o nível de acesso e as empresas na lista.</p>'),
-    [{t:'Cancelar', fn:fecharModal}, {t:'Salvar', cls:'pri', fn:function(b){
-      executar(b, api('usuario_salvar', {id:u.id || 0, nome:val('uNome'), usuario:val('uUsu'), email:val('uEmail'), admin:$('uAdm') ? ($('uAdm').checked ? 1 : 0) : (u.admin_hub ? 1 : 0)}), function(){
-        fecharModal(); avisar(u.id ? 'Usuário salvo.' : 'Usuário criado. Senha de primeiro acesso: 12345678.'); telaConfig();
+  var novo = !u.id, eu = u.id === S.eu.id;
+  var lista = S.acessos || [];
+  var opNivel = (S.niveis || []).length ? S.niveis.map(function(n){ return ['n:'+n.id, n.nome]; })
+    : [['leitor','Leitor'],['membro','Membro'],['gestor','Gestor']];
+  if(S.eu.admin_hub || u.admin_hub) opNivel = opNivel.concat([['adm','Administrador do SGI (acesso total)']]);
+  var opSup = lista.filter(function(x){ return x.ativo && x.id !== u.id; }).map(function(x){ return [x.id, x.nome]; });
+  var emps = S.empresas.filter(function(e){ return +e.ativo; });
+  var travaAdm = u.admin_hub && !S.eu.admin_hub;
+  var ativo = novo || u.ativo !== false;
+  var ast = '<b class="obr" aria-hidden="true">*</b>';
+  modal('Cadastro de usuário',
+    '<div class="seg" role="radiogroup" aria-label="Status"><button type="button" role="radio" data-at="1">Permitir acesso</button><button type="button" role="radio" data-at="0"'+(eu ? ' disabled title="Você não pode inativar a própria conta"' : '')+'>Inativar</button></div>'+
+    '<label class="campo"><span>Nome'+ast+'</span><input type="text" id="uNome" maxlength="120" value="'+esc(u.nome || '')+'"></label>'+
+    '<label class="campo"><span>E-mail'+ast+'</span><input type="email" id="uEmail" maxlength="160" value="'+esc(u.email || '')+'"></label>'+
+    (u.usuario ? '<p class="mudo peq" style="margin:-6px 0 12px">Entra com o e-mail ou com o usuário <b>'+esc(u.usuario)+'</b>.</p>' : '')+
+    '<div class="grade"><label class="campo"><span>Nível'+ast+'</span><select id="uNivel"'+(travaAdm || (eu && u.admin_hub) ? ' disabled' : '')+'>'+opcoes(opNivel, nivelUsu(u), 'Selecione')+'</select></label>'+
+    '<label class="campo"><span>Superior imediato</span><select id="uSup">'+opcoes(opSup, u.superior_id || '', '—')+'</select></label></div>'+
+    (emps.length > 1 ? '<div class="campo" id="uEmpC"><span>Empresas</span><div class="chips">'+emps.map(function(e){
+      return '<label class="chip"><input type="checkbox" class="uEmp" value="'+e.id+'"'+((u.empresas || []).indexOf(+e.id) >= 0 || (novo && emps.length === 1) ? ' checked' : '')+'> '+esc(e.sigla || e.nome)+'</label>'; }).join('')+'</div></div>' : '')+
+    '<h4 class="jd-sec">Senha</h4>'+
+    '<div class="grade"><label class="campo"><span>Nova</span><input type="password" id="uS1" autocomplete="new-password" maxlength="200"></label>'+
+    '<label class="campo"><span>Confirmar</span><input type="password" id="uS2" autocomplete="new-password" maxlength="200"></label></div>'+
+    '<p class="mudo peq" style="margin:-4px 0 0">'+(novo ? 'Em branco: a pessoa entra com <b>12345678</b> e o SGI obriga a criar a senha dela.' : 'Em branco mantém a senha atual.'+
+      (!eu && (!u.admin_hub || S.eu.admin_hub) ? ' <a href="#" id="uOutras">Resetar ou pedir troca</a>' : ''))+'</p>',
+    [{t:'Gravar', cls:'pri', fn:function(b){
+      var at = $('modalC').querySelector('.seg [aria-checked="true"]').getAttribute('data-at') === '1';
+      var corpo = {id:u.id || 0, ativo:at ? 1 : 0, nome:val('uNome'), email:val('uEmail'), nivel:$('uNivel').value, superior_id:+val('uSup') || 0,
+        empresas:Array.prototype.filter.call(document.querySelectorAll('.uEmp'), function(x){ return x.checked; }).map(function(x){ return +x.value; }),
+        senha:$('uS1').value, senha2:$('uS2').value};
+      if(!corpo.nome || !corpo.nivel || (!corpo.email && (novo || u.email))){ avisar('Preencha: '+[!corpo.nome && 'nome', !corpo.email && 'e-mail', !corpo.nivel && 'nível'].filter(Boolean).join(', ')+'.', true); return; }
+      executar(b, api('usuario_cadastro', corpo), function(r){
+        fecharModal(); avisar(novo ? 'Usuário criado'+(r.provisoria ? '. Senha de primeiro acesso: 12345678.' : '.') : 'Usuário gravado.');
+        api('eu').then(function(x){ S.usuarios = x.usuarios; });
+        telaConfig();
       });
-    }}]);
-  if(!u.id) $('uNome').oninput = function(){
-    if($('uUsu').getAttribute('data-mexeu')) return;
-    /* Sugestão: primeiro e último nome, como foram escritos (Andre Santos). */
-    var t = this.value.trim().split(/\s+/).filter(function(x){ return x && ['da','de','do','das','dos','e'].indexOf(x.toLowerCase()) < 0; });
-    $('uUsu').value = t.length ? t[0] + (t.length > 1 ? ' ' + t[t.length - 1] : '') : '';
-  };
-  $('uUsu').oninput = function(){ this.setAttribute('data-mexeu', '1'); };
+    }},
+    {t:'Excluir', cls:'perigo-l', fn:function(){ excluirConta(u); }},
+    {t:'Cancelar', cls:'jd-canc', fn:fecharModal}]);
+  var bts = $('modalR').querySelectorAll('button');
+  var podeExc = !novo && S.eu.admin_hub && !eu && !u.admin_hub;
+  if(!podeExc){ bts[1].disabled = true; bts[1].title = novo ? '' : 'Só um administrador do SGI exclui contas (nunca a própria nem a de outro administrador)'; }
+  if(novo) bts[1].hidden = true;
+  $('modalR').classList.add('jd-rodape');
+  $('modalF').querySelector('.modal').style.maxWidth = '600px';
+  function marca(v){ Array.prototype.forEach.call($('modalC').querySelectorAll('.seg button'), function(x){ x.setAttribute('aria-checked', x.getAttribute('data-at') === (v ? '1' : '0') ? 'true' : 'false'); }); }
+  Array.prototype.forEach.call($('modalC').querySelectorAll('.seg button'), function(x){ x.onclick = function(){ marca(x.getAttribute('data-at') === '1'); }; });
+  marca(ativo);
+  if($('uOutras')) $('uOutras').onclick = function(e){ e.preventDefault(); novaSenha(u); };
+  if(!$('uEmpC') && $('uNivel')) $('uNivel').onchange = null;
 }
+
 function novaSenha(u){
   modal('Senha de '+u.nome,
     '<p style="margin-top:0">Escolha o que fazer com a senha de <b>'+esc(u.nome)+'</b> ('+esc(u.usuario)+').</p>'+
