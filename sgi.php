@@ -1394,6 +1394,29 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     return array('itens'=>$out);
   }
 
+  /* Espaço no servidor: o disco inteiro, quanto o SGI ocupa em arquivos
+     (originais e cópias em PDF) e o tamanho das tabelas do SGI. */
+  case 'armazenamento': {
+    sgi_exige($me, 'gestor');
+    $pasta = sgi_pasta();
+    $total = @disk_total_space($pasta); $livre = @disk_free_space($pasta);
+    $arq = 0; $n = 0; $pdf = 0;
+    if(is_dir($pasta)){
+      $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($pasta, FilesystemIterator::SKIP_DOTS));
+      foreach($it as $f){
+        if(!$f->isFile() || $f->getFilename()[0] === '.') continue;
+        if(basename($f->getPath()) === 'pdf') $pdf += $f->getSize(); else { $arq += $f->getSize(); $n++; }
+      }
+    }
+    $banco = null;
+    if($db->drv === 'mysql'){
+      $banco = (int)$db->valor("SELECT COALESCE(SUM(data_length + index_length), 0) FROM information_schema.tables
+        WHERE table_schema = DATABASE() AND table_name LIKE 'sgi\\_%'");
+    } elseif(defined('SGI_DB_ARQUIVO') && is_file(SGI_DB_ARQUIVO)) $banco = filesize(SGI_DB_ARQUIVO);
+    return array('total'=>$total === false ? null : (float)$total, 'livre'=>$livre === false ? null : (float)$livre,
+      'arquivos'=>$arq, 'n_arquivos'=>$n, 'pdf'=>$pdf, 'banco'=>$banco);
+  }
+
   /* ─────────────── OCORRÊNCIAS ─────────────── */
   case 'oc_lista': {
     sgi_exige_modulo($me, 'nc');

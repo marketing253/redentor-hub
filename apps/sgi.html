@@ -602,6 +602,11 @@ html[data-tema="escuro"] .mod-btn{color:var(--info)}
 .mod-btn svg,.usu-btn svg{width:14px;height:14px;stroke-width:2}
 .mod-menu,.usu-menu{position:absolute;top:calc(100% + 6px);left:0;min-width:240px;background:var(--sup);border:1px solid var(--borda2);border-radius:10px;box-shadow:0 12px 32px rgba(17,24,39,.16);padding:6px;display:none;z-index:50}
 .mod-menu.on,.usu-menu.on{display:block}
+.esp-num{font-size:14px;margin-bottom:8px}
+.esp-num b{font-size:20px;font-weight:600}
+.esp-barra{height:10px;border-radius:5px;background:var(--sup2);overflow:hidden;margin-bottom:6px;max-width:520px}
+.esp-barra i{display:block;height:100%;border-radius:5px;background:var(--ok)}
+.esp-barra.alerta i{background:var(--alerta)} .esp-barra.ruim i{background:var(--ruim)}
 .sino{position:relative}
 .sino-btn{position:relative;width:38px;height:36px;display:flex;align-items:center;justify-content:center;border:none;background:none;border-radius:8px;cursor:pointer;color:var(--txt2)}
 .sino-btn:hover{background:var(--sup2)}
@@ -2752,6 +2757,30 @@ function lancarMes(){
 }
 
 /* ═════════ CONFIGURAÇÕES (gestor) ═════════ */
+/* Disco do servidor: barra de uso e quanto é do SGI. */
+function tamanho(b){
+  if(b == null) return '—';
+  var u = ['bytes', 'KB', 'MB', 'GB', 'TB'], i = 0;
+  while(b >= 1024 && i < u.length - 1){ b /= 1024; i++; }
+  return (i ? b.toLocaleString('pt-BR', {maximumFractionDigits: b < 10 ? 1 : 0}) : b)+' '+u[i];
+}
+function desenharEspaco(){
+  if(S.eu.papel !== 'gestor'){ $('cfEspaco').closest('.cartao').remove(); return; }
+  api('armazenamento').then(function(r){
+    var h = '';
+    if(r.total){
+      var usado = r.total - r.livre, pc = Math.round(usado / r.total * 100);
+      var cls = pc >= 90 ? 'ruim' : (pc >= 75 ? 'alerta' : 'ok');
+      h += '<div class="esp-num"><b>'+tamanho(r.livre)+'</b> livres de '+tamanho(r.total)+'</div>'+
+        '<div class="esp-barra '+cls+'" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+pc+'" aria-label="Disco usado"><i style="width:'+pc+'%"></i></div>'+
+        '<div class="mudo peq">'+pc+'% do disco em uso ('+tamanho(usado)+')'+(pc >= 90 ? ' · <b class="venc">quase cheio</b>' : '')+'</div>';
+    } else h += '<div class="mudo">O servidor não informou o tamanho do disco.</div>';
+    h += '<dl class="def" style="margin-top:14px"><dt>Arquivos do SGI</dt><dd>'+tamanho(r.arquivos)+' · '+r.n_arquivos+' arquivo'+(r.n_arquivos === 1 ? '' : 's')+'</dd>'+
+      '<dt>Cópias em PDF</dt><dd>'+tamanho(r.pdf)+' <span class="mudo peq">Word e PowerPoint convertidos para ver na tela</span></dd>'+
+      '<dt>Banco de dados do SGI</dt><dd>'+tamanho(r.banco)+'</dd></dl>';
+    $('cfEspaco').classList.remove('vazio'); $('cfEspaco').innerHTML = h;
+  }).catch(function(e){ $('cfEspaco').innerHTML = '<div class="erro-caixa">'+esc(e.message)+'</div>'; });
+}
 function telaConfig(){
   var c = $('conteudo');
   c.innerHTML = '<div class="cartao imp-chamada"><div><h3>Importar do Qualyteam</h3><p class="mudo peq" style="margin:0">Traga documentos, indicadores com os valores mensais e não conformidades pelas planilhas que o Qualyteam exporta.</p></div>'+
@@ -2769,6 +2798,7 @@ function telaConfig(){
       '<p class="mudo peq" style="margin:12px 0 0">Ligado, o módulo aparece para quem tem o módulo marcado no nível de acesso.</p></div>'+
     '<div class="cartao"><h3>Configuração dos módulos</h3><div id="cfMod"></div></div>'+
     '<div class="cartao"><h3>Indicadores</h3><div id="cfInd"></div><button class="btn sm pri" id="cfNovoInd" style="margin-top:10px">+ Indicador</button></div>'+
+    '<div class="cartao"><h3>Espaço no servidor</h3><div id="cfEspaco" class="vazio">Calculando…</div></div>'+
     '<div class="cartao"><h3>Avisos automáticos (n8n)</h3><div class="peq texto">O endereço abaixo devolve, por pessoa, as ações vencidas e as que vencem em 3 dias, com o telefone cadastrado no Hub. Crie um fluxo no n8n que chame este endereço todo dia às 7h e envie a mensagem pelo WhatsApp.\n\n'+
     '<code>'+esc(location.origin)+'/sgi.php?action=alertas&amp;chave=SUA_CHAVE</code>\n\nA chave é a variável <b>SGI_CRON_CHAVE</b> do EasyPanel (ou <b>sgi_alertas</b> em cron_secrets.php).</div></div>';
   $('cfNovaEmp').onclick = function(){ editarEmpresa(null, telaConfig); };
@@ -2780,7 +2810,7 @@ function telaConfig(){
   S.catalogoPerms = null; desenharNiveis();
   $('cfImportar').onclick = telaImportar;
   $('cfNovoInd').onclick = function(){ editarIndicador({sentido:'maior', casas:1, ativo:1}); };
-  desenharEmpresasCfg();
+  desenharEmpresasCfg(); desenharEspaco();
   api('niveis_lista').then(function(rn){ S.niveis = rn.niveis; S.catalogoPerms = rn.catalogo; desenharNiveis(); return api('acessos_lista'); })
     .then(function(r){ desenharAcessos(r.usuarios); $('cfBusca').oninput = function(){ desenharAcessos(r.usuarios, this.value); }; })
     .catch(function(e){ $('cfAcessos').innerHTML = '<div class="erro-caixa">'+esc(e.message)+'</div>'; });

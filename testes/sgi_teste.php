@@ -832,6 +832,11 @@ confere('ninguém se inativa', erro(1, 'usuario_cadastro', array('id'=>1, 'ativo
 confere('gestor comum não cria administrador', erro(2, 'usuario_cadastro', array('nome'=>'Novo Adm', 'email'=>'na@x.com', 'nivel'=>'adm')) !== null);
 confere('leitor não cadastra usuário', erro(4, 'usuario_cadastro', array('nome'=>'Qualquer', 'email'=>'q@x.com', 'nivel'=>'leitor', 'empresas'=>array($A))) !== null);
 
+echo "Espaço no servidor\n";
+$esp = api(2, 'armazenamento');
+confere('gestor vê o espaço do disco e dos arquivos', $esp['total'] > 0 && $esp['livre'] > 0 && $esp['arquivos'] >= 0 && $esp['n_arquivos'] > 0);
+confere('leitor não vê o espaço do servidor', erro(4, 'armazenamento') !== null);
+
 echo "\n$ok ok, ".count($falhas)." falha(s)\n";
 array_map('unlink', glob(SGI_PASTA.'/*') ?: array()); @unlink(SGI_PASTA.'/.htaccess'); @rmdir(SGI_PASTA);
 exit($falhas ? 1 : 0);
