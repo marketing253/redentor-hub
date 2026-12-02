@@ -568,6 +568,16 @@ function sgi_doc_ultima_rev(SgiDb $db, $d){
   return max((int)$db->valor("SELECT MAX(versao) FROM sgi_doc_versoes WHERE documento_id=?", array((int)$d['id'])), (int)$d['versao_vigente']);
 }
 
+/* Texto qualquer → login: minúsculo, sem acento, espaço vira ponto. */
+function sgi_login_normalizar($t){
+  $t = mb_strtolower(trim((string)$t), 'UTF-8');
+  $t = strtr($t, array('á'=>'a','à'=>'a','â'=>'a','ã'=>'a','ä'=>'a','é'=>'e','ê'=>'e','è'=>'e','ë'=>'e','í'=>'i','î'=>'i','ï'=>'i',
+    'ó'=>'o','ô'=>'o','õ'=>'o','ö'=>'o','ú'=>'u','û'=>'u','ü'=>'u','ç'=>'c','ñ'=>'n'));
+  $t = preg_replace('/\s+/', '.', $t);
+  $t = preg_replace('/[^a-z0-9._-]/', '', $t);
+  return trim(preg_replace('/\.{2,}/', '.', $t), '.');
+}
+
 function sgi_usuario_publico($u){
   return array('id'=>(int)$u['id'], 'name'=>$u['name'], 'username'=>$u['username'], 'email'=>$u['email']);
 }
@@ -2215,14 +2225,23 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     sgi_exige_perm($me, 'geral.usuarios', 'gestor');
     $id = (int)($b['id'] ?? 0);
     $nome = sgi_txt($b, 'nome', 120, true, 'nome completo');
-    $login = mb_strtolower(trim((string)($b['usuario'] ?? '')), 'UTF-8');
-    if(!preg_match('/^[a-z0-9._-]{3,60}$/', $login)) sgi_erro('Usuário: de 3 a 60 caracteres, só letras sem acento, números, ponto, hífen ou sublinhado.');
-    $email = mb_strtolower(trim((string)($b['email'] ?? '')), 'UTF-8');
-    if($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 160) sgi_erro('Informe um e-mail válido.');
-    $admin = !empty($b['admin']);
-    if($admin && empty($me['admin_hub'])) sgi_erro('Só um administrador do SGI cria outro administrador.');
     $atual = $id ? $db->linha("SELECT * FROM sgi_usuarios WHERE id=?", array($id)) : null;
     if($id && !$atual) sgi_erro('Usuário não encontrado.');
+    /* O usuário digitado vira um login válido ("André Felipe" → andre.felipe).
+       Quem veio do Hub com espaço no usuário pode continuar com ele. */
+    $digitado = trim((string)($b['usuario'] ?? ''));
+    if($atual && mb_strtolower($digitado, 'UTF-8') === mb_strtolower($atual['username'], 'UTF-8')) $login = mb_strtolower($atual['username'], 'UTF-8');
+    else {
+      $login = sgi_login_normalizar($digitado);
+      if(!preg_match('/^[a-z0-9._-]{3,60}$/', $login)) sgi_erro('Usuário: use de 3 a 60 letras ou números (espaço vira ponto, ex.: andre.felipe).');
+    }
+    /* E-mail obrigatório no cadastro novo; quem veio do Hub sem e-mail pode
+       ser editado e ganha o e-mail quando ele for informado. */
+    $email = mb_strtolower(trim((string)($b['email'] ?? '')), 'UTF-8');
+    if($email !== '' && (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 160)) sgi_erro('E-mail inválido.');
+    if($email === '' && (!$atual || !empty($atual['email']))) sgi_erro('Informe o e-mail.');
+    $admin = !empty($b['admin']);
+    if($admin && empty($me['admin_hub'])) sgi_erro('Só um administrador do SGI cria outro administrador.');
     if($atual && $atual['role'] === 'admin' && empty($me['admin_hub'])) sgi_erro('Só um administrador do SGI altera outro administrador.');
     if($atual && $id === (int)$me['id'] && $atual['role'] === 'admin') $admin = true;
     /* Usuário antigo desativado com o mesmo login volta a ser usado. */
@@ -2230,8 +2249,8 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     if($outro && (int)$outro['ativo']) sgi_erro('Já existe alguém com o usuário "'.$login.'".');
     if($outro && !$id){ $id = (int)$outro['id']; $atual = $db->linha("SELECT * FROM sgi_usuarios WHERE id=?", array($id)); }
     elseif($outro) sgi_erro('O usuário "'.$login.'" pertence a uma conta desativada.');
-    if($db->valor("SELECT id FROM sgi_usuarios WHERE LOWER(email)=? AND id<>? AND ativo=1", array($email, $id))) sgi_erro('Já existe alguém com o e-mail '.$email.'.');
-    $dados = array('name'=>$nome, 'username'=>$login, 'email'=>$email, 'role'=>$admin ? 'admin' : 'user', 'ativo'=>1);
+    if($email !== '' && $db->valor("SELECT id FROM sgi_usuarios WHERE LOWER(email)=? AND id<>? AND ativo=1", array($email, $id))) sgi_erro('Já existe alguém com o e-mail '.$email.'.');
+    $dados = array('name'=>$nome, 'username'=>$login, 'email'=>$email !== '' ? $email : null, 'role'=>$admin ? 'admin' : 'user', 'ativo'=>1);
     if($atual){
       if(!(int)$atual['ativo']){ $dados['senha_hash'] = password_hash(SGI_SENHA_INICIAL, PASSWORD_DEFAULT); $dados['trocar_senha'] = 1; $dados['senha_em'] = null; }
       $db->atualizar('sgi_usuarios', $dados, $id);

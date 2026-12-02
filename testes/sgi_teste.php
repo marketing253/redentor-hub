@@ -400,7 +400,7 @@ $chefe = $chefe['id'];
 confere('usuário repetido barrado', erro(2, 'usuario_salvar', array('nome'=>'Outro', 'usuario'=>'chefe', 'email'=>'o@x.com')) !== null);
 confere('e-mail repetido barrado', erro(2, 'usuario_salvar', array('nome'=>'Outro', 'usuario'=>'outro', 'email'=>'chefe@empresa.com')) !== null);
 confere('e-mail obrigatório', erro(2, 'usuario_salvar', array('nome'=>'Outro', 'usuario'=>'outro', 'email'=>'')) !== null);
-confere('usuário com espaço barrado', erro(2, 'usuario_salvar', array('nome'=>'Outro', 'usuario'=>'o u', 'email'=>'o@x.com')) !== null);
+confere('usuário só com símbolos barrado', erro(2, 'usuario_salvar', array('nome'=>'Outro', 'usuario'=>'!! ??', 'email'=>'o@x.com')) !== null);
 confere('gestor não-admin não cria admin', erro(2, 'usuario_salvar', array('nome'=>'Outro', 'usuario'=>'outro', 'email'=>'o@x.com', 'admin'=>1)) !== null);
 confere('aparece na lista com e-mail e senha provisória', (function() use ($chefe){
   foreach(api(2, 'acessos_lista')['usuarios'] as $u) if($u['id'] === $chefe) return $u['email'] === 'chefe@empresa.com' && $u['provisoria'] === true;
@@ -758,6 +758,16 @@ api(1, 'acesso_salvar', array('usuario_id'=>4, 'nivel_id'=>$nid['Consulta'], 'em
 $e4 = api(4, 'eu')['eu'];
 confere('admin vira nível comum com superior', $db->valor("SELECT role FROM sgi_usuarios WHERE id=4") === 'user' && $e4['nivel'] === 'Consulta' && $e4['empresas'] === array($A)
   && (int)$db->valor("SELECT superior_id FROM sgi_acessos WHERE usuario_id=4") === 2);
+
+echo "Usuário digitado com espaço e acento\n";
+$af = api(1, 'usuario_salvar', array('nome'=>'André Felipe', 'usuario'=>'André Felipe', 'email'=>'andre@x.com'));
+confere('usuário com espaço e acento vira andre.felipe', $db->valor("SELECT username FROM sgi_usuarios WHERE id=?", array($af['id'])) === 'andre.felipe');
+$db->q("UPDATE sgi_usuarios SET username='luiz gustavo', email=NULL WHERE id=?", array($af['id']));
+confere('usuário antigo com espaço pode ser editado sem e-mail', erro(1, 'usuario_salvar', array('id'=>$af['id'], 'nome'=>'Luiz Gustavo', 'usuario'=>'luiz gustavo', 'email'=>'')) === null
+  && $db->valor("SELECT username FROM sgi_usuarios WHERE id=?", array($af['id'])) === 'luiz gustavo');
+confere('quem já tem e-mail não pode apagar', (function() use ($db, $af){ $db->q("UPDATE sgi_usuarios SET email='lg@x.com' WHERE id=?", array($af['id'])); return erro(1, 'usuario_salvar', array('id'=>$af['id'], 'nome'=>'Luiz Gustavo', 'usuario'=>'luiz gustavo', 'email'=>'')) !== null; })());
+confere('cadastro novo exige e-mail', erro(1, 'usuario_salvar', array('nome'=>'Sem Email', 'usuario'=>'sem.email', 'email'=>'')) !== null);
+confere('usuário curto demais barrado', erro(1, 'usuario_salvar', array('nome'=>'X', 'usuario'=>'é', 'email'=>'x@x.com')) !== null);
 
 echo "\n$ok ok, ".count($falhas)." falha(s)\n";
 array_map('unlink', glob(SGI_PASTA.'/*') ?: array()); @unlink(SGI_PASTA.'/.htaccess'); @rmdir(SGI_PASTA);

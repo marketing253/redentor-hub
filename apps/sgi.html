@@ -2543,6 +2543,7 @@ function editarUsuario(u){
     '<label class="campo"><span>Nome completo</span><input type="text" id="uNome" maxlength="120" value="'+esc(u.nome || '')+'"></label>'+
     '<div class="grade"><label class="campo"><span>Usuário (para entrar)</span><input type="text" id="uUsu" maxlength="60" autocapitalize="off" spellcheck="false" value="'+esc(u.usuario || '')+'" placeholder="ex.: joao.silva"></label>'+
     '<label class="campo"><span>E-mail</span><input type="email" id="uEmail" maxlength="160" value="'+esc(u.email || '')+'"></label></div>'+
+    '<p class="mudo peq" style="margin:-4px 0 10px">Usuário sem acento e sem espaço: o espaço vira ponto (ex.: andre.felipe). A pessoa também pode entrar pelo e-mail.</p>'+
     (S.eu.admin_hub && u.id !== S.eu.id ? '<label class="peq" style="display:flex;gap:6px;align-items:center;margin-bottom:10px"><input type="checkbox" id="uAdm"'+(u.admin_hub ? ' checked' : '')+'> Administrador do SGI (acesso total)</label>' : '')+
     (u.id ? '' : '<p class="mudo peq" style="margin:0">A pessoa entra com o usuário ou o e-mail e a senha de primeiro acesso <b>12345678</b>; logo em seguida o SGI obriga a criar a senha dela. Depois de salvar, defina o nível de acesso e as empresas na lista.</p>'),
     [{t:'Cancelar', fn:fecharModal}, {t:'Salvar', cls:'pri', fn:function(b){
@@ -2556,6 +2557,12 @@ function editarUsuario(u){
     $('uUsu').value = t.length ? t[0] + (t.length > 1 ? '.' + t[t.length - 1] : '') : '';
   };
   $('uUsu').oninput = function(){ this.setAttribute('data-mexeu', '1'); };
+  /* Ao sair do campo, o usuário já aparece como vai ficar: sem acento e sem
+     espaço (espaço vira ponto). O usuário antigo, igual ao atual, fica como está. */
+  $('uUsu').onblur = function(){
+    if(u.usuario && this.value.trim().toLowerCase() === String(u.usuario).toLowerCase()) return;
+    this.value = this.value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '.').replace(/[^a-z0-9._-]/g, '').replace(/\.{2,}/g, '.').replace(/^\.|\.$/g, '');
+  };
 }
 function novaSenha(u){
   modal('Senha de '+u.nome,
