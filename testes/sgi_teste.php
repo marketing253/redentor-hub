@@ -792,11 +792,18 @@ $di = api(2, 'doc_salvar', array('tipo'=>'Documentos Internos', 'titulo'=>'Polí
 confere('documento recebe DI-0001', $di['codigo'] === 'DI-0001' && api(2, 'doc_proximo_codigo', array('tipo'=>'Documentos Internos'))['codigo'] === 'DI-0002');
 $dd = api(2, 'doc_detalhe', array('id'=>$di['id']))['documento'];
 confere('revisão planejada e outras informações gravadas', (int)$dd['revisao_prevista'] === 3 && (int)$dd['proxima_revisao'] === 3 && $dd['indicadores'] === 'Índice de limpeza da frota');
+$pt = function($m){ return api(2, 'pendencias_todos', array('modulo'=>$m))['itens']; };
+confere('gestor vê a elaboração parada com o elaborador', (bool)array_filter($pt('doc'), function($x) use ($di){ return $x['id'] === $di['id'] && $x['acao'] === 'Elaborar' && $x['quem_id'] === 3; }));
+confere('leitor não vê pendências de todos', erro(4, 'pendencias_todos', array('modulo'=>'doc')) !== null);
+confere('pendências de todos em NC respondem', is_array($pt('nc')));
 confere('categoria inexistente é barrada', erro(2, 'doc_salvar', array('tipo'=>'Não existe', 'titulo'=>'Teste qualquer coisa', 'empresa_id'=>$A)) !== null);
 confere('sem categoria é barrado', erro(2, 'doc_salvar', array('tipo'=>'', 'titulo'=>'Teste qualquer coisa 2', 'empresa_id'=>$A)) !== null);
 confere('revisão inválida é barrada', erro(2, 'doc_salvar', array('id'=>$di['id'], 'codigo'=>'DI-0001', 'tipo'=>'Documentos Internos', 'titulo'=>'Política de frota limpa', 'empresa_id'=>$A, 'revisao'=>'0')) !== null);
 $v = api(3, 'doc_versao_enviar', array('documento_id'=>$di['id'], 'alteracao'=>'Primeira versão no SGI'), arquivo('pol.pdf'));
 confere('primeira entrega usa a revisão do cadastro', $v['versao'] === 3 && $v['etapa'] === 'consenso');
+$nm5 = sgi_nomes($db)[5];
+confere('no consenso, a pendência fica com cada consensador que falta', (bool)array_filter($pt('doc'), function($x) use ($di, $nm5){ return $x['id'] === $di['id'] && $x['acao'] === 'Dar consenso' && $x['quem'] === $nm5; })
+  && !array_filter($pt('doc'), function($x) use ($di){ return $x['id'] === $di['id'] && $x['acao'] === 'Elaborar'; }));
 confere('revisão menor que a última é barrada no cadastro', erro(2, 'doc_salvar', array('id'=>$di['id'], 'codigo'=>'DI-0001', 'tipo'=>'Documentos Internos', 'titulo'=>'Política de frota limpa', 'empresa_id'=>$A, 'revisao'=>'2')) !== null);
 confere('documento com categoria antiga continua editável', (function() use ($db, $di, $A){ $db->q("UPDATE sgi_documentos SET tipo='Tipo velho' WHERE id=?", array($di['id']));
   return erro(2, 'doc_salvar', array('id'=>$di['id'], 'codigo'=>'DI-0001', 'tipo'=>'Tipo velho', 'titulo'=>'Política de frota limpa', 'empresa_id'=>$A)) === null; })());

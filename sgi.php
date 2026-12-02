@@ -1345,6 +1345,55 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
                       'aprovar'=>$aprovar, 'verificar'=>$verificar, 'registros'=>sgi_reg_pendencias($db, $me)));
   }
 
+  /* Pendências de todos (só gestor): a mesma lista do Início, com quem
+     está segurando cada uma. Calculada na hora, como as minhas. */
+  case 'pendencias_todos': {
+    sgi_exige($me, 'gestor');
+    $mod = sgi_escolha($b, 'modulo', array('nc','doc','aud','cal','risco','oport','forn'));
+    sgi_exige_modulo($me, $mod);
+    list($in, $pin) = sgi_in($me['empresas']);
+    if(!empty($b['empresa'])){ sgi_empresa_ok($me, $b['empresa']); list($in, $pin) = sgi_in(array((int)$b['empresa'])); }
+    $nm = sgi_nomes($db); $nome = function($id) use ($nm){ return $id && isset($nm[(int)$id]) ? $nm[(int)$id] : 'Sem responsável'; };
+    $out = array();
+    if($mod === 'nc'){
+      foreach($db->q("SELECT id, numero, titulo FROM sgi_ocorrencias WHERE status='verificacao' AND empresa_id IN $in ORDER BY atualizado_em", $pin) as $o)
+        $out[] = array('tipo'=>'verificar', 'id'=>(int)$o['id'], 'numero'=>$o['numero'], 'titulo'=>$o['titulo'], 'prazo'=>null, 'quem'=>'Gestor do SGI');
+      foreach($db->q("SELECT id, numero, titulo, status, prazo, tipo, responsavel_id FROM sgi_ocorrencias
+          WHERE status NOT IN ('encerrada','cancelada','verificacao') AND empresa_id IN $in ORDER BY (prazo IS NULL), prazo LIMIT 300", $pin) as $o)
+        $out[] = array('tipo'=>'ocorrencia', 'id'=>(int)$o['id'], 'numero'=>$o['numero'], 'titulo'=>$o['titulo'], 'status'=>$o['status'],
+          'oc_tipo'=>$o['tipo'], 'prazo'=>$o['prazo'], 'quem'=>$nome($o['responsavel_id']));
+      foreach($db->q("SELECT a.id, a.descricao, a.prazo, a.responsavel_id, o.id ocorrencia_id, o.numero, o.titulo
+          FROM sgi_acoes a JOIN sgi_ocorrencias o ON o.id=a.ocorrencia_id
+          WHERE a.status='pendente' AND o.empresa_id IN $in ORDER BY (a.prazo IS NULL), a.prazo LIMIT 300", $pin) as $a)
+        $out[] = array('tipo'=>'acao', 'id'=>(int)$a['ocorrencia_id'], 'numero'=>$a['numero'], 'titulo'=>$a['titulo'], 'descricao'=>$a['descricao'],
+          'prazo'=>$a['prazo'], 'quem'=>$nome($a['responsavel_id']));
+    } elseif($mod === 'doc'){
+      foreach($db->q("SELECT d.*, v.id vid, v.versao vnum FROM sgi_documentos d
+          LEFT JOIN sgi_doc_versoes v ON v.documento_id=d.id AND v.status='pendente'
+          WHERE (d.empresa_id IS NULL OR d.empresa_id IN $in) AND d.status<>'obsoleto' AND (d.etapa IS NOT NULL OR v.id IS NOT NULL)
+          ORDER BY (d.etapa_prazo IS NULL), d.etapa_prazo, d.codigo", $pin) as $d){
+        $vid = $d['vid'] ? (int)$d['vid'] : 0;
+        $et = $d['etapa'] ?: ($vid ? 'aprovacao' : null);
+        $base = array('id'=>(int)$d['id'], 'codigo'=>$d['codigo'], 'titulo'=>$d['titulo'], 'versao'=>$d['vnum'], 'prazo'=>$d['etapa_prazo']);
+        if($et === 'elaboracao' && !$vid) $out[] = $base + array('acao'=>'Elaborar', 'quem'=>$nome($d['elaborador_id']), 'quem_id'=>(int)$d['elaborador_id']);
+        elseif($et === 'consenso' && $vid){
+          $ja = array_map('intval', array_column($db->q("SELECT usuario_id FROM sgi_doc_pareceres WHERE versao_id=? AND etapa='consenso'", array($vid)), 'usuario_id'));
+          foreach(sgi_doc_ids($d['consensadores']) as $c) if(!in_array($c, $ja, true)) $out[] = $base + array('acao'=>'Dar consenso', 'quem'=>$nome($c));
+        } elseif($et === 'aprovacao' && $vid)
+          $out[] = $base + array('acao'=>'Aprovar', 'quem'=>$d['aprovador_id'] ? $nome($d['aprovador_id']) : 'Gestor do SGI');
+      }
+    } else {
+      $def = sgi_mods_def(); $lim = date('Y-m-d', strtotime('+30 days'));
+      $acao = array('aud'=>'Realizar auditoria', 'cal'=>'Calibrar', 'risco'=>'Reavaliar risco', 'oport'=>'Revisar oportunidade', 'forn'=>'Avaliar fornecedor')[$mod];
+      foreach($db->q("SELECT id, modulo, numero, titulo, status, data_ref, responsavel_id FROM sgi_reg WHERE modulo=? AND empresa_id IN $in
+          AND data_ref IS NOT NULL AND data_ref <= ? ORDER BY data_ref", array_merge(array($mod), $pin, array($lim))) as $r){
+        if(!sgi_reg_situacao($r, $def[$mod])) continue;
+        $out[] = array('id'=>(int)$r['id'], 'numero'=>$r['numero'], 'titulo'=>$r['titulo'], 'acao'=>$acao, 'prazo'=>$r['data_ref'], 'quem'=>$nome($r['responsavel_id']));
+      }
+    }
+    return array('itens'=>$out);
+  }
+
   /* ─────────────── OCORRÊNCIAS ─────────────── */
   case 'oc_lista': {
     sgi_exige_modulo($me, 'nc');

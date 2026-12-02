@@ -633,6 +633,9 @@ body.solo .conteudo>*{max-width:none}
 body.solo #docNovo{display:none}
 .pend-cab{display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--borda2);padding-bottom:8px;margin-bottom:12px}
 .pend-cab h2{margin:0;font-size:15px;font-weight:600;flex:1}
+.seg-p{display:inline-flex;border:1px solid var(--borda2);border-radius:8px;padding:2px;gap:2px;background:var(--sup2)}
+.seg-p button{border:0;background:none;border-radius:6px;padding:4px 12px;cursor:pointer;font-size:13px;color:var(--txt2);font-family:inherit}
+.seg-p button[aria-checked="true"]{background:var(--sup);color:var(--azul);font-weight:500;box-shadow:var(--sombra)}
 .busca-p{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:500;color:var(--txt2)}
 .busca-p input{width:220px;height:32px}
 @media(max-width:900px){
@@ -1278,10 +1281,43 @@ function trocarMinhaSenha(){
 }
 
 /* Minhas pendências de um módulo, com busca. */
+/* Início do módulo. O gestor escolhe ver só as dele ou as de todos;
+   em "De todos" cada linha diz com quem a pendência está parada. */
 function telaPendencias(mod){
-  var c = $('conteudo');
-  c.innerHTML = '<div class="pend-cab"><h2>Minhas pendências</h2><label class="busca-p"><span>Buscar</span><input type="search" id="pdBusca" placeholder="Código, título ou pessoa"></label></div>'+
+  var c = $('conteudo'), gestor = S.eu.papel === 'gestor';
+  var todos = gestor && S.pendTodos === true;
+  c.innerHTML = '<div class="pend-cab"><h2>'+(todos ? 'Pendências de todos' : 'Minhas pendências')+'</h2>'+
+    (gestor ? '<div class="seg-p" role="radiogroup" aria-label="De quem"><button type="button" role="radio" data-v="0" aria-checked="'+!todos+'">Só as minhas</button><button type="button" role="radio" data-v="1" aria-checked="'+todos+'">De todos</button></div>' : '')+
+    '<label class="busca-p"><span>Buscar</span><input type="search" id="pdBusca" placeholder="Código, título ou pessoa"></label></div>'+
     '<div class="cartao" id="pdLista"><div class="vazio">Carregando…</div></div>';
+  Array.prototype.forEach.call(c.querySelectorAll('.seg-p button'), function(x){
+    x.onclick = function(){ S.pendTodos = this.getAttribute('data-v') === '1'; telaPendencias(mod); }; });
+  var mostrar = function(h, vazio){
+    $('pdLista').innerHTML = h || '<div class="vazio">'+vazio+'</div>';
+    $('pdBusca').oninput = function(){
+      var q = this.value.trim().toLowerCase();
+      Array.prototype.forEach.call($('pdLista').querySelectorAll('.pend'), function(el){ el.style.display = !q || el.textContent.toLowerCase().indexOf(q) >= 0 ? '' : 'none'; });
+    };
+  };
+  var erro = function(e){ $('pdLista').innerHTML = '<div class="erro-caixa">'+esc(e.message)+'</div>'; };
+  if(todos){
+    api('pendencias_todos', {modulo:mod, empresa:S.empresa}).then(function(r){
+      var h = '';
+      r.itens.forEach(function(x){
+        var q = ' · com '+x.quem;
+        if(mod === 'nc'){
+          if(x.tipo === 'verificar') h += pend('check', 'Verificar eficácia · '+x.numero, x.titulo+q, '', "abrirOc("+x.id+")");
+          else if(x.tipo === 'acao') h += pend('wrench', x.descricao, x.numero+' · '+x.titulo+q, x.prazo, "abrirOc("+x.id+")");
+          else h += pend('flag', x.numero+' · '+x.titulo, rotStatus({status:x.status, tipo:x.oc_tipo})+q, x.prazo, "abrirOc("+x.id+")");
+        } else if(mod === 'doc'){
+          h += pend('file', x.acao+' · '+x.codigo+(x.versao ? ' rev. '+x.versao : ''), x.titulo+q, x.prazo,
+            (x.acao === 'Elaborar' && +x.quem_id === +S.eu.id ? 'abrirElaboracao(' : 'abrirDoc(')+x.id+")");
+        } else h += pend('check', x.acao+' · '+x.numero, x.titulo+q, x.prazo, "abrirReg("+x.id+")");
+      });
+      mostrar(h, 'Nenhuma pendência em aberto.');
+    }).catch(erro);
+    return;
+  }
   api('painel', {empresa:S.empresa}).then(function(p){
     var m = p.minhas, h = '';
     if(mod === 'nc'){
@@ -1294,12 +1330,8 @@ function telaPendencias(mod){
       m.aprovar.forEach(function(d){ h += pend('file', d.acao+' · '+d.codigo+(d.versao ? ' rev. '+d.versao : ''), d.titulo, d.prazo, (d.acao === 'Elaborar' ? 'abrirElaboracao(' : 'verDoc(')+d.id+")"); });
       m.ciencia.forEach(function(d){ h += pend('eye', 'Ler e dar ciência: '+d.codigo, d.titulo+' · rev. '+d.versao_vigente, '', "verDoc("+d.id+")"); });
     }
-    $('pdLista').innerHTML = h || '<div class="vazio">Nenhuma pendência com você.</div>';
-    $('pdBusca').oninput = function(){
-      var q = this.value.trim().toLowerCase();
-      Array.prototype.forEach.call($('pdLista').querySelectorAll('.pend'), function(el){ el.style.display = !q || el.textContent.toLowerCase().indexOf(q) >= 0 ? '' : 'none'; });
-    };
-  }).catch(function(e){ $('pdLista').innerHTML = '<div class="erro-caixa">'+esc(e.message)+'</div>'; });
+    mostrar(h, 'Nenhuma pendência com você.');
+  }).catch(erro);
 }
 
 $('filtroEmpresa').onchange = function(){ S.empresa = this.value; try { sessionStorage.setItem('sgi_emp', S.empresa); } catch(e){} recarregar(); };
