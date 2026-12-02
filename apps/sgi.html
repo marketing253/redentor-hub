@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SGI Redentor</title>
+<link rel="icon" type="image/svg+xml" href="sgi-icon.svg"><link rel="icon" type="image/png" sizes="32x32" href="sgi-icon-32.png"><link rel="apple-touch-icon" href="sgi-icon-180.png"><meta name="theme-color" content="#1B1F3B">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -963,7 +964,7 @@ tbody tr{transition:background-color .15s var(--ease)}
 var API = '../sgi.php';
 var S = { eu:null, empresas:[], usuarios:[], L:null, hoje:'', aba:'painel', empresa:'',
           filtros:{ oc:{tipo:'', status:'ativas', texto:'', meu:false}, ac:{status:'pendente', meu:false},
-                    doc:{status:'ativos', texto:'', tipo:'', origem:'', validade:''}, ind:{ano:new Date().getFullYear(), vista:'graf', fora:false} } };
+                    doc:{status:'vigente', texto:'', tipo:'', origem:'', validade:''}, ind:{ano:new Date().getFullYear(), vista:'graf', fora:false} } };
 
 function $(id){ return document.getElementById(id); }
 function esc(s){ return s == null ? '' : String(s).replace(/[&<>"']/g, function(c){
@@ -1781,8 +1782,11 @@ function telaAcoes(){
 
 /* ═════════ DOCUMENTOS ═════════ */
 function telaDocumentos(){
+  /* Consulta é só do que foi publicado. Rascunho e revisão em andamento
+     ficam no Início, como pendência de quem precisa agir, até publicar. */
   var f = S.filtros.doc, c = $('conteudo'), membro = nivel() >= 2;
-  c.innerHTML = '<div class="barra">'+(membro ? '<select id="docSt">'+opcoes([['ativos','Vigentes e rascunhos'],['vigente','Vigentes'],['rascunho','Rascunhos'],['obsoleto','Obsoletos'],['todos','Todos']], f.status)+'</select>' : '')+
+  if(f.status !== 'obsoleto') f.status = 'vigente';
+  c.innerHTML = '<div class="barra">'+(membro ? '<select id="docSt" aria-label="Situação">'+opcoes([['vigente','Publicados'],['obsoleto','Obsoletos']], f.status)+'</select>' : '')+
     '<select id="docTipo" aria-label="Tipo">'+opcoes(S.L.tipos_documento, f.tipo, 'Todos os tipos')+'</select>'+
     (f.tipo === 'Documento externo' ? '<select id="docOrig" aria-label="Órgão emissor">'+opcoes(S.docOrigens || [], f.origem, 'Todos os órgãos')+'</select>'+
       '<select id="docVal" aria-label="Validade">'+opcoes([['vencida','Validade vencida'],['vencendo','Vence em 30 dias'],['em_dia','Em dia ou sem validade']], f.validade, 'Qualquer validade')+'</select>' : '')+
@@ -1803,7 +1807,7 @@ function carregarDocs(){
     var novas = JSON.stringify(r.origens || []) !== JSON.stringify(S.docOrigens || []);
     S.docOrigens = r.origens || [];
     if(ext && novas && $('docOrig')) $('docOrig').innerHTML = opcoes(S.docOrigens, f.origem, 'Todos os órgãos');
-    if(!r.itens.length){ $('docLista').innerHTML = '<div class="cartao vazio">Nenhum documento encontrado.'+(nivel() >= 2 ? '<br><br>Cadastre o primeiro POP, instrução ou formulário pelo botão <b>+ Novo documento</b>.' : '')+'</div>'; return; }
+    if(!r.itens.length){ $('docLista').innerHTML = '<div class="cartao vazio">Nenhum documento publicado encontrado.'+(nivel() >= 2 ? '<br><br>Documento em elaboração, consenso ou aprovação fica no <b>Início</b> até ser publicado.' : '')+'</div>'; return; }
     $('docLista').innerHTML = '<div class="tab-wrap"><table><thead><tr><th>Código</th><th>Título</th><th>'+(ext ? 'Órgão emissor' : 'Tipo')+'</th><th>Aplica-se a</th><th>Revisão</th><th>Situação</th><th>'+(ext ? 'Validade' : 'Revisar até')+'</th></tr></thead><tbody>'+
       r.itens.map(function(d){
         var rv = d.status === 'vigente' && d.revisar_em && d.revisar_em < S.hoje;
