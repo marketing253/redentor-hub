@@ -491,6 +491,10 @@ confere('gestor não aprova no lugar do aprovador', erro(2, 'doc_versao_decidir'
 api(8, 'doc_versao_decidir', array('id'=>$vid, 'aprovar'=>1));
 $x = api(10, 'doc_detalhe', array('id'=>$fd));
 confere('aprovado fica vigente e sai do fluxo', $x['documento']['status'] === 'vigente' && $x['documento']['etapa'] === null && (int)$x['documento']['versao_vigente'] === 2);
+$regCons = array_values(array_filter(api(8, 'doc_detalhe', array('id'=>$fd))['pareceres'], function($p) use ($vid){ return (int)$p['versao_id'] === (int)$vid && $p['etapa'] === 'consenso' && $p['decisao'] === 'aceito'; }));
+$vAprov = array_values(array_filter(api(8, 'doc_detalhe', array('id'=>$fd))['versoes'], function($v) use ($vid){ return (int)$v['id'] === (int)$vid; }))[0];
+confere('fica registrado quem consentiu e a hora, e quem aprovou e a hora', count($regCons) === 2 && $regCons[0]['nome'] && preg_match('/^\d{4}-\d\d-\d\d \d\d:\d\d/', $regCons[1]['em'])
+  && (int)$vAprov['decidido_por'] === 8 && preg_match('/^\d{4}-\d\d-\d\d \d\d:\d\d/', $vAprov['decidido_em']));
 confere('pareceres guardados', count(api(8, 'doc_detalhe', array('id'=>$fd))['pareceres']) === 4);
 
 echo "Documento restrito\n";

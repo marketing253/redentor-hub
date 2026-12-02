@@ -263,6 +263,16 @@ html[data-tema="escuro"] .parada.gargalo b{color:var(--info)}
 .acx-tab th{font-weight:500;color:var(--txt2);background:var(--sup2);position:sticky;top:0}
 .acx-tab .c{text-align:center;width:88px}
 .acx-tab tr:last-child td{border-bottom:none}
+.reg-fluxo{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:2px}
+.reg-fluxo li{display:grid;grid-template-columns:22px minmax(0,1fr) auto;grid-template-areas:"i b t" ". s s";gap:2px 8px;align-items:center;font-size:13px;padding:6px 0;border-bottom:1px dashed var(--borda)}
+.reg-fluxo li>i{grid-area:i} .reg-fluxo li>b{grid-area:b} .reg-fluxo li>time{grid-area:t} .reg-fluxo li>span{grid-area:s;font-size:12.5px}
+.reg-fluxo li:last-child{border-bottom:0}
+.reg-fluxo i{font-style:normal;width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:11px;background:var(--sup2);color:var(--txt3)}
+.reg-fluxo li.ok i{background:var(--ok-bg);color:var(--ok)} .reg-fluxo li.nao i{background:var(--ruim-bg);color:var(--ruim)}
+.reg-fluxo li.nao span{color:var(--ruim)} .reg-fluxo li.esp{color:var(--txt3)} .reg-fluxo li.esp b{font-weight:400}
+.reg-fluxo b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.reg-fluxo span{color:var(--txt2)}
+.reg-fluxo time{font-family:var(--mono);font-size:12px;color:var(--txt3);white-space:nowrap}
 .cons-lista{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 
 /* Módulos novos: matriz probabilidade × impacto e níveis */
@@ -395,6 +405,20 @@ html[data-tema="escuro"] .passo.agora::before{background:var(--info);border-colo
 .jd-prazo{display:flex;align-items:center;gap:8px;flex-wrap:wrap;position:relative}
 .jd-prazo input[type=number]{width:76px}
 .jd-data{position:absolute;left:0;bottom:0;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0}
+.jd-cab{background:var(--sup2);margin:-20px -24px 20px;padding:18px 24px 0;border-bottom:1px solid var(--borda);position:relative}
+.jd-id{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-bottom:14px}
+.jd-id .placa{font-size:15px}
+.jd-rev{display:inline-flex;align-items:center;gap:4px;font-family:var(--mono);font-size:13px;color:var(--txt2)}
+.jd-rev input{width:72px;padding:4px 6px;font-family:var(--mono)}
+.jd-tt{font-size:17px;color:var(--txt2)}
+.jd-det{margin:0 -24px;border-top:1px solid var(--borda)}
+.jd-det summary{list-style:none;cursor:pointer;font-size:12px;color:var(--txt3);text-align:center;padding:4px 0}
+.jd-det summary::-webkit-details-marker{display:none}
+.jd-det summary::after{content:' ▾'}
+.jd-det[open] summary::after{content:' ▴'}
+.jd-det .def{padding:8px 24px 16px}
+.jd-arq{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+@media(max-width:760px){ .jd-cab{margin:-20px -16px 16px;padding:14px 16px 0} .jd-det{margin:0 -16px} }
 .jd-mais{margin-top:16px;border-top:1px solid var(--borda);padding-top:12px}
 .jd-mais summary{cursor:pointer;font-size:13px;color:var(--txt2);font-weight:500;margin-bottom:10px}
 .jd-etapas{list-style:none;margin:0;padding:24px 18px;background:var(--sup2);border-left:1px solid var(--borda);border-radius:0 0 0 0;display:flex;flex-direction:column;gap:26px;position:relative}
@@ -1266,7 +1290,7 @@ function telaPendencias(mod){
     } else if(MOD_NOVOS.indexOf(mod) >= 0){
       (m.registros || []).filter(function(x){ return x.modulo === mod; }).forEach(function(x){ h += pend('check', x.acao+' · '+x.numero, x.titulo, x.prazo, "abrirReg("+x.id+")"); });
     } else {
-      m.aprovar.forEach(function(d){ h += pend('file', d.acao+' · '+d.codigo+(d.versao ? ' rev. '+d.versao : ''), d.titulo, d.prazo, (d.acao === 'Elaborar' ? 'abrirDoc(' : 'verDoc(')+d.id+")"); });
+      m.aprovar.forEach(function(d){ h += pend('file', d.acao+' · '+d.codigo+(d.versao ? ' rev. '+d.versao : ''), d.titulo, d.prazo, (d.acao === 'Elaborar' ? 'abrirElaboracao(' : 'verDoc(')+d.id+")"); });
       m.ciencia.forEach(function(d){ h += pend('eye', 'Ler e dar ciência: '+d.codigo, d.titulo+' · rev. '+d.versao_vigente, '', "verDoc("+d.id+")"); });
     }
     $('pdLista').innerHTML = h || '<div class="vazio">Nenhuma pendência com você.</div>';
@@ -1332,7 +1356,7 @@ function telaPainel(){
     /* Com você: tudo que espera a pessoa, por urgência. */
     var itens = [];
     var add = function(ic, t, d, prazo, fn){ itens.push({ic:ic, t:t, d:d, prazo:prazo || '', fn:fn}); };
-    m.aprovar.forEach(function(d){ add('file', d.acao+' · '+d.codigo+(d.versao ? ' rev. '+d.versao : ''), d.titulo, d.prazo, (d.acao === 'Elaborar' ? 'abrirDoc(' : 'verDoc(')+d.id+')'); });
+    m.aprovar.forEach(function(d){ add('file', d.acao+' · '+d.codigo+(d.versao ? ' rev. '+d.versao : ''), d.titulo, d.prazo, (d.acao === 'Elaborar' ? 'abrirElaboracao(' : 'verDoc(')+d.id+')'); });
     m.verificar.forEach(function(o){ add('check', 'Verificar eficácia · '+o.numero, o.titulo, '', 'abrirOc('+o.id+')'); });
     m.acoes.forEach(function(a){ add('wrench', a.descricao, 'Ação da '+a.numero+' · '+a.titulo, a.prazo, 'abrirOc('+a.ocorrencia_id+')'); });
     m.ocorrencias.forEach(function(o){ add('flag', o.numero+' · '+o.titulo, 'Você é o responsável · '+rotStatus(o), o.prazo, 'abrirOc('+o.id+')'); });
@@ -1906,7 +1930,10 @@ function formDoc(d, depois){
         restrito:restr ? 1 : 0, acesso:restr ? lerAcesso() : null, ignorar_parecido:b.getAttribute('data-ignorar') ? 1 : 0}), function(r){
           if(avisoParecido(r, b, 'Gravar mesmo assim', function(x){ return '<span class="placa">'+esc(x.codigo)+'</span> '+esc(x.titulo)+' · '+esc({rascunho:'rascunho', vigente:'vigente', obsoleto:'obsoleto'}[x.status] || x.status); })) return;
           fecharModal(); avisar('Documento gravado'+(r.codigo && novo ? ' como '+r.codigo : '')+'.'); if(S.aba === 'documentos') carregarDocs(); abrirDoc(r.id);
-          if(novo && (!elab || +elab === S.eu.id)) setTimeout(function(){ formVersao({id:r.id, codigo:r.codigo || val('dCod'), proxima_revisao:+val('dRevN')}); }, 300);
+          /* Elaborador é quem cadastrou: a elaboração abre em seguida.
+             Outra pessoa: vira pendência dela ("Com você"). */
+          if(novo && (!elab || +elab === S.eu.id)) setTimeout(function(){ formVersao({id:r.id}); }, 300);
+          else if(novo) setTimeout(function(){ avisar('Documento gravado como '+r.codigo+'. A elaboração ficou com '+((S.usuarios || []).filter(function(u){ return +u.id === +elab; })[0] || {nome:'o elaborador'}).nome+'.'); }, 300);
         });
     }},
     {t:'Excluir', cls:'perigo-l', fn:function(){ if(podeExcluir) excluirRascunho(d); }},
@@ -2148,6 +2175,28 @@ function desenharDoc(r){
     };
   });
 }
+/* Registro de uma revisão: quem elaborou, cada consensador com a decisão
+   e a hora, e quem aprovou. Quem ainda não respondeu aparece aguardando. */
+function registroFluxo(r, v){
+  var fx = r.fluxo, pv = r.pareceres.filter(function(x){ return +x.versao_id === +v.id; });
+  var linha = function(ic, quem, oque, quando, cls){
+    return '<li class="'+(cls || '')+'"><i>'+ic+'</i><b>'+esc(quem)+'</b><span>'+oque+'</span><time>'+(quando ? dth(quando) : '')+'</time></li>'; };
+  var h = linha('1', v.enviado_por_nome || '—', 'elaborou e enviou a rev. '+v.versao, v.enviado_em, 'ok');
+  var consIds = fx.consensadores.map(function(c){ return +c.id; });
+  var consP = pv.filter(function(x){ return x.etapa === 'consenso'; });
+  fx.consensadores.forEach(function(c){
+    var x = consP.filter(function(p){ return +p.usuario_id === +c.id; })[0];
+    h += x ? linha('2', c.nome, x.decisao === 'aceito' ? 'de acordo' : 'devolveu para ajuste', x.em, x.decisao === 'aceito' ? 'ok' : 'nao')
+           : linha('2', c.nome, v.status === 'pendente' ? 'aguardando o consenso' : 'não respondeu', null, 'esp');
+  });
+  /* Parecer de quem deixou de ser consensador depois */
+  consP.filter(function(x){ return consIds.indexOf(+x.usuario_id) < 0; }).forEach(function(x){
+    h += linha('2', x.nome, x.decisao === 'aceito' ? 'de acordo' : 'devolveu para ajuste', x.em, x.decisao === 'aceito' ? 'ok' : 'nao'); });
+  if(v.status === 'aprovada' || v.status === 'substituida') h += linha('3', v.decidido_por_nome || '—', 'aprovou e publicou', v.decidido_em, 'ok');
+  else if(v.status === 'reprovada' && !consP.some(function(x){ return x.decisao === 'devolvido'; })) h += linha('3', v.decidido_por_nome || '—', 'devolveu na aprovação', v.decidido_em, 'nao');
+  else if(v.status === 'pendente') h += linha('3', fx.aprovador || 'Gestor do SGI', 'aprovador final'+(r.documento.etapa === 'aprovacao' ? ' · aguardando' : ' · depois do consenso'), null, 'esp');
+  return '<ol class="reg-fluxo">'+h+'</ol>';
+}
 /* As cinco etapas, quem está em cada uma e o que é comigo agora. */
 function cartaoEtapas(d, r){
   var fx = r.fluxo, idx = {elaboracao:1, consenso:2, aprovacao:3}[d.etapa];
@@ -2160,11 +2209,9 @@ function cartaoEtapas(d, r){
     '<div class="etapas">'+paradas.map(function(p, i){
       return '<div class="parada'+(i < idx ? ' feita' : (i === idx ? ' atual' : ''))+'"><i></i><span>'+p[0]+'</span>'+(p[1] ? '<small>'+esc(p[1])+'</small>' : '')+'</div>';
     }).join('')+'</div>';
-  if(cons.length && (d.etapa === 'consenso' || d.etapa === 'aprovacao')){
-    h += '<div class="cons-lista">'+cons.map(function(c){
-      var x = deu(c.id);
-      return x ? selo(x.decisao === 'aceito' ? 'concluida' : 'vencida', c.nome+(x.decisao === 'aceito' ? ' · de acordo' : ' · devolveu')) : selo('cancelada', c.nome+' · aguardando');
-    }).join('')+'</div>';
+  if(vp && (d.etapa === 'consenso' || d.etapa === 'aprovacao')){
+    var vpen = r.versoes.filter(function(v){ return +v.id === +vp; })[0];
+    if(vpen) h += registroFluxo(r, vpen);
   }
   var mv = fx.minha_vez, bt = '';
   if(mv === 'Elaborar') bt = '<button class="btn pri" id="btElaborar">Anexar arquivo</button>';
@@ -2213,12 +2260,7 @@ function abrirVisor(r, vid){
   var pv = r.pareceres.filter(function(x){ return +x.versao_id === +v.id; });
   var h = '<div class="bloco"><h4>O que mudou nesta revisão</h4><div>'+esc(v.alteracao || '—')+'</div>'+
     '<div class="mudo peq" style="margin-top:6px">Enviada por '+esc(v.enviado_por_nome || '—')+' em '+dth(v.enviado_em)+'</div></div>';
-  if(pendente && fx.consensadores.length){
-    h += '<div class="bloco"><h4>Consenso</h4>'+fx.consensadores.map(function(c){
-      var x = pv.filter(function(p){ return p.etapa === 'consenso' && +p.usuario_id === +c.id; })[0];
-      return '<div class="par">'+(x ? selo(x.decisao === 'aceito' ? 'concluida' : 'vencida', x.decisao === 'aceito' ? 'de acordo' : 'devolveu') : selo('cancelada', 'aguardando'))+' '+esc(c.nome)+'</div>';
-    }).join('')+'<div class="par mudo">Aprovação: '+esc(fx.aprovador || 'Gestor do SGI')+'</div></div>';
-  }
+  h += '<div class="bloco"><h4>Registro desta revisão</h4>'+registroFluxo(r, v)+'</div>';
   var comTexto = pv.filter(function(p){ return p.texto; });
   if(comTexto.length || (!pendente && v.parecer)){
     h += '<div class="bloco"><h4>Pareceres</h4>'+(comTexto.length ? comTexto.map(function(p){
@@ -2320,21 +2362,58 @@ function limparHtml(html){
   var box = document.createElement('div'); box.appendChild(t.content); return box.innerHTML;
 }
 
-function formVersao(d){
-  modal('Enviar revisão · '+d.codigo,
-    '<div class="grade" style="grid-template-columns:150px 1fr"><label class="campo"><span>Número da revisão</span><input type="number" id="vRev" min="1" max="9999" step="1" value="'+(+d.proxima_revisao || 1)+'"></label>'+
-    '<label class="campo"><span>Arquivo</span><input type="file" id="vArq" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.txt,.csv,.jpg,.jpeg,.png"></label></div>'+
-    '<div class="mudo peq" style="margin:-4px 0 10px">Já vem com a próxima revisão. Documento que já existia fora do SGI? Coloque a revisão em que ele está (ex.: 15).</div>'+
-    '<label class="campo"><span>O que mudou nesta revisão</span><textarea id="vAlt" placeholder="Ex.: emissão inicial; inclusão do item 4.2 sobre extintor"></textarea></label>'+
-    '<div class="mudo peq">'+(d.consensadores && d.consensadores.length ? 'A revisão segue para o consenso e depois para a aprovação.' : 'A revisão segue para a aprovação.')+' Prefira PDF para a versão final.</div>',
-    [{t:'Cancelar', fn:fecharModal}, {t:'Enviar', cls:'pri', fn:function(b){
-      var f = $('vArq').files[0]; if(!f){ avisar('Escolha o arquivo.', true); return; }
+/* ═════════ Elaboração · envio do arquivo ═════════
+   Segunda etapa, na mesma moldura do cadastro: código, revisão e título
+   no topo, as etapas na lateral, o arquivo e o que mudou. Abre sozinha
+   para quem cadastrou sendo o elaborador; para os outros, vira pendência. */
+function formVersao(d0){
+  api('doc_detalhe', {id:d0.id}).then(function(r){ janelaElaboracao(r); }).catch(falha);
+}
+function janelaElaboracao(r){
+  var d = r.documento, fx = r.fluxo || {};
+  var ult = +d.ultima_revisao || 0, rev = +d.proxima_revisao || ult + 1 || 1;
+  var cat = (S.L.categorias || []).filter(function(c){ return c.nome === d.tipo; })[0];
+  var ast = '<b class="obr" aria-hidden="true">*</b>';
+  var et = d.etapa === 'elaboracao' || !d.etapa ? 1 : etapaJd(d);
+  var proxima = (d.consensadores || []).length ? 'consenso' : 'aprovação';
+  var det = [['Categoria', cat ? cat.rotulo : d.tipo], ['Processo', d.processo || '—'],
+    ['Elaborador', fx.elaborador || '—'], ['Prazo da elaboração', d.etapa === 'elaboracao' && d.etapa_prazo ? dt(d.etapa_prazo) : '—'],
+    ['Consensadores', (fx.consensadores || []).map(function(c){ return c.nome; }).join(', ') || '—'],
+    ['Aprovador', fx.aprovador || 'Gestor do SGI']];
+  modal('Elaboração · envio do arquivo',
+    '<div class="jd"><div class="jd-main">'+
+    '<div class="jd-cab"><div class="jd-id"><span class="placa">'+esc(d.codigo)+'</span><span class="jd-rev">rev.'+
+      '<input type="number" id="vRev" min="'+(ult + 1)+'" max="9999" step="1" value="'+rev+'" aria-label="Número da revisão" title="Número da revisão"></span>'+
+      '<span class="jd-tt">'+esc(d.titulo)+'</span></div>'+
+      '<details class="jd-det"><summary>detalhes</summary><dl class="def">'+det.map(function(x){ return '<dt>'+x[0]+'</dt><dd>'+esc(x[1])+'</dd>'; }).join('')+'</dl></details></div>'+
+    '<p class="mudo" style="margin:4px 0 16px">Depois de elaborar o documento, salve e insira aqui para enviar à próxima etapa ('+proxima+').</p>'+
+    '<input type="file" id="vArq" hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.txt,.csv,.jpg,.jpeg,.png">'+
+    '<div class="jd-arq"><button type="button" class="btn pri" id="vEscolher">'+IC('clip')+' Inserir arquivo</button><span class="mudo peq" id="vNome">Nenhum arquivo escolhido. Prefira PDF para a versão final.</span></div>'+
+    '<label class="campo" style="max-width:460px;margin-top:20px"><span>Alterações da revisão'+ast+'</span><textarea id="vAlt">'+(ult ? '' : 'Revisão inicial')+'</textarea></label>'+
+    '</div>'+
+    '<ol class="jd-etapas" aria-label="Etapas do documento">'+ETAPAS_JD.map(function(t, i){
+      return '<li class="'+(i < et ? 'feito' : i === et ? 'agora' : '')+'"'+(i === et ? ' aria-current="step"' : '')+'><i>'+(i + 1)+'</i>'+t+'</li>'; }).join('')+'</ol>'+
+    '</div>',
+    [{t:'Finalizar etapa', cls:'pri', fn:function(b){
+      var f = $('vArq').files[0]; if(!f){ avisar('Insira o arquivo.', true); return; }
       if(f.size > 25*1048576){ avisar('Arquivo acima de 25 MB.', true); return; }
+      if(!val('vAlt')){ avisar('Diga quais foram as alterações da revisão.', true); return; }
       var rv = val('vRev'); if(!/^\d+$/.test(rv) || +rv < 1){ avisar('Informe o número da revisão.', true); return; }
       var fd = new FormData(); fd.append('documento_id', d.id); fd.append('revisao', rv); fd.append('alteracao', val('vAlt')); fd.append('arquivo', f);
-      executar(b, api('doc_versao_enviar', fd), function(r){ fecharModal(); avisar('Revisão '+r.versao+' enviada para '+(r.etapa === 'consenso' ? 'consenso.' : 'aprovação.')); abrirDoc(d.id); if(S.aba === 'documentos') carregarDocs(); });
-    }}]);
+      executar(b, api('doc_versao_enviar', fd), function(x){ fecharModal(); avisar('Revisão '+x.versao+' enviada para '+(x.etapa === 'consenso' ? 'o consenso.' : 'a aprovação.')); abrirDoc(d.id); if(S.aba === 'documentos') carregarDocs(); });
+    }},
+    {t:'Fechar', cls:'jd-canc', fn:fecharModal}]);
+  $('modalR').classList.add('jd-rodape');
+  $('modalF').querySelector('.modal').style.maxWidth = '980px';
+  $('vEscolher').onclick = function(){ $('vArq').click(); };
+  $('vArq').onchange = function(){
+    var f = this.files[0];
+    $('vNome').textContent = f ? f.name+' · '+kb(f.size) : 'Nenhum arquivo escolhido.';
+    $('vNome').classList.toggle('mudo', !f);
+    $('vEscolher').lastChild.textContent = f ? ' Trocar arquivo' : ' Inserir arquivo';
+  };
 }
+function abrirElaboracao(id){ formVersao({id:id}); }
 
 /* ═════════ INDICADORES ═════════ */
 function telaIndicadores(){
