@@ -2129,8 +2129,17 @@ function desenharDoc(r){
       (pd.baixar ? '<a class="btn" href="'+API+'?action=baixar&tipo=versao&baixar=1&id='+vig.id+'">Baixar</a>' : '')+
       (+d.exige_ciencia ? (r.li ? '<span class="selo s-vigente" style="align-self:center">✓ Você deu ciência</span>' : '<button class="btn ok" id="btCiencia">Li e estou ciente</button>') : '')+'</div>'+
       '<div class="mudo peq" style="margin-top:8px">'+esc(vig.nome_original)+' · '+kb(vig.bytes)+' · aprovada por '+esc(vig.decidido_por_nome || '—')+' em '+dth(vig.decidido_em)+'</div></div>';
-  } else if(d.status !== 'obsoleto'){
+  } else if(d.status !== 'obsoleto' && !fx.versao_pendente){
     h += '<div class="cartao"><div class="mudo">Ainda não há versão aprovada deste documento.</div></div>';
+  }
+  /* Revisão em consenso ou aprovação: o arquivo fica à mão em qualquer
+     uma das duas etapas, para quem participa e para quem acompanha. */
+  var vpen = fx.versao_pendente && r.versoes.filter(function(v){ return +v.id === +fx.versao_pendente; })[0];
+  if(vpen && (membro || envolvido)){
+    h = '<div class="cartao" style="border-left:4px solid var(--alerta)"><h3>Em '+esc(d.etapa === 'consenso' ? 'consenso' : 'aprovação')+' · rev. '+vpen.versao+'</h3>'+
+      '<div class="botoes"><button class="btn pri" data-visor="'+vpen.id+'">'+IC('eye')+' Visualizar o arquivo</button>'+
+      (pd.baixar ? '<a class="btn" href="'+API+'?action=baixar&tipo=versao&baixar=1&id='+vpen.id+'">Baixar</a>' : '')+'</div>'+
+      '<div class="mudo peq" style="margin-top:8px">'+esc(vpen.nome_original)+' · '+kb(vpen.bytes)+' · enviado por '+esc(vpen.enviado_por_nome || '—')+' em '+dth(vpen.enviado_em)+'</div></div>' + h;
   }
   if(envolvido || d.etapa) h = cartaoEtapas(d, r) + h;
   var bt = '';
@@ -2254,7 +2263,7 @@ function cartaoEtapas(d, r){
   else if(mv === 'Dar consenso' || mv === 'Aprovar') bt = '<button class="btn pri" data-visor="'+vp+'">'+IC('eye')+' Revisar o arquivo</button>';
   if(!bt && r.pode.recolher) bt = '<button class="btn" data-visor="'+vp+'">'+IC('eye')+' Ver o que enviei</button><button class="btn perigo" id="btRecolher">Recolher revisão</button>';
   if(bt) h += '<div class="agora" style="margin-top:12px"><div><b>'+(mv ? 'Com você' : 'Revisão enviada por você')+'</b><div class="mudo peq">'+
-    ({Elaborar:'Anexe o arquivo e diga o que mudou nesta revisão.', 'Dar consenso':'Leia o arquivo e diga se está de acordo ou o que precisa mudar.', Aprovar:'Leia o arquivo. Ao aprovar, a revisão é publicada e passa a valer.'}[mv])+
+    ({Elaborar:'Anexe o arquivo e diga o que mudou nesta revisão.', 'Dar consenso':'Leia o arquivo e diga se está de acordo ou o que precisa mudar.', Aprovar:'Leia o arquivo. Ao aprovar, a revisão é publicada e passa a valer.'}[mv] || '')+
     (mv ? '' : 'Ninguém deu parecer ainda. Se enviou o arquivo errado, recolha e envie outro.')+
     '</div></div><div class="botoes">'+bt+'</div></div>';
   return h + '</div>';
