@@ -1057,6 +1057,63 @@ confere('conta desativada não entra pelo link', sgi_app_entrada_usar($db, $te) 
 $db->q("UPDATE sgi_usuarios SET ativo=1 WHERE id=2");
 confere('app pode pedir o link', sgi_app_pode('app_abrir'));
 
+echo "Avisos do Windows (push do navegador)\n";
+$GLOBALS['sgi_push_teste'] = array();
+$ep = 'https://push.exemplo.com/assinatura/'.str_repeat('a', 40);
+$sub = array('endpoint'=>$ep, 'keys'=>array('p256dh'=>str_repeat('B', 87), 'auth'=>str_repeat('C', 22)));
+confere('assinatura inválida é recusada', $er(function() use ($db){ sgi_push_acao($db, 2, 'push_assinar', array('endpoint'=>'http://x', 'keys'=>array())); }) !== null);
+sgi_push_acao($db, 2, 'push_assinar', $sub);
+confere('assinatura gravada', (int)$db->valor("SELECT usuario_id FROM sgi_push_subs WHERE endpoint=?", array($ep)) === 2);
+confere('sem pendência nova, nenhum aviso', sgi_push_rodada($db)['enviados'] === 0 && !$GLOBALS['sgi_push_teste']);
+$rp = api(1, 'reg_salvar', array('modulo'=>'agd', 'empresa_id'=>$A, 'titulo'=>'Reunião do aviso push', 'data_ref'=>date('Y-m-d', strtotime('+6 days')),
+  'responsavel_id'=>1, 'dados'=>array('hora_ini'=>'08:00', 'hora_fim'=>'09:00', 'pessoas'=>array(2))));
+$rr = sgi_push_rodada($db);
+$av = $GLOBALS['sgi_push_teste'];
+confere('pendência nova vira um aviso', $rr['enviados'] === 1 && count($av) === 1 && $av[0][0] === $ep
+  && strpos($av[0][1]['title'], 'Convite para reunião') === 0 && strpos($av[0][1]['body'], 'Reunião do aviso push') === 0
+  && strpos($av[0][1]['body'], 'Data: ') !== false && $av[0][1]['url'] === '/apps/sgi.html');
+$GLOBALS['sgi_push_teste'] = array();
+confere('o mesmo aviso não sai duas vezes', sgi_push_rodada($db)['enviados'] === 0);
+for($i = 1; $i <= 4; $i++) api(1, 'reg_salvar', array('modulo'=>'aud', 'empresa_id'=>$A, 'titulo'=>'Auditoria push '.$i, 'data_ref'=>date('Y-m-d', strtotime('+3 days')), 'responsavel_id'=>2));
+sgi_push_rodada($db);
+confere('mais de 3 novas viram um resumo', count($GLOBALS['sgi_push_teste']) === 1 && $GLOBALS['sgi_push_teste'][0][1]['title'] === '4 pendências novas no SGI');
+confere('rodada pelo sino espera o intervalo', !sgi_push_vez($db, 'painel') && sgi_push_vez($db, 'reg_salvar') && !sgi_push_vez($db, 'doc_lista'));
+sgi_push_acao($db, 3, 'push_assinar', $sub);
+confere('navegador que troca de pessoa passa a avisar a nova', (int)$db->valor("SELECT COUNT(*) FROM sgi_push_subs WHERE endpoint=?", array($ep)) === 1
+  && (int)$db->valor("SELECT usuario_id FROM sgi_push_subs WHERE endpoint=?", array($ep)) === 3);
+sgi_push_acao($db, 3, 'push_sair', array('endpoint'=>$ep));
+confere('desativar apaga a assinatura', !(int)$db->valor("SELECT COUNT(*) FROM sgi_push_subs"));
+unset($GLOBALS['sgi_push_teste']);
+if(extension_loaded('openssl')){
+  $b64e = function($d){ return rtrim(strtr(base64_encode($d), '+/', '-_'), '='); };
+  $b64d = function($x){ return base64_decode(strtr($x, '-_', '+/')); };
+  /* O navegador: par de chaves e segredo da assinatura. */
+  $ua = openssl_pkey_new(array('curve_name'=>'prime256v1', 'private_key_type'=>OPENSSL_KEYTYPE_EC));
+  $ud = openssl_pkey_get_details($ua); $uaPub = "\x04".str_pad($ud['ec']['x'], 32, "\0", STR_PAD_LEFT).str_pad($ud['ec']['y'], 32, "\0", STR_PAD_LEFT);
+  $auth = random_bytes(16); $msg = json_encode(array('title'=>'Aprovar · PQ-0001', 'body'=>'Teste de acentuação ç ã'), JSON_UNESCAPED_UNICODE);
+  $body = sgi_push_cifrar($b64e($uaPub), $b64e($auth), $msg);
+  /* Decifra como o navegador (RFC 8291). */
+  $salt = substr($body, 0, 16); $idlen = ord($body[20]); $asPub = substr($body, 21, $idlen); $ct = substr($body, 21 + $idlen);
+  $asKey = openssl_pkey_get_public("-----BEGIN PUBLIC KEY-----\n".chunk_split(base64_encode(hex2bin('3059301306072a8648ce3d020106082a8648ce3d030107034200').$asPub), 64, "\n")."-----END PUBLIC KEY-----\n");
+  $sh = openssl_pkey_derive($asKey, $ua);
+  $hk = function($ikm, $info, $len){ $t = ''; $o = ''; for($i = 1; strlen($o) < $len; $i++){ $t = hash_hmac('sha256', $t.$info.chr($i), $ikm, true); $o .= $t; } return substr($o, 0, $len); };
+  $ikm = $hk(hash_hmac('sha256', $sh, $auth, true), "WebPush: info\x00".$uaPub.$asPub, 32);
+  $prk = hash_hmac('sha256', $ikm, $salt, true);
+  $pt = openssl_decrypt(substr($ct, 0, -16), 'aes-128-gcm', $hk($prk, "Content-Encoding: aes128gcm\x00", 16), OPENSSL_RAW_DATA, $hk($prk, "Content-Encoding: nonce\x00", 12), substr($ct, -16));
+  confere('aviso cifrado abre no navegador (RFC 8291)', $pt === $msg."\x02");
+  /* Assinatura VAPID confere com a chave pública. */
+  $vk = openssl_pkey_new(array('curve_name'=>'prime256v1', 'private_key_type'=>OPENSSL_KEYTYPE_EC));
+  $vd = openssl_pkey_get_details($vk);
+  $vv = array('public'=>$b64e("\x04".str_pad($vd['ec']['x'], 32, "\0", STR_PAD_LEFT).str_pad($vd['ec']['y'], 32, "\0", STR_PAD_LEFT)),
+    'private'=>$b64e(str_pad($vd['ec']['d'], 32, "\0", STR_PAD_LEFT)), 'subject'=>'mailto:teste@exemplo.com');
+  $jwt = sgi_push_jwt('https://push.exemplo.com', $vv);
+  list($h, $c, $sg) = explode('.', $jwt); $raw = $b64d($sg);
+  $int = function($x){ $x = ltrim($x, "\x00"); if(ord($x[0]) > 127) $x = "\x00".$x; return "\x02".chr(strlen($x)).$x; };
+  $der = $int(substr($raw, 0, 32)).$int(substr($raw, 32)); $der = "\x30".chr(strlen($der)).$der;
+  confere('assinatura VAPID confere', strlen($raw) === 64 && openssl_verify($h.'.'.$c, $der, $vd['key'], OPENSSL_ALGO_SHA256) === 1
+    && json_decode($b64d($c), true)['aud'] === 'https://push.exemplo.com');
+} else echo "  (sem openssl: criptografia do push não testada)\n";
+
 echo "Avisos por e-mail: Documentos\n";
 $db->q("UPDATE sgi_usuarios SET email_ok=NULL");
 $db->q("UPDATE sgi_usuarios SET email='nove@x.com', email_ok=? WHERE id=9", array(sgi_agora()));

@@ -1,3 +1,21 @@
+# SGI Redentor no computador
+
+**Forma normal (sem baixar nada):** no Edge ou no Chrome, o SGI mostra o aviso
+"Leve o SGI para o seu computador" (ou menu do usuário > Instalar o app e ativar avisos):
+
+1. **Instalar** — usa o instalador do próprio navegador (`apps/sgi.webmanifest` +
+   `apps/sgi-sw.js`): atalho na área de trabalho, janela própria, mesmo login do navegador.
+2. **Ativar avisos** — notificação push do navegador (`sgi_push.php`, chaves VAPID do Hub):
+   cada pendência nova do sino vira aviso do Windows, mesmo com o SGI fechado. O servidor
+   confere as pendências de quem ativou logo depois de cada gravação, a cada ~45 s quando
+   alguém está com o SGI aberto, e pela ação `push_rodada` (chave do cron, para o n8n).
+
+Sem .exe, não aparece o aviso "O Windows protegeu o computador".
+
+---
+
+## Opcional: app de bandeja em .exe (pasta sgi-avisos/)
+
 # SGI Redentor para PC (app + avisos)
 
 Instalador único: cria o atalho **SGI Redentor** (área de trabalho e menu Iniciar),

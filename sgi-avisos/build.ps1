@@ -1,15 +1,14 @@
 ﻿# Gera o instalador do SGI Redentor (app + avisos) com o SgiAvisos.exe embutido.
 # Usa o compilador C# que já vem no Windows (.NET Framework 4), sem instalar nada.
-# Saídas: sgi-avisos\dist\Instalar-SGI-Redentor-<versão>.exe e a cópia que o SGI
-# oferece para baixar, apps\downloads\Instalar-SGI-Redentor.exe (essa vai no Git).
+# Saída: sgi-avisos\dist\Instalar-SGI-Redentor-<versão>.exe (opcional: a forma normal
+# de instalar é pelo navegador, com o manifesto do SGI e os avisos por push).
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $obj  = Join-Path $root 'obj'
 $dist = Join-Path $root 'dist'
-$web  = Join-Path (Split-Path $root) 'apps\downloads'
 $csc  = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 $ico  = Join-Path $root 'sgi.ico'
-New-Item -ItemType Directory -Force $obj, $dist, $web | Out-Null
+New-Item -ItemType Directory -Force $obj, $dist | Out-Null
 
 $refs = '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', '/r:System.Security.dll', '/r:System.Web.Extensions.dll'
 $app  = Join-Path $obj 'SgiAvisos.exe'
@@ -23,5 +22,4 @@ if ($ver -ne $verSetup) { throw "Versão diferente: SgiAvisos.cs $ver x Setup.cs
 $out = Join-Path $dist "Instalar-SGI-Redentor-$ver.exe"
 & $csc /nologo /target:winexe /optimize+ "/win32icon:$ico" "/out:$out" /r:System.Windows.Forms.dll "/resource:$app,SgiAvisos.exe" "/resource:$ico,sgi.ico" (Join-Path $root 'Setup.cs')
 if ($LASTEXITCODE) { throw "Setup.cs não compilou ($LASTEXITCODE)" }
-Copy-Item $out (Join-Path $web 'Instalar-SGI-Redentor.exe') -Force
-Get-Item $out, (Join-Path $web 'Instalar-SGI-Redentor.exe') | Select-Object FullName, Length
+Get-Item $out | Select-Object FullName, Length

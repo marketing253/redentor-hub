@@ -764,14 +764,21 @@ html[data-tema="escuro"] .mod-btn{color:var(--info)}
 .email-pend{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:8px 0 12px}
 .ent-esq{display:flex;justify-content:flex-end;margin-top:6px}
 .ent-ok{display:none;margin:0 0 12px;padding:10px 12px;border-radius:8px;font-size:13px;line-height:1.45;background:color-mix(in srgb, var(--ok) 10%, var(--sup));border:1px solid color-mix(in srgb, var(--ok) 35%, var(--borda));color:var(--txt)}
-/* Oferta do app para o PC (instalador SGI Redentor: janela própria + avisos no relógio) */
+/* Oferta: instalar o SGI pelo navegador e ligar os avisos do Windows (push) */
 .app-oferta{position:fixed;right:16px;bottom:16px;z-index:60;width:360px;max-width:calc(100vw - 32px);background:var(--sup);border:1px solid var(--borda2);border-radius:12px;box-shadow:0 16px 40px rgba(17,24,39,.22);padding:16px;display:flex;gap:14px}
 .app-oferta img{width:44px;height:44px;flex:none;border-radius:10px}
-.app-oferta b{display:block;font-size:15px;margin-bottom:4px}
+.app-oferta .ao-tit{display:block;font-size:15px;margin-bottom:4px}
 .app-oferta p{margin:0 0 12px;font-size:13px;color:var(--txt2);line-height:1.45}
 .app-oferta .bts{display:flex;gap:8px;flex-wrap:wrap}
 .app-oferta a.btn{text-decoration:none}
 .app-oferta .dica{margin:10px 0 0;font-size:12px;color:var(--txt3)}
+.ao-passo{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--borda)}
+.ao-passo:first-of-type{border-top:0;padding-top:4px}
+.ao-n{flex:none;width:22px;height:22px;border-radius:50%;background:var(--sup2);color:var(--txt2);font:600 12px/22px var(--mono);text-align:center}
+.ao-passo.feito .ao-n{background:var(--azul);color:#fff}
+.ao-txt{flex:1;min-width:0;font-size:13px;line-height:1.4}
+.ao-txt small{display:block;color:var(--txt3);font-size:12px}
+.ao-erro{color:var(--ruim)!important}
 .sino{position:relative}
 .sino-btn{position:relative;width:38px;height:36px;display:flex;align-items:center;justify-content:center;border:none;background:none;border-radius:8px;cursor:pointer;color:var(--txt2)}
 .sino-btn:hover{background:var(--sup2)}
@@ -1125,7 +1132,7 @@ tbody tr{transition:background-color .15s var(--ease)}
     <div class="sino"><button type="button" class="sino-btn" id="sinoBtn" aria-haspopup="true" aria-label="Pendências" title="Pendências"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="sino-n" id="sinoN" hidden></span></button>
       <div class="sino-menu" id="sinoMenu" role="menu"></div></div>
     <div class="usu"><button type="button" class="usu-btn" id="usuBtn" aria-haspopup="true"><span class="av" id="usuAv"></span><span id="usuNm"></span><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
-      <div class="usu-menu" id="usuMenu" role="menu"><div class="pp"><b id="usuNm2"></b><span id="usuPp"></span></div><button type="button" id="usuSenha">Trocar minha senha</button><button type="button" id="usuPc" hidden>Instalar no computador</button><button type="button" id="usuApp" hidden>Instalar como app</button><button type="button" id="usuSair">Sair</button></div></div>
+      <div class="usu-menu" id="usuMenu" role="menu"><div class="pp"><b id="usuNm2"></b><span id="usuPp"></span></div><button type="button" id="usuSenha">Trocar minha senha</button><button type="button" id="usuPc">Instalar o app e ativar avisos</button><button type="button" id="usuSair">Sair</button></div></div>
   </div>
 </header>
 <section class="mfaixa" id="faixa"><div class="faixa-in"><div class="faixa-ic" id="faixaIc"></div><div><h1 id="faixaTit"></h1><p id="faixaSub"></p></div><div class="faixa-acao" id="faixaAcao"></div></div></section>
@@ -1607,41 +1614,86 @@ function sinoLigar(){
   document.addEventListener('visibilitychange', function(){ if(!document.hidden) sinoAtualizar(); });
   sinoAtualizar();
 }
-/* ═════════ APP NO PC ═════════
-   No Windows, oferece o instalador "SGI Redentor": atalho que abre o sistema
-   numa janela própria e os avisos perto do relógio (sgi-avisos/ no repo). Em
-   outros aparelhos, o navegador instala o SGI como app (sgi.webmanifest). */
-var APP = {prompt:null};
-var APP_EXE = 'downloads/Instalar-SGI-Redentor.exe';
-function appWindows(){ return /Windows NT/.test(navigator.userAgent) && !/Mobile|Android/.test(navigator.userAgent); }
-function appInstalado(){
-  try { if(/[?&]pc=1/.test(location.search)) localStorage.setItem('sgi_pc_app', '1'); } catch(e){}
-  try { if(localStorage.getItem('sgi_pc_app') === '1') return true; } catch(e){}
-  return window.matchMedia && matchMedia('(display-mode: standalone)').matches;
-}
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sgi-sw.js', {scope:'./sgi.html'}).catch(function(){});
-window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); APP.prompt = e; $('usuApp').hidden = appWindows(); });
-$('usuApp').onclick = function(){ fecharMenus(); if(APP.prompt){ APP.prompt.prompt(); APP.prompt = null; $('usuApp').hidden = true; } };
-$('usuPc').hidden = !appWindows();
+/* ═════════ APP E AVISOS DO WINDOWS ═════════
+   O SGI se instala pelo próprio navegador (ícone "Instalar" na barra de
+   endereço, ou o botão abaixo): atalho na área de trabalho, janela própria e o
+   mesmo login. Os avisos das pendências chegam pelo push do navegador
+   (sgi_push.php), mesmo com o SGI fechado. Nada para baixar. */
+var APP = {prompt:null, reg:null};
+function appStandalone(){ return !!(window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches)); }
+function appPushOk(){ return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+function appB64(t){ t = t.replace(/-/g, '+').replace(/_/g, '/'); while(t.length % 4) t += '='; var b = atob(t), u = new Uint8Array(b.length); for(var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sgi-sw.js', {scope:'./sgi.html'}).then(function(r){ APP.reg = r; }).catch(function(){});
+window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); APP.prompt = e; if($('appOferta')) appDesenharOferta(); });
+window.addEventListener('appinstalled', function(){ APP.prompt = null; if($('appOferta')) appDesenharOferta(); });
 $('usuPc').onclick = function(){ fecharMenus(); appOferta(true); };
+function appRegistro(){
+  var r = APP.reg ? Promise.resolve(APP.reg) : navigator.serviceWorker.getRegistration('./sgi.html')
+    .then(function(x){ return x || navigator.serviceWorker.register('sgi-sw.js', {scope:'./sgi.html'}); });
+  return r.then(function(x){ APP.reg = x; return navigator.serviceWorker.ready.then(function(){ return x; }); });
+}
+/* Liga os avisos: a permissão só pode ser pedida num clique; depois manda a assinatura ao servidor. */
+function appAssinar(pedir){
+  if(!appPushOk()) return Promise.reject(new Error('Este navegador não mostra avisos do Windows. Use o Edge ou o Chrome.'));
+  return Promise.resolve(pedir ? Notification.requestPermission() : Notification.permission).then(function(p){
+    if(p !== 'granted') throw new Error(p === 'denied'
+      ? 'Os avisos estão bloqueados para o SGI. Clique no cadeado ao lado do endereço e libere "Notificações".'
+      : 'Os avisos não foram ativados.');
+    return Promise.all([appRegistro(), api('push_chave', {})]);
+  }).then(function(x){
+    var pm = x[0].pushManager, chave = appB64(x[1].chave);
+    var nova = function(){ return pm.subscribe({userVisibleOnly:true, applicationServerKey:chave}); };
+    return pm.getSubscription().then(function(s){ return s ? s : nova(); })
+      .catch(function(){ return pm.getSubscription().then(function(s){ return s ? s.unsubscribe() : null; }).then(nova); });
+  }).then(function(s){ return api('push_assinar', s.toJSON()); });
+}
+function appFalta(){ return {instalar:!appStandalone(), avisos:appPushOk() && Notification.permission !== 'granted'}; }
 function appOferta(forcar){
-  if(!appWindows() || (!forcar && appInstalado())) return;
-  if(!forcar){ try { if(+(localStorage.getItem('sgi_oferta_ate') || 0) > Date.now()) return; } catch(e){} }
+  /* Avisos já liberados neste navegador: só confirma a assinatura com quem está logado. */
+  if(appPushOk() && Notification.permission === 'granted') appAssinar(false).catch(function(){});
+  var f = appFalta();
+  if(!forcar){
+    if(!f.instalar && !f.avisos) return;
+    try { if(+(localStorage.getItem('sgi_oferta_ate') || 0) > Date.now()) return; } catch(e){}
+  }
   if($('appOferta')) return;
-  var d = document.createElement('div'); d.className = 'app-oferta'; d.id = 'appOferta'; d.setAttribute('role', 'dialog');
-  d.innerHTML = '<img src="sgi-icon-192.png" alt=""><div><b>Instale o SGI no seu computador</b>'+
-    '<p>Fica um atalho na área de trabalho que abre o SGI numa janela própria, e as suas pendências viram aviso do Windows perto do relógio, mesmo com o navegador fechado.</p>'+
-    '<div class="bts"><a class="btn pri" id="appBaixar" href="'+APP_EXE+'" download>Baixar o instalador</a><button type="button" class="btn" id="appDepois">Agora não</button></div></div>';
-  setTimeout(function(){ document.body.appendChild(d);
-    $('appDepois').onclick = function(){ try { localStorage.setItem('sgi_oferta_ate', String(Date.now() + 30 * 86400000)); } catch(e){} d.remove(); };
-    $('appBaixar').onclick = function(){
-      try { localStorage.setItem('sgi_oferta_ate', String(Date.now() + 30 * 86400000)); } catch(e){}
-      var p = d.querySelector('.dica') || d.querySelector('.bts').parentNode.appendChild(document.createElement('p'));
-      p.className = 'dica';
-      p.innerHTML = 'Abra o arquivo baixado e entre com o seu usuário e senha do SGI. Se aparecer <b>“O Windows protegeu o computador”</b>, clique em <b>Mais informações</b> e depois em <b>Executar assim mesmo</b>.';
-      $('appDepois').textContent = 'Fechar';
-    };
+  setTimeout(function(){
+    if($('appOferta')) return;
+    var d = document.createElement('div'); d.className = 'app-oferta'; d.id = 'appOferta'; d.setAttribute('role', 'dialog');
+    document.body.appendChild(d); appDesenharOferta();
   }, forcar ? 0 : 3000);
+}
+function appDesenharOferta(msgAvisos, erroAvisos){
+  var d = $('appOferta'); if(!d) return;
+  var f = appFalta();
+  var inst = !f.instalar ? '<small>Pronto: o SGI está instalado neste computador.</small>'
+    : (APP.prompt ? '<small>Atalho na área de trabalho e janela própria, sem baixar nada.</small>'
+                  : '<small>Clique no ícone <b>Instalar</b> que aparece no fim da barra de endereço do navegador.</small>');
+  var av = msgAvisos ? '<small'+(erroAvisos ? ' class="ao-erro"' : '')+'>'+esc(msgAvisos)+'</small>'
+    : (!f.avisos ? '<small>Ligados: as pendências novas chegam como aviso do Windows.</small>'
+       : (appPushOk() ? '<small>As pendências novas chegam como aviso do Windows, mesmo com o SGI fechado.</small>'
+                      : '<small class="ao-erro">Este navegador não mostra avisos. Use o Edge ou o Chrome.</small>'));
+  d.innerHTML = '<img src="sgi-icon-192.png" alt=""><div style="flex:1;min-width:0"><b class="ao-tit">Leve o SGI para o seu computador</b>'+
+    '<div class="ao-passo'+(f.instalar ? '' : ' feito')+'"><span class="ao-n">1</span><div class="ao-txt">Instalar o SGI'+inst+'</div>'+
+      (f.instalar && APP.prompt ? '<button type="button" class="btn pri" id="aoInstalar">Instalar</button>' : '')+'</div>'+
+    '<div class="ao-passo'+(f.avisos ? '' : ' feito')+'"><span class="ao-n">2</span><div class="ao-txt">Avisos no Windows'+av+'</div>'+
+      (f.avisos && appPushOk() ? '<button type="button" class="btn pri" id="aoAvisos">Ativar</button>' : '')+'</div>'+
+    '<div class="bts"><button type="button" class="btn" id="appDepois">'+(f.instalar || f.avisos ? 'Agora não' : 'Fechar')+'</button></div></div>';
+  $('appDepois').onclick = function(){
+    var g = appFalta();
+    if(g.instalar || g.avisos){ try { localStorage.setItem('sgi_oferta_ate', String(Date.now() + 14 * 86400000)); } catch(e){} }
+    d.remove();
+  };
+  if($('aoInstalar')) $('aoInstalar').onclick = function(){
+    var p = APP.prompt; if(!p) return;
+    p.prompt();
+    (p.userChoice || Promise.resolve({})).then(function(){ APP.prompt = null; appDesenharOferta(); });
+  };
+  if($('aoAvisos')) $('aoAvisos').onclick = function(){
+    this.disabled = true; this.textContent = 'Ativando…';
+    appAssinar(true).then(function(){ appDesenharOferta('Ligados: as pendências novas chegam como aviso do Windows.'); })
+      .catch(function(e){ appDesenharOferta(e.message, true); });
+  };
 }
 
 /* Ao abrir o sistema. Com pendência vencida não dá para só fechar:

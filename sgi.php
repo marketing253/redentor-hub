@@ -47,6 +47,7 @@ function sgi_erro($m){ throw new SgiErro($m); }
 require_once __DIR__.'/sgi_extras.php';
 require_once __DIR__.'/sgi_chat.php';
 require_once __DIR__.'/sgi_app.php';
+require_once __DIR__.'/sgi_push.php';
 
 /* ══════════════ BANCO ══════════════ */
 
@@ -3587,6 +3588,14 @@ if(!defined('SGI_TESTE')){
       if($chave === '' || !hash_equals($chave, $veio)){ http_response_code(403); $json(array('ok'=>false, 'erro'=>'Chave inválida.')); }
       $json(array('ok'=>true) + sgi_alertas($db));
     }
+    /* Avisos do Windows (sgi_push.php): o n8n pode chamar a rodada com a mesma chave. */
+    if($acao === 'push_rodada'){
+      $sec = @include __DIR__.'/cron_secrets.php';
+      $chave = getenv('SGI_CRON_CHAVE') ?: (is_array($sec) ? ($sec['sgi_alertas'] ?? ($sec['lembrete_backup'] ?? '')) : '');
+      $veio = (string)($_GET['chave'] ?? ($_SERVER['HTTP_X_CRON_CHAVE'] ?? ''));
+      if($chave === '' || !hash_equals($chave, $veio)){ http_response_code(403); $json(array('ok'=>false, 'erro'=>'Chave inválida.')); }
+      $json(array('ok'=>true) + sgi_push_rodada($db));
+    }
 
     /* Botão "Adicionar ao Outlook" do convite: arquivo .ics assinado. */
     if($acao === 'agd_ics'){
@@ -3687,12 +3696,15 @@ if(!defined('SGI_TESTE')){
     if($acao !== 'eu' && $acao !== 'painel' && substr($acao, -6) !== '_lista' && substr($acao, -8) !== '_detalhe'
        && $_SERVER['REQUEST_METHOD'] !== 'POST') $json(array('ok'=>false, 'erro'=>'Use POST.'));
 
+    if(substr($acao, 0, 5) === 'push_') $json(array('ok'=>true) + sgi_push_acao($db, $uid, $acao, $corpo));
     $res = sgi_executar($db, $uid, $acao, $corpo, $_FILES);
     /* Mexeu num documento ou na agenda: os avisos saem logo depois da
        resposta; nos outros pedidos, no máximo a cada 5 minutos. */
     $mexeu = (strpos($acao, 'doc_') === 0 || strpos($acao, 'reg_') === 0) && !preg_match('/_(lista|detalhe|agenda)$/', $acao);
-    if(!$mexeu && !sgi_avisos_hora($db)) $json(array('ok'=>true) + $res);
+    $push = sgi_push_vez($db, $acao);   /* avisos do Windows (sgi_push.php) */
+    if(!$mexeu && !$push && !sgi_avisos_hora($db)) $json(array('ok'=>true) + $res);
     sgi_responder_e_seguir(json_encode(array('ok'=>true) + $res, JSON_UNESCAPED_UNICODE));
+    if($push){ try { sgi_push_rodada($db); } catch(Throwable $e){ error_log('[sgi push] '.$e->getMessage()); } }
     sgi_avisos_talvez($db, $mexeu);
     exit;
   } catch(SgiErro $e){
