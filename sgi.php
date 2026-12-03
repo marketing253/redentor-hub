@@ -748,12 +748,19 @@ function sgi_email_conf_enviar(SgiDb $db, $uid){
   $nome = $u['name'] ?: $u['username'];
   $texto = "Olá, $nome.\n\nConfirme o seu e-mail no SGI Redentor abrindo o link abaixo:\n$link\n\nO link vale por 7 dias. Se não foi você, ignore esta mensagem.";
   $h = function($x){ return htmlspecialchars($x, ENT_QUOTES, 'UTF-8'); };
-  $html = '<div style="font-family:Segoe UI,Arial,sans-serif;background:#f4f6f9;padding:24px"><div style="max-width:520px;margin:0 auto;background:#fff;border:1px solid #dde3ea;border-radius:12px;overflow:hidden">'.
-    '<div style="background:#3B4192;border-bottom:3px solid #D9A93F;padding:16px 22px;color:#fff;font-weight:600">SGI Redentor</div>'.
-    '<div style="padding:22px;color:#1f2937;font-size:15px;line-height:1.5"><p style="margin:0 0 12px">Olá, '.$h($nome).'.</p>'.
-    '<p style="margin:0 0 20px">Clique no botão para confirmar que este e-mail é seu.</p>'.
-    '<p style="margin:0 0 20px"><a href="'.$h($link).'" style="background:#3B4192;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;display:inline-block;font-weight:600">Confirmar meu e-mail</a></p>'.
-    '<p style="margin:0;color:#6b7280;font-size:13px">O link vale por 7 dias. Se não foi você, ignore esta mensagem.</p></div></div></div>';
+  /* Feito em tabelas: o Outlook do computador ignora padding e fundo em <div> e <a>. */
+  $f = 'font-family:Segoe UI,Arial,sans-serif;';
+  $html = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f6f9" style="background:#f4f6f9"><tr><td align="center" style="padding:24px 12px">'.
+    '<table role="presentation" width="520" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:520px;max-width:100%;background:#ffffff;border:1px solid #dde3ea">'.
+    '<tr><td bgcolor="#3B4192" style="background:#3B4192;border-bottom:3px solid #D9A93F;padding:16px 24px;'.$f.'font-size:16px;font-weight:bold;color:#ffffff">SGI Redentor</td></tr>'.
+    '<tr><td style="padding:24px;'.$f.'font-size:15px;line-height:22px;color:#1f2937">'.
+      '<p style="margin:0 0 12px">Olá, '.$h($nome).'.</p>'.
+      '<p style="margin:0 0 22px">Clique no botão para confirmar que este e-mail é seu.</p>'.
+      '<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#3B4192" style="background:#3B4192;border-radius:6px;padding:12px 24px">'.
+        '<a href="'.$h($link).'" style="'.$f.'font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none;display:inline-block">Confirmar meu e-mail</a></td></tr></table>'.
+      '<p style="margin:22px 0 6px;font-size:13px;line-height:19px;color:#6b7280">Se o botão não abrir, copie este endereço no navegador:<br><a href="'.$h($link).'" style="color:#3B4192;word-break:break-all">'.$h($link).'</a></p>'.
+      '<p style="margin:0;font-size:13px;line-height:19px;color:#6b7280">O link vale por 7 dias. Se não foi você, ignore esta mensagem.</p>'.
+    '</td></tr></table></td></tr></table>';
   list($ok, $erro) = sgi_mandar_email($u['email'], 'Confirme seu e-mail no SGI Redentor', $texto, $html);
   return array($ok, $ok ? 'Enviamos o link de confirmação para '.$u['email'].'.' : 'Não foi possível enviar o e-mail: '.$erro);
 }
