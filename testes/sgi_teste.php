@@ -897,6 +897,22 @@ confere('mensagem para si mesmo barrada', erro(2, 'chat_enviar', array('para'=>2
 confere('pessoa inexistente barrada', erro(2, 'chat_enviar', array('para'=>9999, 'texto'=>'oi')) !== null);
 confere('quem não participa não lê a conversa dos outros', count(array_filter(api(4, 'chat_conversa', array('com'=>2))['msgs'], function($m){ return strpos($m['texto'], 'Bom dia') !== false; })) === 0);
 
+echo "Observações do indicador\n";
+$cObs = date('Y-m', strtotime('first day of last month'));
+$o1 = api(3, 'ind_obs_salvar', array('indicador'=>$ip, 'competencia'=>$cObs, 'empresa_id'=>$A, 'texto'=>'7 atendimentos, 1 condução inadequada.'));
+api(2, 'ind_obs_salvar', array('indicador'=>$ip, 'competencia'=>$cObs, 'empresa_id'=>$A, 'texto'=>'Plano de ação aberto.'));
+$lo = api(2, 'ind_obs_lista', array('indicador'=>$ip, 'competencia'=>$cObs, 'empresa'=>$A))['obs'];
+confere('observações do mês com autor', count($lo) === 2 && in_array('Plano de ação aberto.', array_column($lo, 'texto'), true) && $lo[0]['autor'] !== '—');
+$on = (array)api(2, 'ind_lista', array('ano'=>substr($cObs, 0, 4), 'empresa'=>$A))['obs_n'];
+confere('lista traz a contagem de observações do mês', ($on[$ip.'|'.$cObs] ?? 0) === 2);
+confere('observação vazia barrada', erro(3, 'ind_obs_salvar', array('indicador'=>$ip, 'competencia'=>$cObs, 'empresa_id'=>$A, 'texto'=>'')) !== null);
+confere('mês futuro barrado', erro(3, 'ind_obs_salvar', array('indicador'=>$ip, 'competencia'=>date('Y-m', strtotime('+2 months')), 'empresa_id'=>$A, 'texto'=>'x')) !== null);
+confere('leitor não inclui observação', erro(4, 'ind_obs_salvar', array('indicador'=>$ip, 'competencia'=>$cObs, 'empresa_id'=>$A, 'texto'=>'x')) !== null);
+confere('membro de outra empresa não inclui', erro(5, 'ind_obs_salvar', array('indicador'=>$ip, 'competencia'=>$cObs, 'empresa_id'=>$A, 'texto'=>'x')) !== null);
+confere('só o autor ou o gestor apaga', erro(4, 'ind_obs_excluir', array('id'=>$o1['id'])) !== null);
+api(3, 'ind_obs_excluir', array('id'=>$o1['id']));
+confere('autor apaga a própria', count(api(2, 'ind_obs_lista', array('indicador'=>$ip, 'competencia'=>$cObs, 'empresa'=>$A))['obs']) === 1);
+
 echo "\n$ok ok, ".count($falhas)." falha(s)\n";
 array_map('unlink', glob(SGI_PASTA.'/*') ?: array()); @unlink(SGI_PASTA.'/.htaccess'); @rmdir(SGI_PASTA);
 exit($falhas ? 1 : 0);

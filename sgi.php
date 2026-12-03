@@ -36,7 +36,7 @@ date_default_timezone_set('America/Sao_Paulo');
    (testes/sgi_teste.php).
    ============================================================ */
 
-define('SGI_SCHEMA', 18);
+define('SGI_SCHEMA', 19);
 /* Senha de primeiro acesso (e de quando o gestor reseta). Quem entra com
    ela é obrigado a criar a própria senha antes de continuar. */
 define('SGI_SENHA_INICIAL', '12345678');
@@ -383,6 +383,18 @@ function sgi_estrutura(SgiDb $db){
   /* Esquema 7: Auditorias, Calibração, Riscos, Oportunidades, Fornecedores. */
   sgi_extras_estrutura($db);
   sgi_chat_estrutura($db); /* esquema 18: conversas */
+  /* Esquema 19: observações do mês no indicador (justificativa do
+     resultado), várias por mês, cada uma com autor e anexo opcional. */
+  $db->ddl("CREATE TABLE IF NOT EXISTS sgi_ind_obs (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    indicador_id INT NOT NULL,
+    empresa_id INT NOT NULL,
+    competencia CHAR(7) NOT NULL,
+    texto TEXT NOT NULL,
+    usuario_id INT NULL,
+    em DATETIME NULL,
+    KEY idx_ind (indicador_id, competencia)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
   /* Esquema 8: corresponsáveis da ação; órgão emissor e validade do
      documento externo. */
   $db->ddl("CREATE TABLE IF NOT EXISTS sgi_acao_pessoas (
@@ -2173,7 +2185,61 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     if(!empty($b['indicador'])){ $w .= " AND indicador_id = ?"; $wp[] = (int)$b['indicador']; }
     $vals = $db->q("SELECT indicador_id, empresa_id, competencia, valor, obs FROM sgi_ind_valores
       WHERE $w AND empresa_id IN $in ORDER BY competencia", array_merge($wp, $p));
-    return array('indicadores'=>$inds, 'valores'=>$vals, 'ano'=>$ano);
+    /* Quantas observações cada mês tem (as novas e a do lançamento importado). */
+    $obsN = array();
+    foreach($db->q("SELECT indicador_id, competencia, COUNT(*) n FROM sgi_ind_obs WHERE $w AND empresa_id IN $in GROUP BY indicador_id, competencia", array_merge($wp, $p)) as $x)
+      $obsN[$x['indicador_id'].'|'.$x['competencia']] = (int)$x['n'];
+    foreach($vals as $v) if(trim((string)$v['obs']) !== ''){ $k = $v['indicador_id'].'|'.$v['competencia']; $obsN[$k] = ($obsN[$k] ?? 0) + 1; }
+    return array('indicadores'=>$inds, 'valores'=>$vals, 'ano'=>$ano, 'obs_n'=>(object)$obsN);
+  }
+
+  /* Observações do mês: o que aconteceu, a justificativa do resultado. */
+  case 'ind_obs_lista': {
+    sgi_exige_modulo($me, 'ind');
+    $iid = (int)($b['indicador'] ?? 0); $comp = (string)($b['competencia'] ?? '');
+    if(!preg_match('/^20\d\d-(0[1-9]|1[0-2])$/', $comp)) sgi_erro('Mês inválido.');
+    $ids = $me['empresas'];
+    if(!empty($b['empresa'])){ sgi_empresa_ok($me, $b['empresa']); $ids = array((int)$b['empresa']); }
+    list($in, $p) = sgi_in($ids);
+    $n = sgi_nomes($db); $out = array();
+    foreach($db->q("SELECT empresa_id, obs, lancado_por, lancado_em FROM sgi_ind_valores WHERE indicador_id=? AND competencia=? AND empresa_id IN $in AND obs IS NOT NULL AND obs<>''",
+                   array_merge(array($iid, $comp), $p)) as $v)
+      $out[] = array('id'=>0, 'empresa_id'=>(int)$v['empresa_id'], 'texto'=>$v['obs'], 'autor'=>$v['lancado_por'] ? ($n[(int)$v['lancado_por']] ?? '—') : 'Importado do Qualyteam',
+        'em'=>$v['lancado_em'], 'pode_apagar'=>false, 'anexos'=>array());
+    foreach($db->q("SELECT * FROM sgi_ind_obs WHERE indicador_id=? AND competencia=? AND empresa_id IN $in ORDER BY id DESC", array_merge(array($iid, $comp), $p)) as $o)
+      $out[] = array('id'=>(int)$o['id'], 'empresa_id'=>(int)$o['empresa_id'], 'texto'=>$o['texto'], 'autor'=>$n[(int)$o['usuario_id']] ?? '—', 'em'=>$o['em'],
+        'pode_apagar'=>(int)$o['usuario_id'] === $me['id'] || $me['papel'] === 'gestor',
+        'anexos'=>$db->q("SELECT id, nome_original, bytes FROM sgi_anexos WHERE ref_tipo='ind_obs' AND ref_id=?", array((int)$o['id'])));
+    usort($out, function($a, $b){ return strcmp((string)$b['em'], (string)$a['em']); });
+    return array('obs'=>$out);
+  }
+
+  case 'ind_obs_salvar': {
+    sgi_exige_modulo($me, 'ind'); sgi_exige_perm($me, 'ind.indicadores', 'membro');
+    $iid = (int)($b['indicador'] ?? 0); $comp = (string)($b['competencia'] ?? ''); $emp = (int)($b['empresa_id'] ?? 0);
+    if(!$db->valor("SELECT id FROM sgi_indicadores WHERE id=?", array($iid))) sgi_erro('Indicador não encontrado.');
+    if(!preg_match('/^20\d\d-(0[1-9]|1[0-2])$/', $comp)) sgi_erro('Mês inválido.');
+    if($comp > date('Y-m')) sgi_erro('Esse mês ainda não começou.');
+    if(!$emp) sgi_erro('Escolha a empresa.');
+    sgi_empresa_ok($me, $emp);
+    $texto = sgi_txt($b, 'texto', 4000, true, 'observação');
+    $id = $db->inserir('sgi_ind_obs', array('indicador_id'=>$iid, 'empresa_id'=>$emp, 'competencia'=>$comp, 'texto'=>$texto, 'usuario_id'=>$me['id'], 'em'=>sgi_agora()));
+    if(!empty($arquivos['arquivo']) && ($arquivos['arquivo']['error'] ?? 4) !== 4){
+      $f = sgi_guardar_arquivo($arquivos['arquivo']);
+      $db->inserir('sgi_anexos', $f + array('ref_tipo'=>'ind_obs', 'ref_id'=>$id, 'enviado_por'=>$me['id'], 'enviado_em'=>sgi_agora()));
+    }
+    return array('id'=>$id);
+  }
+
+  case 'ind_obs_excluir': {
+    sgi_exige_modulo($me, 'ind');
+    $o = $db->linha("SELECT * FROM sgi_ind_obs WHERE id=?", array((int)($b['id'] ?? 0)));
+    if(!$o) sgi_erro('Observação não encontrada.');
+    sgi_empresa_ok($me, $o['empresa_id']);
+    if((int)$o['usuario_id'] !== $me['id'] && $me['papel'] !== 'gestor') sgi_erro('Só quem escreveu (ou o gestor) apaga a observação.');
+    $db->q("DELETE FROM sgi_anexos WHERE ref_tipo='ind_obs' AND ref_id=?", array((int)$o['id']));
+    $db->q("DELETE FROM sgi_ind_obs WHERE id=?", array((int)$o['id']));
+    return array();
   }
 
   case 'ind_lancar': {
@@ -2781,6 +2847,12 @@ function sgi_arquivo_permitido(SgiDb $db, $uid, $tipo, $id, $modo = 'ver'){
   }
   $a = $db->linha("SELECT * FROM sgi_anexos WHERE id=?", array((int)$id));
   if(!$a) sgi_erro('Arquivo não encontrado.');
+  if($a['ref_tipo'] === 'ind_obs'){
+    $o = $db->linha("SELECT empresa_id FROM sgi_ind_obs WHERE id=?", array((int)$a['ref_id']));
+    if(!$o) sgi_erro('Arquivo não encontrado.');
+    sgi_exige_modulo($me, 'ind'); sgi_empresa_ok($me, $o['empresa_id']);
+    return $a;
+  }
   if($a['ref_tipo'] === 'reg_item'){
     $i = $db->linha("SELECT reg_id FROM sgi_reg_itens WHERE id=?", array((int)$a['ref_id']));
     if(!$i) sgi_erro('Arquivo não encontrado.');

@@ -654,12 +654,12 @@ html[data-tema="escuro"] .mod-btn{color:var(--info)}
 .ag-it.canc .ag-t b{text-decoration:line-through;color:var(--txt3)}
 .ag-it.feita{opacity:.75}
 .ag-vazio{margin-top:10px}
-.chat-btn{position:fixed;left:16px;bottom:16px;z-index:60;display:flex;align-items:center;gap:8px;height:44px;padding:0 16px 0 13px;border:0;border-radius:22px;background:var(--azul);color:#fff;font:600 14px/1 inherit;font-family:inherit;box-shadow:0 6px 18px rgba(17,24,39,.22);cursor:pointer}
+.chat-btn{position:fixed;right:16px;bottom:16px;z-index:60;display:flex;align-items:center;gap:8px;height:44px;padding:0 16px 0 13px;border:0;border-radius:22px;background:var(--azul);color:#fff;font:600 14px/1 inherit;font-family:inherit;box-shadow:0 6px 18px rgba(17,24,39,.22);cursor:pointer}
 .chat-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
 .chat-btn i{position:absolute;top:-5px;right:-5px;min-width:20px;height:20px;border-radius:10px;background:var(--ruim);color:#fff;font:600 11px/16px var(--mono);font-style:normal;text-align:center;padding:0 5px;border:2px solid var(--sup)}
 .chat-btn.on{opacity:0;pointer-events:none}
 .chat-btn.toca{animation:sino .9s var(--ease) 2}
-.chat-painel{position:fixed;left:0;top:0;bottom:0;width:380px;max-width:100vw;z-index:70;background:var(--sup);border-right:1px solid var(--borda2);box-shadow:12px 0 32px rgba(17,24,39,.14);display:flex;flex-direction:column;transform:translateX(-102%);transition:transform .25s var(--ease)}
+.chat-painel{position:fixed;right:0;top:0;bottom:0;width:380px;max-width:100vw;z-index:70;background:var(--sup);border-left:1px solid var(--borda2);box-shadow:-12px 0 32px rgba(17,24,39,.14);display:flex;flex-direction:column;transform:translateX(102%);transition:transform .25s var(--ease)}
 .chat-painel.on{transform:none}
 @media(prefers-reduced-motion:reduce){ .chat-painel{transition:none} .chat-btn.toca{animation:none} }
 .chat-cab{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--borda);min-height:60px}
@@ -702,6 +702,35 @@ html[data-tema="escuro"] .mod-btn{color:var(--info)}
 .chat-env .btn svg{width:18px;height:18px;fill:currentColor}
 @media(max-width:600px){ .chat-btn span{display:none} .chat-btn{padding:0 12px} }
 @media print{ .chat-btn,.chat-painel{display:none} }
+.ind-graf{position:relative}
+.graf .g-hit{fill:transparent;cursor:pointer}
+.g-tip{position:absolute;z-index:5;min-width:170px;background:var(--sup);border:1px solid var(--borda2);border-radius:10px;box-shadow:0 10px 28px rgba(17,24,39,.18);padding:10px 12px 0;font-size:13px}
+.g-tip .r{color:var(--azul);font-size:12px}
+.g-tip .m{color:var(--txt2);text-transform:capitalize}
+.g-tip .v{font:600 22px/1.2 var(--mono);color:var(--txt);margin:2px 0}
+.g-tip .v.fora{color:var(--ruim)}
+.g-tip .v small{font:400 12px var(--mono);color:var(--txt3)}
+.g-tip .s{display:flex;align-items:center;gap:6px;color:var(--txt2);font-size:12px;margin-bottom:8px}
+.g-tip .s i{width:10px;height:10px;border-radius:50%;background:var(--ok)}
+.g-tip .s i.fora{background:var(--ruim)}
+.g-tip .pe{display:flex;align-items:center;justify-content:center;gap:5px;width:calc(100% + 24px);margin:0 -12px;border:0;border-top:1px solid var(--borda);background:var(--sup2);padding:8px;border-radius:0 0 10px 10px;font:inherit;font-size:12px;color:var(--azul);cursor:pointer}
+.g-tip .pe svg,.obs-bt svg{width:14px;height:14px}
+.obs-cab{display:flex;flex-wrap:wrap;gap:6px 28px;font-size:13px;color:var(--txt2);margin-bottom:14px}
+.obs-cab b{color:var(--txt);font-weight:600;margin-right:4px}
+.obs-nova{border:1px solid var(--borda);border-radius:10px;padding:12px;background:var(--sup2);margin-bottom:14px}
+.obs-nova textarea{min-height:70px;background:var(--sup)}
+.obs-ln{display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap}
+.obs-ln select{width:auto}
+.obs-anexo{display:flex;align-items:center;gap:6px;color:var(--azul);font-size:13px;cursor:pointer}
+.obs-anexo svg{width:16px;height:16px}
+.obs-lista{display:flex;flex-direction:column;gap:8px}
+.obs-it{border:1px solid var(--borda);border-radius:10px;padding:10px 12px}
+.obs-t{white-space:pre-wrap;font-size:14px;line-height:1.45}
+.obs-pe{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;font-size:12px;color:var(--txt3)}
+.obs-pe b{color:var(--txt2);font-weight:600}
+.obs-pe .lk{margin-left:auto}
+.perigo-lk{color:var(--ruim)!important}
+.obs-pe .lk{border:0;background:none;padding:0;font:inherit;font-size:12px;cursor:pointer}
 .sino{position:relative}
 .sino-btn{position:relative;width:38px;height:36px;display:flex;align-items:center;justify-content:center;border:none;background:none;border-radius:8px;cursor:pointer;color:var(--txt2)}
 .sino-btn:hover{background:var(--sup2)}
@@ -1097,6 +1126,7 @@ function esc(s){ return s == null ? '' : String(s).replace(/[&<>"']/g, function(
   return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 /* Ícones de linha (traço do lucide), um só conjunto em todo o SGI. */
 var ICONES = {
+  message:'<path d="M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.4A8 8 0 1 1 21 12z"/>',
   chev:'<path d="m6 9 6 6 6-6"/>',
   cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   plus:'<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
@@ -1547,7 +1577,7 @@ function avisoAbertura(itens, nv){
 }
 
 /* ═════════ CONVERSAS ═════════
-   Painel do lado esquerdo para falar com os colegas. Mostra quem está
+   Painel do lado direito para falar com os colegas. Mostra quem está
    online e, nas mensagens enviadas, os tiques do WhatsApp: um tique =
    enviada, dois cinza = entregue, dois azuis = lida. */
 var CHAT = {aberto:false, com:null, contatos:[], ultima:null, tPulso:null, tConv:null, assin:'', busca:''};
@@ -2918,7 +2948,7 @@ function telaIndicadores(){
     r.valores.forEach(function(v){ var k = v.indicador_id+'|'+v.competencia; (mapa[k] = mapa[k] || []).push(+v.valor); });
     var meses = []; for(var m = 1; m <= 12; m++) meses.push(f.ano+'-'+(m < 10 ? '0'+m : m));
     /* Série do ano por indicador (média das empresas quando o filtro é "todas"). */
-    IND = { ano:f.ano, meses:meses, porId:{} };
+    IND = { ano:f.ano, meses:meses, porId:{}, obsN:r.obs_n || {} };
     r.indicadores.forEach(function(i){
       IND.porId[i.id] = { i:i, serie: meses.map(function(mm){ var l = mapa[i.id+'|'+mm]; return l ? l.reduce(function(a,b){ return a+b; }, 0) / l.length : null; }),
         n: meses.map(function(mm){ return (mapa[i.id+'|'+mm] || []).length; }) };
@@ -3001,6 +3031,7 @@ function grafInd(i, serie, W, H, grande, meses, quando){
     if(v === null) return;
     var cls = classeMeta(i, v) === 'fora' ? 'g-pt fora' : 'g-pt';
     s += '<circle class="' + cls + '" style="animation-delay:' + (0.15 + k * 0.06).toFixed(2) + 's" cx="' + x(k) + '" cy="' + y(v) + '" r="' + (ult && ult.k === k ? (grande ? 5 : 4) : (grande ? 4 : 3)) + '"><title>' + mesNome(meses[k]) + ': ' + numBR(v, +i.casas) + ' ' + esc(i.unidade || '') + '</title></circle>';
+    if(grande) s += '<circle class="g-hit" data-k="' + k + '" cx="' + x(k) + '" cy="' + y(v) + '" r="16"/>';
     if(grande){
       /* Rótulo acima do ponto quando ele é um pico, abaixo quando é um vale:
          assim o texto nunca fica em cima da linha nem do rótulo do vizinho. */
@@ -3064,7 +3095,7 @@ function abrirInd(id){
   $('perDe').oninput = pers; $('perAte').oninput = pers;
   $('perOk').onclick = function(){ buscar(); };
   /* O ano da tela já está carregado; outro período vem do servidor. */
-  if(PER.modo === 'ano') desenharIndCorpo(i, IND.meses, d.serie, d.n);
+  if(PER.modo === 'ano') desenharIndCorpo(i, IND.meses, d.serie, d.n, IND.obsN);
   else buscar();
   function buscar(){
     var de = $('perDe').value, ate = $('perAte').value;
@@ -3072,7 +3103,7 @@ function abrirInd(id){
     if(de > ate){ avisar('O início está depois do fim.', true); return; }
     if(listaMeses(de, ate).length > 60){ avisar('Escolha um período de até 5 anos.', true); return; }
     PER.de = de; PER.ate = ate;
-    if(PER.modo === 'ano' && de === IND.ano + '-01' && ate === IND.ano + '-12'){ desenharIndCorpo(i, IND.meses, d.serie, d.n); return; }
+    if(PER.modo === 'ano' && de === IND.ano + '-01' && ate === IND.ano + '-12'){ desenharIndCorpo(i, IND.meses, d.serie, d.n, IND.obsN); return; }
     $('indCorpo').innerHTML = '<div class="vazio">Carregando…</div>';
     api('ind_lista', {de:de, ate:ate, empresa:S.empresa, indicador:id}).then(function(r){
       if(!gavAtual || gavAtual.tipo !== 'ind' || gavAtual.id !== id) return;
@@ -3081,11 +3112,14 @@ function abrirInd(id){
       var meses = listaMeses(de, ate);
       desenharIndCorpo(i, meses,
         meses.map(function(mm){ var l = mapa[mm]; return l ? l.reduce(function(a, b){ return a + b; }, 0) / l.length : null; }),
-        meses.map(function(mm){ return (mapa[mm] || []).length; }));
+        meses.map(function(mm){ return (mapa[mm] || []).length; }), r.obs_n || {});
     }).catch(function(e){ $('indCorpo').innerHTML = '<div class="erro-caixa">' + esc(e.message) + '</div>'; });
   }
 }
-function desenharIndCorpo(i, meses, serie, n){
+function desenharIndCorpo(i, meses, serie, n, obsN){
+  obsN = obsN || {};
+  IND.ult = [i, meses, serie, n, obsN];
+  var nObs = function(mm){ return obsN[i.id + '|' + mm] || 0; };
   var u = ultimoValor(serie), quando = textoPeriodo(meses);
   var dentro = 0, lanc = 0, soma = 0;
   serie.forEach(function(v){ if(v !== null){ lanc++; soma += v; if(classeMeta(i, v) !== 'fora') dentro++; } });
@@ -3095,15 +3129,93 @@ function desenharIndCorpo(i, meses, serie, n){
       '<div class="kpi" style="cursor:default"><div class="r">Último valor</div><div class="v">' + (u ? numBR(u.v, +i.casas) : '—') + '</div><div class="d">' + (u ? mesNome(meses[u.k]) : 'sem lançamento') + '</div></div>' +
       '<div class="kpi" style="cursor:default"><div class="r">Média ' + (PER.modo === 'ano' ? 'do ano' : 'do período') + '</div><div class="v">' + (media !== null ? numBR(media, +i.casas) : '—') + '</div><div class="d">' + lanc + ' mês(es) lançado(s)</div></div>' +
       '<div class="kpi" style="cursor:default"><div class="r">Meses na meta</div><div class="v">' + dentro + '<span class="mudo" style="font-size:18px"> / ' + lanc + '</span></div><div class="d">' + metaTxt(i) + ' ' + esc(i.unidade || '') + '</div></div></div>' +
-    '<div class="cartao" style="padding:16px 12px 8px">' + grafInd(i, serie, 680, 260, true, meses, quando) + '</div>' +
+    '<div class="cartao ind-graf" id="indGraf" style="padding:16px 12px 8px">' + grafInd(i, serie, 680, 260, true, meses, quando) + '<div class="g-tip" id="gTip" hidden></div></div>' +
+    (lanc ? '<p class="mudo peq" style="margin:-6px 0 14px">Passe o mouse em um ponto para ver o resultado; clique para ver ou incluir observações do mês.</p>' : '') +
     (i.descricao ? '<div class="cartao"><h3>Como se calcula</h3><div class="texto">' + esc(i.descricao) + '</div></div>' : '') +
-    (lanc ? '<div class="tab-wrap"><table><thead><tr><th>Mês</th><th>Valor</th><th>Situação</th></tr></thead><tbody>' +
+    (lanc ? '<div class="tab-wrap"><table><thead><tr><th>Mês</th><th>Valor</th><th>Situação</th><th>Observações</th></tr></thead><tbody>' +
       meses.map(function(mm, k){ var v = serie[k]; if(v === null) return '';
         return '<tr><td class="num">' + mesNome(mm) + '</td><td class="num"><b>' + numBR(v, +i.casas) + '</b> <span class="mudo">' + esc(i.unidade || '') + '</span>' + (n[k] > 1 ? ' <span class="mudo peq">média de ' + n[k] + '</span>' : '') + '</td>' +
-          '<td>' + (seloMeta(classeMeta(i, v)) || '<span class="mudo">—</span>') + '</td></tr>'; }).join('') +
+          '<td>' + (seloMeta(classeMeta(i, v)) || '<span class="mudo">—</span>') + '</td>' +
+          '<td><button type="button" class="btn sm obs-bt" data-obs="' + mm + '">' + IC('message') + (nObs(mm) ? ' ' + nObs(mm) : ' Incluir') + '</button></td></tr>'; }).join('') +
     '</tbody></table></div>' : '') +
     (nivel() >= 2 && u && classeMeta(i, u.v) === 'fora' ? '<div class="botoes" style="margin-top:16px"><button class="btn pri" id="indRnc">Abrir RNC deste resultado</button></div>' : '');
   if($('indRnc')) $('indRnc').onclick = function(){ fecharGaveta(); rncDeIndicador({n:i.nome, e:S.empresa || (minhasEmpresas()[0] || {}).id, v:numBR(u.v, +i.casas), m:numBR(i.meta, +i.casas), c:meses[u.k], u:i.unidade || ''}); };
+  Array.prototype.forEach.call($('indCorpo').querySelectorAll('[data-obs]'), function(b){ b.onclick = function(){ obsInd(i, b.getAttribute('data-obs')); }; });
+  /* Dica do ponto: mês, resultado, se atende a meta e as observações. */
+  var tip = $('gTip'), caixa = $('indGraf'), tEsc;
+  var mostra = function(el){
+    clearTimeout(tEsc);
+    var k = +el.getAttribute('data-k'), v = serie[k], mm = meses[k], st = classeMeta(i, v), no = nObs(mm);
+    tip.innerHTML = '<div class="r">Resultado</div><div class="m">' + esc(mesNome(mm)) + '</div>' +
+      '<div class="v' + (st === 'fora' ? ' fora' : '') + '">' + numBR(v, +i.casas) + ' <small>' + esc(i.unidade || '') + '</small></div>' +
+      (st ? '<div class="s"><i class="' + st + '"></i>' + (st === 'fora' ? 'Não atende' : 'Atende') + '</div>' : '') +
+      '<button type="button" class="pe">' + IC('message') + ' ' + (no ? no + ' observaç' + (no > 1 ? 'ões' : 'ão') : 'Adicionar observação') + '</button>';
+    tip.hidden = false;
+    var a = el.getBoundingClientRect(), c = caixa.getBoundingClientRect();
+    var lx = a.left + a.width / 2 - c.left, ly = a.top + a.height / 2 - c.top;
+    var w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = Math.max(8, Math.min(c.width - w - 8, lx - w / 2)) + 'px';
+    tip.style.top = (ly + h + 24 > c.height ? ly - h - 14 : ly + 14) + 'px';
+    tip.querySelector('.pe').onclick = function(){ tip.hidden = true; obsInd(i, mm); };
+  };
+  var esconde = function(){ tEsc = setTimeout(function(){ tip.hidden = true; }, 250); };
+  Array.prototype.forEach.call(caixa.querySelectorAll('.g-hit'), function(el){
+    el.onmouseenter = function(){ mostra(el); }; el.onmouseleave = esconde;
+    el.onclick = function(){ tip.hidden = true; obsInd(i, meses[+el.getAttribute('data-k')]); };
+  });
+  tip.onmouseenter = function(){ clearTimeout(tEsc); }; tip.onmouseleave = esconde;
+}
+/* Observações do mês (justificativa do resultado): lista com autor e
+   anexo, e campo para incluir uma nova. */
+function obsInd(i, comp){
+  var podeIncluir = S.eu.nivel_id ? pode('ind.indicadores') : nivel() >= 2;
+  var emps = minhasEmpresas().map(function(e){ return [e.id, e.nome]; });
+  var empTxt = S.empresa ? empNome(S.empresa) : (emps.length > 1 ? 'todas as empresas' : (emps[0] || ['', ''])[1]);
+  modal('Observações · ' + i.nome,
+    '<div class="obs-cab"><span><b>Indicador</b> ' + esc(i.nome) + '</span><span><b>Coleta</b> ' + esc(mesNome(comp)) + '</span><span><b>Empresa</b> ' + esc(empTxt) + '</span></div>' +
+    (podeIncluir ? '<div class="obs-nova"><textarea id="obsTxt" maxlength="4000" placeholder="O que aconteceu no mês? Justifique o resultado."></textarea>' +
+      '<div class="obs-ln">' + (!S.empresa && emps.length > 1 ? '<select id="obsEmp" aria-label="Empresa">' + opcoes(emps, '', 'Empresa…') + '</select>' : '') +
+      '<label class="obs-anexo">' + IC('file') + ' <span id="obsArqN">Adicionar anexo</span><input type="file" id="obsArq" hidden></label>' +
+      '<span style="flex:1"></span><button type="button" class="btn pri" id="obsGrava">Gravar</button></div></div>' : '') +
+    '<div id="obsLista"><div class="vazio">Carregando…</div></div>',
+    [{t:'Fechar', fn:fecharModal}]);
+  $('modalF').querySelector('.modal').style.maxWidth = '760px';
+  if($('obsArq')) $('obsArq').onchange = function(){ $('obsArqN').textContent = this.files[0] ? this.files[0].name : 'Adicionar anexo'; };
+  if($('obsGrava')) $('obsGrava').onclick = function(){
+    var t = val('obsTxt'), emp = S.empresa || ($('obsEmp') ? val('obsEmp') : (emps[0] || [''])[0]);
+    if(!t){ avisar('Digite a observação.', true); return; }
+    if(!emp){ avisar('Escolha a empresa.', true); return; }
+    var arq = $('obsArq').files[0], corpo;
+    if(arq){
+      if(arq.size > 25*1048576){ avisar('Arquivo acima de 25 MB.', true); return; }
+      corpo = new FormData(); corpo.append('indicador', i.id); corpo.append('competencia', comp); corpo.append('empresa_id', emp); corpo.append('texto', t); corpo.append('arquivo', arq);
+    } else corpo = {indicador:i.id, competencia:comp, empresa_id:emp, texto:t};
+    executar(this, api('ind_obs_salvar', corpo), function(){
+      avisar('Observação gravada.'); $('obsTxt').value = ''; $('obsArq').value = ''; $('obsArqN').textContent = 'Adicionar anexo';
+      mudaObs(i, comp, 1); carregar();
+    });
+  };
+  function carregar(){
+    api('ind_obs_lista', {indicador:i.id, competencia:comp, empresa:S.empresa}).then(function(r){
+      if(!$('obsLista')) return;
+      $('obsLista').innerHTML = r.obs.length ? '<div class="obs-lista">' + r.obs.map(function(o){
+        return '<div class="obs-it"><div class="obs-t">' + esc(o.texto) + '</div>' +
+          (o.anexos || []).map(function(a){ return '<a class="anexo" target="_blank" rel="noopener" href="' + API + '?action=baixar&tipo=anexo&id=' + a.id + '">' + IC('file') + ' ' + esc(a.nome_original) + ' <span class="mudo">' + kb(a.bytes) + '</span></a>'; }).join('') +
+          '<div class="obs-pe"><b>' + esc(o.autor) + '</b>' + (o.em ? ' · ' + dth(o.em) : '') + (emps.length > 1 && !S.empresa ? ' · ' + esc(empNome(o.empresa_id)) : '') +
+          (o.pode_apagar ? '<button type="button" class="lk perigo-lk" data-apaga="' + o.id + '">Apagar</button>' : '') + '</div></div>';
+      }).join('') + '</div>' : '<div class="vazio">Nenhuma observação neste mês.</div>';
+      Array.prototype.forEach.call($('obsLista').querySelectorAll('[data-apaga]'), function(b){
+        b.onclick = function(){ executar(b, api('ind_obs_excluir', {id:+b.getAttribute('data-apaga')}), function(){ avisar('Observação apagada.'); mudaObs(i, comp, -1); carregar(); }); };
+      });
+    }).catch(function(e){ if($('obsLista')) $('obsLista').innerHTML = '<div class="erro-caixa">' + esc(e.message) + '</div>'; });
+  }
+  carregar();
+}
+/* Atualiza o número de observações na ficha aberta sem recarregar tudo. */
+function mudaObs(i, comp, d){
+  var k = i.id + '|' + comp;
+  [IND.obsN, IND.ult && IND.ult[4]].forEach(function(o, j){ if(o && (j === 0 || o !== IND.obsN)) o[k] = Math.max(0, (o[k] || 0) + d); });
+  if(IND.ult && gavAtual && gavAtual.tipo === 'ind' && $('indCorpo')) desenharIndCorpo.apply(null, IND.ult);
 }
 function classeMeta(i, v){ if(i.meta === null) return ''; return (i.sentido === 'menor' ? v <= +i.meta : v >= +i.meta) ? 'dentro' : 'fora'; }
 
