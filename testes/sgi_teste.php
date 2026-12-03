@@ -1315,6 +1315,41 @@ api(2, 'reg_salvar', array('modulo'=>'agd', 'empresa_id'=>$A, 'titulo'=>'Reuniã
   'repetir'=>'mensal', 'repetir_ate'=>date('Y-m-d', strtotime($dR.' +2 months')), 'dados'=>array('hora_ini'=>'08:00', 'local'=>'Sala João Gulin', 'pessoas'=>array(3))));
 sgi_avisos_agd($db); $e3 = $para('tres@x.com');
 confere('reunião repetida: um e-mail com as 3 datas', count($e3) === 1 && substr_count($e3[0]['anexos'][0]['conteudo'], 'BEGIN:VEVENT') === 3);
+/* ── Novidades do sistema ── */
+echo "\nNovidades do sistema\n";
+$GLOBALS['sgi_emails'] = array();
+confere('só o administrador publica novidade', erro(2, 'novidade_salvar', array('titulo'=>'Teste', 'texto'=>'x')) !== null);
+confere('novidade sem título não grava', erro(1, 'novidade_salvar', array('titulo'=>'', 'texto'=>'x')) !== null);
+confere('novidade sem texto não grava', erro(1, 'novidade_salvar', array('titulo'=>'Título', 'texto'=>'  ')) !== null);
+$nv = api(1, 'novidade_salvar', array('titulo'=>'Auditoria pelo SGI', 'texto'=>"Agora dá para realizar.\nVeja <b>já</b>", 'email'=>1));
+$filaNov = $db->q("SELECT * FROM sgi_email_fila WHERE canal='novidades'");
+confere('e-mail da novidade vai para a fila, pelo canal de novidades', $nv['emails'] >= 2 && count($filaNov) === $nv['emails']
+  && in_array('tres@x.com', array_column($filaNov, 'para'), true));
+confere('envio em massa não sai na hora (vai aos poucos)', count(array_filter($filaNov, function($x){ return $x['status'] !== 'pendente'; })) === 0);
+$fn3 = array_values(array_filter($filaNov, function($x){ return $x['para'] === 'tres@x.com'; }))[0];
+confere('e-mail da novidade escapa o texto e tem o título', strpos($fn3['html'], '&lt;b&gt;já&lt;/b&gt;') !== false && strpos($fn3['assunto'], 'Auditoria pelo SGI') !== false);
+sgi_email_fila_rodar($db);
+confere('a fila manda a novidade', (int)$db->valor("SELECT COUNT(*) FROM sgi_email_fila WHERE canal='novidades' AND status='enviado'") === $nv['emails']);
+$l3 = api(3, 'novidades_lista');
+confere('quem ainda não viu tem novidade nova', count($l3['novidades']) === 1 && $l3['novidades'][0]['id'] > $l3['vista'] && !$l3['pode']);
+api(3, 'novidade_vista');
+$l3 = api(3, 'novidades_lista');
+confere('depois de ver, não conta mais como nova', $l3['vista'] >= $l3['novidades'][0]['id']);
+confere('quem publicou já viu', api(1, 'novidades_lista')['vista'] >= $nv['id']);
+$emp3 = sgi_eu($db, 3)['empresas']; $fora = array_values(array_diff(array($A, $B), $emp3));
+if($fora){
+  $nvB = api(1, 'novidade_salvar', array('titulo'=>'Só da outra empresa', 'texto'=>'x', 'empresas'=>array($fora[0]), 'email'=>1));
+  confere('novidade de outra empresa não aparece', count(array_filter(api(3, 'novidades_lista')['novidades'], function($n) use ($nvB){ return $n['id'] === $nvB['id']; })) === 0);
+  confere('nem vai por e-mail para quem não é da empresa', !$db->valor("SELECT 1 FROM sgi_email_fila WHERE canal='novidades' AND para='tres@x.com' AND assunto LIKE '%outra empresa%'"));
+}
+$nvS = api(1, 'novidade_salvar', array('titulo'=>'Sem e-mail', 'texto'=>'Só na tela'));
+confere('novidade sem e-mail não entra na fila', $nvS['emails'] === 0);
+confere('só o administrador exclui', erro(2, 'novidade_excluir', array('id'=>$nvS['id'])) !== null);
+api(1, 'novidade_excluir', array('id'=>$nvS['id']));
+confere('novidade excluída some', !$db->valor("SELECT 1 FROM sgi_novidades WHERE id=?", array($nvS['id'])));
+putenv('SGI_SMTP_SENHA=a'); putenv('SGI_SMTP2_USUARIO=novidades@x.com'); putenv('SGI_SMTP2_SENHA=b');
+confere('novidades saem primeiro pela caixa de novidades', sgi_smtps('novidades')[0]['usuario'] === 'novidades@x.com' && sgi_smtps()[1]['usuario'] === 'novidades@x.com');
+putenv('SGI_SMTP_SENHA'); putenv('SGI_SMTP2_USUARIO'); putenv('SGI_SMTP2_SENHA');
 $db->q("UPDATE sgi_usuarios SET email_ok=NULL WHERE id IN (2, 3)");
 
 echo "\n$ok ok, ".count($falhas)." falha(s)\n";

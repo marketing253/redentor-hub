@@ -36,7 +36,7 @@ date_default_timezone_set('America/Sao_Paulo');
    (testes/sgi_teste.php).
    ============================================================ */
 
-define('SGI_SCHEMA', 24);
+define('SGI_SCHEMA', 25);
 /* Senha de primeiro acesso (e de quando o gestor reseta). Quem entra com
    ela é obrigado a criar a própria senha antes de continuar. */
 define('SGI_SENHA_INICIAL', '12345678');
@@ -506,6 +506,20 @@ function sgi_estrutura(SgiDb $db){
     enviado_em DATETIME NULL,
     KEY idx_fila (status, proximo_em)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+  /* Esquema 25: novidades do sistema. O administrador publica; aparece
+     para todos (ou só para as empresas marcadas) e pode ir por e-mail
+     pela caixa de novidades (canal 'novidades' na fila). */
+  $db->ddl("CREATE TABLE IF NOT EXISTS sgi_novidades (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    titulo VARCHAR(150) NOT NULL,
+    texto TEXT NULL,
+    empresas TEXT NULL,
+    por INT NULL,
+    em DATETIME NULL,
+    emails INT NOT NULL DEFAULT 0
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+  try { $db->ddl("ALTER TABLE sgi_email_fila ADD COLUMN canal VARCHAR(20) NULL"); } catch(Throwable $e){}
+  try { $db->ddl("ALTER TABLE sgi_usuarios ADD COLUMN novidade_vista INT NULL"); } catch(Throwable $e){}
   /* Convites da Agenda só para reuniões marcadas daqui para frente
      (não sai e-mail das reuniões que já existiam). */
   if($db->valor("SELECT valor FROM sgi_config WHERE chave='avisos_agd_desde'") === null)
@@ -771,21 +785,25 @@ function sgi_smtp(){
 }
 /* Servidores de envio, na ordem: o principal (SGI_SMTP_*) e o reserva
    (SGI_SMTP2_*), que entra sozinho quando o principal falha. */
-function sgi_smtps(){
+function sgi_smtps($canal = ''){
   $l = array(sgi_smtp());
   if(getenv('SGI_SMTP2_USUARIO') && getenv('SGI_SMTP2_SENHA'))
     $l[] = array('host'=>getenv('SGI_SMTP2_HOST') ?: 'smtp.hostinger.com', 'porta'=>(int)(getenv('SGI_SMTP2_PORTA') ?: 465),
       'usuario'=>getenv('SGI_SMTP2_USUARIO'), 'senha'=>(string)getenv('SGI_SMTP2_SENHA'), 'nome'=>'SGI Redentor');
-  return array_values(array_filter($l, function($s){ return $s['senha'] !== ''; }));
+  $l = array_values(array_filter($l, function($s){ return $s['senha'] !== ''; }));
+  /* Novidades saem primeiro pela caixa reserva (novidades@); a principal
+     fica livre para senha e pendências e só entra se a reserva falhar. */
+  if($canal === 'novidades' && count($l) > 1) $l = array_reverse($l);
+  return $l;
 }
 /* Manda pelo primeiro servidor que aceitar. Devolve [ok, erro/trilha, via].
    $anexos: [['nome'=>, 'tipo'=>, 'conteudo'=>], ...] */
-function sgi_mandar_email($para, $assunto, $texto, $html, $diag = false, $anexos = array()){
+function sgi_mandar_email($para, $assunto, $texto, $html, $diag = false, $anexos = array(), $canal = ''){
   if(defined('SGI_TESTE')){
     if(!empty($GLOBALS['sgi_email_falhar'])) return array(false, 'falha simulada', '');
     $GLOBALS['sgi_emails'][] = array('para'=>$para, 'assunto'=>$assunto, 'texto'=>$texto, 'html'=>$html, 'anexos'=>$anexos); @file_put_contents(sys_get_temp_dir().'/sgi_ultimo_email.txt', $para."
 ".$texto); return array(true, $diag ? 'teste' : ''); }
-  $lista = sgi_smtps();
+  $lista = sgi_smtps($canal);
   if(!$lista) return array(false, 'O envio de e-mail ainda não foi configurado (falta a senha SGI_SMTP_SENHA no servidor).', '');
   $erros = array();
   foreach($lista as $s){
@@ -2877,6 +2895,18 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     $s = sgi_smtp();
     $para = mb_strtolower(trim((string)($b['para'] ?? '')), 'UTF-8') ?: (string)$db->valor("SELECT email FROM sgi_usuarios WHERE id=?", array((int)$me['id']));
     if(!filter_var($para, FILTER_VALIDATE_EMAIL)) sgi_erro('Informe para qual e-mail mandar o teste.');
+    /* Uma mensagem por caixa de envio, cada uma direto pelo seu servidor. */
+    if(!empty($b['caixas'])){
+      $res = array();
+      foreach(sgi_smtps() as $cx){
+        $msg = 'Se você recebeu esta mensagem, a caixa '.$cx['usuario'].' do SGI está enviando normalmente.';
+        $r = sgi_smtp_enviar($cx, $para, 'Teste da caixa '.$cx['usuario'].' (SGI Redentor)', $msg,
+          '<p style="font-family:Segoe UI,Arial,sans-serif">'.htmlspecialchars($msg, ENT_QUOTES, 'UTF-8').'</p>', false, array());
+        $res[] = array('caixa'=>$cx['usuario'], 'ok'=>(bool)$r[0], 'erro'=>$r[0] ? '' : strtok(sgi_trilha_segura((string)$r[1]), "\n"));
+      }
+      if(!$res) sgi_erro('Nenhuma caixa de envio configurada.');
+      return array('para'=>$para, 'caixas'=>$res);
+    }
     list($ok, $trilha) = sgi_mandar_email($para, 'Teste de envio do SGI Redentor', "Se você recebeu esta mensagem, o envio de e-mail do SGI está funcionando.",
       '<p style="font-family:Segoe UI,Arial,sans-serif">Se você recebeu esta mensagem, o envio de e-mail do SGI está funcionando.</p>', true);
     return array('config'=>array('host'=>$s['host'], 'porta'=>$s['porta'], 'usuario'=>$s['usuario'], 'senha_definida'=>$s['senha'] !== '', 'url'=>sgi_url_base()),
@@ -2895,6 +2925,47 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     return array('contagem'=>$cont, 'servidores'=>array_column(sgi_smtps(), 'usuario'),
       'problemas'=>$db->q("SELECT id, para, assunto, status, tentativas, erro, criado_em, proximo_em FROM sgi_email_fila
         WHERE status IN ('pendente','falhou') AND tentativas>0 ORDER BY id DESC LIMIT 30"));
+  }
+
+  /* ── Novidades do sistema ── */
+  case 'novidades_lista': {
+    $l = array();
+    foreach($db->q("SELECT n.id, n.titulo, n.texto, n.empresas, n.em, n.emails, u.name por_nome FROM sgi_novidades n
+                    LEFT JOIN sgi_usuarios u ON u.id=n.por ORDER BY n.id DESC LIMIT 60") as $n){
+      if(!sgi_novidade_ve($me, $n)) continue;
+      $n['id'] = (int)$n['id']; $n['emails'] = (int)$n['emails'];
+      $n['empresas'] = $n['empresas'] ? array_map('intval', (array)json_decode($n['empresas'], true)) : array();
+      $l[] = $n;
+    }
+    return array('novidades'=>$l, 'vista'=>(int)$db->valor("SELECT novidade_vista FROM sgi_usuarios WHERE id=?", array((int)$me['id'])),
+      'pode'=>!empty($me['admin_hub']));
+  }
+  case 'novidade_vista': {
+    $ult = (int)$db->valor("SELECT MAX(id) FROM sgi_novidades");
+    $db->q("UPDATE sgi_usuarios SET novidade_vista=? WHERE id=?", array($ult, (int)$me['id']));
+    return array('vista'=>$ult);
+  }
+  case 'novidade_salvar': {
+    if(empty($me['admin_hub'])) sgi_erro('Só o administrador do SGI publica novidades.');
+    $tit = trim((string)($b['titulo'] ?? '')); $txt = trim((string)($b['texto'] ?? ''));
+    if(mb_strlen($tit, 'UTF-8') < 3) sgi_erro('Escreva um título para a novidade.');
+    if(mb_strlen($tit, 'UTF-8') > 150) sgi_erro('Título: no máximo 150 caracteres.');
+    if($txt === '') sgi_erro('Escreva o texto da novidade.');
+    if(mb_strlen($txt, 'UTF-8') > 5000) sgi_erro('Texto: no máximo 5000 caracteres.');
+    $validas = array_map('intval', array_column($db->q("SELECT id FROM sgi_empresas"), 'id'));
+    $emps = array_values(array_intersect($validas, array_map('intval', (array)($b['empresas'] ?? array()))));
+    $id = $db->inserir('sgi_novidades', array('titulo'=>$tit, 'texto'=>$txt, 'empresas'=>$emps ? json_encode($emps) : null,
+      'por'=>(int)$me['id'], 'em'=>sgi_agora(), 'emails'=>0));
+    $n = !empty($b['email']) ? sgi_novidade_emails($db, $id) : 0;
+    /* Quem publica já viu. */
+    $db->q("UPDATE sgi_usuarios SET novidade_vista=? WHERE id=?", array($id, (int)$me['id']));
+    return array('id'=>$id, 'emails'=>$n);
+  }
+  case 'novidade_excluir': {
+    if(empty($me['admin_hub'])) sgi_erro('Só o administrador do SGI exclui novidades.');
+    $id = (int)($b['id'] ?? 0);
+    $db->q("DELETE FROM sgi_novidades WHERE id=?", array($id));
+    return array();
   }
 
   /* Reenvia o link: a própria pessoa, ou quem cuida dos usuários. */
@@ -3143,11 +3214,12 @@ function sgi_doc_pendencias_minhas(SgiDb $db, $me){
    é tentado de novo (2 min, 10 min, 30 min, 1 h, 3 h, depois a cada 6 h)
    por até 3 dias. O que não sair fica como "falhou", com o motivo. */
 define('SGI_FILA_ESPERA', '2,10,30,60,180,360,360,360,360,360,360,360,360,360');
-function sgi_email_fila_add(SgiDb $db, $para, $assunto, $texto, $html, $anexos = array()){
+function sgi_email_fila_add(SgiDb $db, $para, $assunto, $texto, $html, $anexos = array(), $canal = '', $ja = true){
   $id = $db->inserir('sgi_email_fila', array('para'=>$para, 'assunto'=>mb_substr($assunto, 0, 250, 'UTF-8'), 'texto'=>$texto, 'html'=>$html,
     'anexos'=>$anexos ? json_encode($anexos, JSON_UNESCAPED_UNICODE) : null, 'status'=>'pendente', 'tentativas'=>0,
-    'criado_em'=>sgi_agora(), 'proximo_em'=>sgi_agora()));
-  sgi_email_fila_rodar($db, $id);
+    'criado_em'=>sgi_agora(), 'proximo_em'=>sgi_agora(), 'canal'=>$canal !== '' ? $canal : null));
+  /* $ja=false: envio em massa, sai aos poucos (40 por rodada da fila). */
+  if($ja) sgi_email_fila_rodar($db, $id);
   return $id;
 }
 function sgi_email_fila_rodar(SgiDb $db, $so = 0, $ja = false){
@@ -3163,7 +3235,7 @@ function sgi_email_fila_rodar(SgiDb $db, $so = 0, $ja = false){
     $db->q("UPDATE sgi_email_fila SET status='enviando', trava=?, proximo_em=? WHERE id=? AND status='pendente'", array($tv, sgi_agora(), (int)$x['id']));
     $e = $db->linha("SELECT * FROM sgi_email_fila WHERE id=? AND trava=?", array((int)$x['id'], $tv));
     if(!$e) continue;
-    $res = sgi_mandar_email($e['para'], $e['assunto'], (string)$e['texto'], (string)$e['html'], false, $e['anexos'] ? (array)json_decode($e['anexos'], true) : array());
+    $res = sgi_mandar_email($e['para'], $e['assunto'], (string)$e['texto'], (string)$e['html'], false, $e['anexos'] ? (array)json_decode($e['anexos'], true) : array(), (string)($e['canal'] ?? ''));
     $t = (int)$e['tentativas'] + 1;
     if($res[0]){
       $db->q("UPDATE sgi_email_fila SET status='enviado', tentativas=?, via=?, enviado_em=?, erro=NULL, trava=NULL WHERE id=?", array($t, $res[2] ?? '', sgi_agora(), (int)$e['id']));
@@ -3179,6 +3251,36 @@ function sgi_email_fila_rodar(SgiDb $db, $so = 0, $ja = false){
   /* Limpa o que já saiu há mais de 60 dias. */
   if(mt_rand(1, 50) === 1) $db->q("DELETE FROM sgi_email_fila WHERE status='enviado' AND enviado_em < ?", array(date('Y-m-d H:i:s', time() - 86400 * 60)));
   return $r;
+}
+
+/* ══════════════ NOVIDADES DO SISTEMA ══════════════
+   Sem empresa marcada: todos veem. Com empresas: só quem tem acesso a
+   pelo menos uma delas. O e-mail vai só para quem confirmou o e-mail. */
+function sgi_novidade_ve($me, $n){
+  $emps = $n['empresas'] ? array_map('intval', (array)json_decode($n['empresas'], true)) : array();
+  return !$emps || !empty($me['admin_hub']) || (bool)array_intersect($emps, (array)$me['empresas']);
+}
+function sgi_novidade_emails(SgiDb $db, $id){
+  $n = $db->linha("SELECT * FROM sgi_novidades WHERE id=?", array((int)$id));
+  if(!$n) return 0;
+  $site = sgi_url_base().'/apps/sgi.html';
+  $h = function($x){ return htmlspecialchars($x, ENT_QUOTES, 'UTF-8'); };
+  $corpo = '<div style="font-family:Segoe UI,Arial,sans-serif;font-size:15px;line-height:22px;color:#1f2937">'
+    .'<p style="margin:0 0 10px;font-size:18px;font-weight:bold;color:#3B4192">'.$h($n['titulo']).'</p>'
+    .nl2br($h((string)$n['texto'])).'</div>';
+  $qtd = 0;
+  foreach($db->q("SELECT id, name, username, email FROM sgi_usuarios WHERE ativo=1 AND email_ok IS NOT NULL AND email IS NOT NULL AND email<>'' ORDER BY id") as $u){
+    try { $me = sgi_eu($db, $u['id']); } catch(Throwable $e){ continue; }
+    if(empty($me['papel']) || !sgi_novidade_ve($me, $n)) continue;
+    $nome = $u['name'] ?: $u['username'];
+    $html = sgi_email_molde($nome, 'Tem novidade no SGI Redentor:', 'Abrir o SGI', $site,
+      'Você recebe este e-mail porque tem acesso ao SGI Redentor. Não responda: esta caixa só envia.', $corpo);
+    sgi_email_fila_add($db, $u['email'], 'Novidade no SGI: '.$n['titulo'],
+      "Olá, $nome.\n\nTem novidade no SGI Redentor:\n\n".$n['titulo']."\n\n".$n['texto']."\n\nAbrir o SGI: $site", $html, array(), 'novidades', false);
+    $qtd++;
+  }
+  $db->q("UPDATE sgi_novidades SET emails=? WHERE id=?", array($qtd, (int)$id));
+  return $qtd;
 }
 
 /* ══════════════ AVISOS POR E-MAIL ══════════════
@@ -3794,7 +3896,7 @@ if(!defined('SGI_TESTE')){
     $res = sgi_executar($db, $uid, $acao, $corpo, $_FILES);
     /* Mexeu num documento ou na agenda: os avisos saem logo depois da
        resposta; nos outros pedidos, no máximo a cada 5 minutos. */
-    $mexeu = (strpos($acao, 'doc_') === 0 || strpos($acao, 'reg_') === 0) && !preg_match('/_(lista|detalhe|agenda)$/', $acao);
+    $mexeu = ((strpos($acao, 'doc_') === 0 || strpos($acao, 'reg_') === 0) && !preg_match('/_(lista|detalhe|agenda)$/', $acao)) || $acao === 'novidade_salvar';
     $push = sgi_push_vez($db, $acao);   /* avisos do Windows (sgi_push.php) */
     if(!$mexeu && !$push && !sgi_avisos_hora($db)) $json(array('ok'=>true) + $res);
     sgi_responder_e_seguir(json_encode(array('ok'=>true) + $res, JSON_UNESCAPED_UNICODE));

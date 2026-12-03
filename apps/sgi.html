@@ -1134,7 +1134,7 @@ tbody tr{transition:background-color .15s var(--ease)}
     <div class="sino"><button type="button" class="sino-btn" id="sinoBtn" aria-haspopup="true" aria-label="Pendências" title="Pendências"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="sino-n" id="sinoN" hidden></span></button>
       <div class="sino-menu" id="sinoMenu" role="menu"></div></div>
     <div class="usu"><button type="button" class="usu-btn" id="usuBtn" aria-haspopup="true"><span class="av" id="usuAv"></span><span id="usuNm"></span><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
-      <div class="usu-menu" id="usuMenu" role="menu"><div class="pp"><b id="usuNm2"></b><span id="usuPp"></span></div><button type="button" id="usuSenha">Trocar minha senha</button><button type="button" id="usuPc">Avisos no Windows</button><button type="button" id="usuSair">Sair</button></div></div>
+      <div class="usu-menu" id="usuMenu" role="menu"><div class="pp"><b id="usuNm2"></b><span id="usuPp"></span></div><button type="button" id="usuSenha">Trocar minha senha</button><button type="button" id="usuNov">Novidades do sistema</button><button type="button" id="usuPc">Avisos no Windows</button><button type="button" id="usuSair">Sair</button></div></div>
   </div>
 </header>
 <section class="mfaixa" id="faixa"><div class="faixa-in"><div class="faixa-ic" id="faixaIc"></div><div><h1 id="faixaTit"></h1><p id="faixaSub"></p></div><div class="faixa-acao" id="faixaAcao"></div></div></section>
@@ -1645,6 +1645,62 @@ function appPushOk(){ return 'serviceWorker' in navigator && 'PushManager' in wi
 function appB64(t){ t = t.replace(/-/g, '+').replace(/_/g, '/'); while(t.length % 4) t += '='; var b = atob(t), u = new Uint8Array(b.length); for(var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sgi-sw.js', {scope:'./sgi.html'}).then(function(r){ APP.reg = r; }).catch(function(){});
 $('usuPc').onclick = function(){ fecharMenus(); appOferta(true); };
+
+/* ═════════ Novidades do sistema ═════════
+   O administrador publica (pode ir também por e-mail, pela caixa de
+   novidades); quem entra vê uma vez as que ainda não tinha visto. */
+$('usuNov').onclick = function(){ fecharMenus(); novidadesTela(); };
+function novidadeHtml(n, adm){
+  var emps = n.empresas && n.empresas.length ? ' · '+n.empresas.map(function(e){ return esc(empNome(e)); }).join(', ') : '';
+  return '<div class="cartao" style="margin:0 0 10px;padding:14px 16px"><div class="mudo peq">'+dth(n.em)+emps+
+      (adm ? ' · '+(n.emails ? 'por e-mail para '+n.emails+' pessoa'+(n.emails > 1 ? 's' : '') : 'sem e-mail')+
+        ' · <a href="#" class="novExc" data-id="'+n.id+'">Excluir</a>' : '')+'</div>'+
+    '<h3 style="margin:4px 0 6px">'+esc(n.titulo)+'</h3><div class="texto" style="white-space:pre-wrap">'+esc(n.texto)+'</div></div>';
+}
+function novidadesTela(){
+  api('novidades_lista').then(function(r){
+    var l = r.novidades || [], bts = [{t:'Fechar', fn:fecharModal}];
+    if(r.pode) bts.unshift({t:'+ Nova novidade', cls:'pri', fn:novidadeNova});
+    modal('Novidades do sistema', l.length ? l.map(function(n){ return novidadeHtml(n, r.pode); }).join('')
+      : '<p class="mudo" style="margin:0">Nenhuma novidade publicada ainda.</p>', bts);
+    Array.prototype.forEach.call(document.querySelectorAll('.novExc'), function(a){
+      a.onclick = function(ev){ ev.preventDefault(); if(!confirm('Excluir esta novidade? Ela some para todos.')) return;
+        executar(null, api('novidade_excluir', {id:+a.getAttribute('data-id')}), function(){ avisar('Novidade excluída.'); novidadesTela(); }); };
+    });
+    if(l.length && l[0].id > (r.vista || 0)) api('novidade_vista').catch(function(){});
+  }).catch(falha);
+}
+function novidadeNova(){
+  var emps = S.empresas.filter(function(e){ return +e.ativo; });
+  modal('Nova novidade', '<label class="campo"><span>Título *</span><input type="text" id="nvTit" maxlength="150" placeholder="Ex.: Agora dá para realizar a auditoria pelo SGI"></label>'+
+    '<label class="campo"><span>Texto *</span><textarea id="nvTxt" rows="7" maxlength="5000" placeholder="Conte o que mudou e como usar."></textarea></label>'+
+    (emps.length > 1 ? '<div class="campo"><span>Para quem</span><div class="chips">'+emps.map(function(e){
+      return '<label class="chip"><input type="checkbox" class="nvEmp" value="'+e.id+'"> '+esc(e.sigla || e.nome)+'</label>'; }).join('')+'</div>'+
+      '<p class="mudo peq" style="margin:4px 0 0">Nenhuma marcada: vai para todas as empresas.</p></div>' : '')+
+    '<label class="chip" style="margin-top:8px"><input type="checkbox" id="nvMail" checked> Mandar também por e-mail</label>'+
+    '<p class="mudo peq" style="margin:4px 0 0">O e-mail sai pela caixa de novidades, aos poucos, para quem confirmou o e-mail no SGI.</p>',
+    [{t:'Voltar', fn:novidadesTela}, {t:'Publicar', cls:'pri', fn:function(b){
+      executar(b, api('novidade_salvar', {titulo:val('nvTit'), texto:$('nvTxt').value.trim(), email:$('nvMail').checked ? 1 : 0,
+        empresas:Array.prototype.filter.call(document.querySelectorAll('.nvEmp'), function(x){ return x.checked; }).map(function(x){ return +x.value; })}),
+        function(r){ avisar(r.emails ? 'Novidade publicada. '+r.emails+' e-mail'+(r.emails > 1 ? 's' : '')+' na fila de envio.' : 'Novidade publicada.'); novidadesTela(); });
+    }}]);
+}
+/* Ao entrar: mostra uma vez as novidades que a pessoa ainda não viu (até 3). */
+function novidadesChecar(){
+  api('novidades_lista').then(function(r){
+    var novas = (r.novidades || []).filter(function(n){ return n.id > (r.vista || 0); }).slice(0, 3);
+    if(!novas.length) return;
+    /* Outra janela aberta (ex.: pendências do dia): espera ela fechar. */
+    var tenta = 0;
+    (function mostrar(){
+      if($('modalF').classList.contains('on')){ if(++tenta < 200) setTimeout(mostrar, 1500); return; }
+      if(document.body.classList.contains('fora')) return;
+      modal(novas.length > 1 ? 'Novidades no SGI' : 'Novidade no SGI', novas.map(function(n){ return novidadeHtml(n); }).join(''),
+        [{t:'Ver todas', fn:novidadesTela}, {t:'Entendi', cls:'pri', fn:fecharModal}]);
+      api('novidade_vista').catch(function(){});
+    })();
+  }).catch(function(){});
+}
 function appRegistro(){
   var r = APP.reg ? Promise.resolve(APP.reg) : navigator.serviceWorker.getRegistration('./sgi.html')
     .then(function(x){ return x || navigator.serviceWorker.register('sgi-sw.js', {scope:'./sgi.html'}); });
@@ -1919,7 +1975,7 @@ function iniciar(){
     var modAba2 = {ocorrencias:'nc._modulo', acoes:'nc._modulo', documentos:'doc._modulo', indicadores:'ind._modulo', reg_aud:'aud._modulo', reg_cal:'cal._modulo', reg_risco:'risco._modulo', reg_oport:'oport._modulo', reg_forn:'forn._modulo', agenda:'agd._modulo', reg_agd:'agd._modulo'};
     if(modAba2[aba] && !pode(modAba2[aba])) aba = 'painel';
     irPara(aba);
-    sinoLigar(); chatLigar(); appOferta();
+    sinoLigar(); chatLigar(); appOferta(); setTimeout(novidadesChecar, 800);
   }).catch(function(e){
     if(SOLO && e.sessao){ mostrarEntrada(); return; }
     $('conteudo').innerHTML = '<div class="boas cartao"><h2>Não foi possível abrir o SGI</h2><p class="erro-caixa">'+esc(e.message)+'</p>'+
@@ -3465,7 +3521,7 @@ function telaConfig(){
     '<div class="cartao"><h3>Configuração dos módulos</h3><div id="cfMod"></div></div>'+
     '<div class="cartao"><h3>Indicadores</h3><div id="cfInd"></div><button class="btn sm pri" id="cfNovoInd" style="margin-top:10px">+ Indicador</button></div>'+
     '<div class="cartao"><h3>Espaço no servidor</h3><div id="cfEspaco" class="vazio">Calculando…</div></div>'+
-    (S.eu.admin_hub ? '<div class="cartao"><h3>E-mails do SGI <small>avisos de Documentos e convites da Agenda</small></h3><div id="cfFila" class="vazio">Carregando…</div></div>' : '')+
+    (S.eu.admin_hub ? '<div class="cartao"><h3>E-mails do SGI <small>avisos de Documentos, convites da Agenda e novidades</small></h3><div id="cfFila" class="vazio">Carregando…</div></div>' : '')+
     '<div class="cartao"><h3>Avisos automáticos (n8n)</h3><div class="peq texto">O endereço abaixo devolve, por pessoa, as ações vencidas e as que vencem em 3 dias, com o telefone cadastrado no Hub. Crie um fluxo no n8n que chame este endereço todo dia às 7h e envie a mensagem pelo WhatsApp.\n\n'+
     '<code>'+esc(location.origin)+'/sgi.php?action=alertas&amp;chave=SUA_CHAVE</code>\n\nA chave é a variável <b>SGI_CRON_CHAVE</b> do EasyPanel (ou <b>sgi_alertas</b> em cron_secrets.php).</div></div>';
   $('cfNovaEmp').onclick = function(){ editarEmpresa(null, telaConfig); };
@@ -3575,8 +3631,20 @@ function desenharFila(tentar){
         p.map(function(x){ return '<tr><td class="peq">'+esc(x.para)+'</td><td class="peq">'+esc(x.assunto)+'</td><td class="peq">'+
           (x.status === 'falhou' ? selo('obsoleto', 'Falhou') : selo('pendente', 'Tenta de novo '+dth(x.proximo_em)))+' <span class="mudo">'+x.tentativas+'×</span></td>'+
           '<td class="peq mudo">'+esc(String(x.erro || '').split('\n')[0].slice(0, 160))+'</td></tr>'; }).join('')+'</tbody></table></div>' : '')+
-      ((c.pendente || c.falhou) ? '<button type="button" class="btn sm" id="cfFilaTentar" style="margin-top:10px">Tentar de novo agora</button>' : '');
+      ((c.pendente || c.falhou) ? '<button type="button" class="btn sm" id="cfFilaTentar" style="margin-top:10px">Tentar de novo agora</button> ' : '')+
+      (r.servidores.length ? '<button type="button" class="btn sm" id="cfTesteCx" style="margin-top:10px">Testar '+(r.servidores.length > 1 ? 'as '+r.servidores.length+' caixas' : 'a caixa')+'</button><div id="cfTesteRes"></div>' : '');
     if($('cfFilaTentar')) $('cfFilaTentar').onclick = function(){ this.disabled = true; this.textContent = 'Enviando…'; desenharFila(true); };
+    /* Manda uma mensagem por caixa, direto pelo servidor de cada uma,
+       para o e-mail de quem clicou. */
+    if($('cfTesteCx')) $('cfTesteCx').onclick = function(){
+      var b = this; b.disabled = true; b.textContent = 'Testando…';
+      api('email_teste', {caixas:1}).then(function(t){
+        $('cfTesteRes').innerHTML = '<p class="peq" style="margin:10px 0 0">Teste mandado para <b>'+esc(t.para)+'</b>:</p><ul class="peq" style="margin:4px 0 0">'+
+          t.caixas.map(function(x){ return '<li>'+esc(x.caixa)+': '+(x.ok ? '<b style="color:var(--bom)">enviou</b>' : '<b style="color:var(--ruim)">falhou</b> <span class="mudo">'+esc(x.erro)+'</span>')+'</li>'; }).join('')+
+          '</ul><p class="mudo peq" style="margin:4px 0 0">Confira se chegou uma mensagem de cada caixa (olhe também o spam).</p>';
+      }).catch(function(e){ $('cfTesteRes').innerHTML = '<div class="erro-caixa">'+esc(e.message)+'</div>'; })
+        .then(function(){ b.disabled = false; b.textContent = 'Testar de novo'; });
+    };
   }).catch(function(e){ el.innerHTML = '<div class="erro-caixa">'+esc(e.message)+'</div>'; });
 }
 function excluirConta(u0){
