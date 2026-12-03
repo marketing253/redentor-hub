@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SGI Redentor</title>
-<link rel="icon" type="image/svg+xml" href="sgi-icon.svg"><link rel="icon" type="image/png" sizes="32x32" href="sgi-icon-32.png"><link rel="apple-touch-icon" href="sgi-icon-180.png"><meta name="theme-color" content="#1B1F3B">
+<link rel="icon" type="image/png" sizes="32x32" href="sgi-icon-32.png"><link rel="icon" type="image/png" sizes="192x192" href="sgi-icon-192.png"><link rel="apple-touch-icon" href="sgi-icon-180.png"><meta name="theme-color" content="#1B1F3B"><link rel="manifest" href="sgi.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -764,6 +764,14 @@ html[data-tema="escuro"] .mod-btn{color:var(--info)}
 .email-pend{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:8px 0 12px}
 .ent-esq{display:flex;justify-content:flex-end;margin-top:6px}
 .ent-ok{display:none;margin:0 0 12px;padding:10px 12px;border-radius:8px;font-size:13px;line-height:1.45;background:color-mix(in srgb, var(--ok) 10%, var(--sup));border:1px solid color-mix(in srgb, var(--ok) 35%, var(--borda));color:var(--txt)}
+/* Oferta do app para o PC (instalador SGI Redentor: janela própria + avisos no relógio) */
+.app-oferta{position:fixed;right:16px;bottom:16px;z-index:60;width:360px;max-width:calc(100vw - 32px);background:var(--sup);border:1px solid var(--borda2);border-radius:12px;box-shadow:0 16px 40px rgba(17,24,39,.22);padding:16px;display:flex;gap:14px}
+.app-oferta img{width:44px;height:44px;flex:none;border-radius:10px}
+.app-oferta b{display:block;font-size:15px;margin-bottom:4px}
+.app-oferta p{margin:0 0 12px;font-size:13px;color:var(--txt2);line-height:1.45}
+.app-oferta .bts{display:flex;gap:8px;flex-wrap:wrap}
+.app-oferta a.btn{text-decoration:none}
+.app-oferta .dica{margin:10px 0 0;font-size:12px;color:var(--txt3)}
 .sino{position:relative}
 .sino-btn{position:relative;width:38px;height:36px;display:flex;align-items:center;justify-content:center;border:none;background:none;border-radius:8px;cursor:pointer;color:var(--txt2)}
 .sino-btn:hover{background:var(--sup2)}
@@ -1117,7 +1125,7 @@ tbody tr{transition:background-color .15s var(--ease)}
     <div class="sino"><button type="button" class="sino-btn" id="sinoBtn" aria-haspopup="true" aria-label="Pendências" title="Pendências"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="sino-n" id="sinoN" hidden></span></button>
       <div class="sino-menu" id="sinoMenu" role="menu"></div></div>
     <div class="usu"><button type="button" class="usu-btn" id="usuBtn" aria-haspopup="true"><span class="av" id="usuAv"></span><span id="usuNm"></span><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
-      <div class="usu-menu" id="usuMenu" role="menu"><div class="pp"><b id="usuNm2"></b><span id="usuPp"></span></div><button type="button" id="usuSenha">Trocar minha senha</button><button type="button" id="usuSair">Sair</button></div></div>
+      <div class="usu-menu" id="usuMenu" role="menu"><div class="pp"><b id="usuNm2"></b><span id="usuPp"></span></div><button type="button" id="usuSenha">Trocar minha senha</button><button type="button" id="usuPc" hidden>Instalar no computador</button><button type="button" id="usuApp" hidden>Instalar como app</button><button type="button" id="usuSair">Sair</button></div></div>
   </div>
 </header>
 <section class="mfaixa" id="faixa"><div class="faixa-in"><div class="faixa-ic" id="faixaIc"></div><div><h1 id="faixaTit"></h1><p id="faixaSub"></p></div><div class="faixa-acao" id="faixaAcao"></div></div></section>
@@ -1599,6 +1607,43 @@ function sinoLigar(){
   document.addEventListener('visibilitychange', function(){ if(!document.hidden) sinoAtualizar(); });
   sinoAtualizar();
 }
+/* ═════════ APP NO PC ═════════
+   No Windows, oferece o instalador "SGI Redentor": atalho que abre o sistema
+   numa janela própria e os avisos perto do relógio (sgi-avisos/ no repo). Em
+   outros aparelhos, o navegador instala o SGI como app (sgi.webmanifest). */
+var APP = {prompt:null};
+var APP_EXE = 'downloads/Instalar-SGI-Redentor.exe';
+function appWindows(){ return /Windows NT/.test(navigator.userAgent) && !/Mobile|Android/.test(navigator.userAgent); }
+function appInstalado(){
+  try { if(/[?&]pc=1/.test(location.search)) localStorage.setItem('sgi_pc_app', '1'); } catch(e){}
+  try { if(localStorage.getItem('sgi_pc_app') === '1') return true; } catch(e){}
+  return window.matchMedia && matchMedia('(display-mode: standalone)').matches;
+}
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sgi-sw.js', {scope:'./sgi.html'}).catch(function(){});
+window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); APP.prompt = e; $('usuApp').hidden = appWindows(); });
+$('usuApp').onclick = function(){ fecharMenus(); if(APP.prompt){ APP.prompt.prompt(); APP.prompt = null; $('usuApp').hidden = true; } };
+$('usuPc').hidden = !appWindows();
+$('usuPc').onclick = function(){ fecharMenus(); appOferta(true); };
+function appOferta(forcar){
+  if(!appWindows() || (!forcar && appInstalado())) return;
+  if(!forcar){ try { if(+(localStorage.getItem('sgi_oferta_ate') || 0) > Date.now()) return; } catch(e){} }
+  if($('appOferta')) return;
+  var d = document.createElement('div'); d.className = 'app-oferta'; d.id = 'appOferta'; d.setAttribute('role', 'dialog');
+  d.innerHTML = '<img src="sgi-icon-192.png" alt=""><div><b>Instale o SGI no seu computador</b>'+
+    '<p>Fica um atalho na área de trabalho que abre o SGI numa janela própria, e as suas pendências viram aviso do Windows perto do relógio, mesmo com o navegador fechado.</p>'+
+    '<div class="bts"><a class="btn pri" id="appBaixar" href="'+APP_EXE+'" download>Baixar o instalador</a><button type="button" class="btn" id="appDepois">Agora não</button></div></div>';
+  setTimeout(function(){ document.body.appendChild(d);
+    $('appDepois').onclick = function(){ try { localStorage.setItem('sgi_oferta_ate', String(Date.now() + 30 * 86400000)); } catch(e){} d.remove(); };
+    $('appBaixar').onclick = function(){
+      try { localStorage.setItem('sgi_oferta_ate', String(Date.now() + 30 * 86400000)); } catch(e){}
+      var p = d.querySelector('.dica') || d.querySelector('.bts').parentNode.appendChild(document.createElement('p'));
+      p.className = 'dica';
+      p.innerHTML = 'Abra o arquivo baixado e entre com o seu usuário e senha do SGI. Se aparecer <b>“O Windows protegeu o computador”</b>, clique em <b>Mais informações</b> e depois em <b>Executar assim mesmo</b>.';
+      $('appDepois').textContent = 'Fechar';
+    };
+  }, forcar ? 0 : 3000);
+}
+
 /* Ao abrir o sistema. Com pendência vencida não dá para só fechar:
    é preciso abrir uma delas. */
 function avisoAbertura(itens, nv){
@@ -1811,7 +1856,7 @@ function iniciar(){
     var modAba2 = {ocorrencias:'nc._modulo', acoes:'nc._modulo', documentos:'doc._modulo', indicadores:'ind._modulo', reg_aud:'aud._modulo', reg_cal:'cal._modulo', reg_risco:'risco._modulo', reg_oport:'oport._modulo', reg_forn:'forn._modulo', agenda:'agd._modulo', reg_agd:'agd._modulo'};
     if(modAba2[aba] && !pode(modAba2[aba])) aba = 'painel';
     irPara(aba);
-    sinoLigar(); chatLigar();
+    sinoLigar(); chatLigar(); appOferta();
   }).catch(function(e){
     if(SOLO && e.sessao){ mostrarEntrada(); return; }
     $('conteudo').innerHTML = '<div class="boas cartao"><h2>Não foi possível abrir o SGI</h2><p class="erro-caixa">'+esc(e.message)+'</p>'+

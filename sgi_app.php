@@ -11,7 +11,7 @@
    na versão do esquema.
    ============================================================ */
 
-define('SGI_APP_ACOES', 'painel,eu');   /* o que a chave do app pode pedir */
+define('SGI_APP_ACOES', 'painel,eu,app_abrir');   /* o que a chave do app pode pedir */
 define('SGI_APP_DIAS', 60);
 
 function sgi_app_tabela(SgiDb $db){
@@ -24,6 +24,11 @@ function sgi_app_tabela(SgiDb $db){
     usado_em DATETIME NOT NULL,
     UNIQUE KEY uq_app_hash (hash),
     KEY ix_app_usuario (usuario_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+  $db->ddl("CREATE TABLE IF NOT EXISTS sgi_app_entradas (
+    hash CHAR(64) NOT NULL PRIMARY KEY,
+    usuario_id INT NOT NULL,
+    expira DATETIME NOT NULL
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 }
 
@@ -61,4 +66,26 @@ function sgi_app_pode($acao){ return in_array($acao, explode(',', SGI_APP_ACOES)
 
 function sgi_app_sair(SgiDb $db, $chave){
   try { $db->q("DELETE FROM sgi_app_chaves WHERE hash=?", array(hash('sha256', (string)$chave))); } catch(Throwable $e){}
+}
+
+/* Janela do SGI aberta pelo app já logada, sem pedir a senha de novo: o app
+   (com a chave) pede um link de uso único que vale 1 minuto; abrir o link
+   cria a sessão do navegador. No banco fica só o hash. */
+function sgi_app_entrada_criar(SgiDb $db, $uid){
+  sgi_app_tabela($db);
+  $db->q("DELETE FROM sgi_app_entradas WHERE expira < ?", array(sgi_agora()));
+  $t = bin2hex(random_bytes(24));
+  $db->q("INSERT INTO sgi_app_entradas (hash, usuario_id, expira) VALUES (?,?,?)",
+    array(hash('sha256', $t), (int)$uid, date('Y-m-d H:i:s', time() + 60)));
+  return $t;
+}
+function sgi_app_entrada_usar(SgiDb $db, $t){
+  if(!preg_match('/^[0-9a-f]{48}$/', (string)$t)) return 0;
+  $h = hash('sha256', $t);
+  try {
+    $l = $db->linha("SELECT e.usuario_id, e.expira FROM sgi_app_entradas e JOIN sgi_usuarios u ON u.id=e.usuario_id
+      WHERE e.hash=? AND u.ativo=1", array($h));
+    $db->q("DELETE FROM sgi_app_entradas WHERE hash=?", array($h));
+  } catch(Throwable $e){ return 0; }
+  return $l && $l['expira'] >= sgi_agora() ? (int)$l['usuario_id'] : 0;
 }

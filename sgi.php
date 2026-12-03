@@ -3617,6 +3617,7 @@ if(!defined('SGI_TESTE')){
       if(!sgi_app_pode($acao)) $json(array('ok'=>false, 'erro'=>'O app não faz isso.'));
       $uid = sgi_app_usuario($db, $chave);
       if(!$uid){ http_response_code(401); $json(array('ok'=>false, 'erro'=>'Entre novamente no app.', 'sessao'=>false)); }
+      if($acao === 'app_abrir') $json(array('ok'=>true, 't'=>sgi_app_entrada_criar($db, $uid)));
       $json(array('ok'=>true) + sgi_executar($db, $uid, $acao, $corpo, array()));
     }
 
@@ -3624,6 +3625,13 @@ if(!defined('SGI_TESTE')){
       $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
       session_set_cookie_params(array('lifetime'=>0,'path'=>'/','httponly'=>true,'secure'=>$secure,'samesite'=>'Lax'));
       session_start();
+    }
+
+    /* O app do PC abre a janela do SGI já logada: link de uso único (1 minuto). */
+    if($acao === 'app_sessao'){
+      $u = sgi_app_entrada_usar($db, (string)($_GET['t'] ?? ''));
+      if($u){ session_regenerate_id(true); $_SESSION['sgi_uid'] = $u; }
+      header('Cache-Control: no-store'); header('Location: apps/sgi.html?pc=1'); exit;
     }
 
     /* Login próprio do SGI (usuário ou e-mail + senha), separado do Hub. */

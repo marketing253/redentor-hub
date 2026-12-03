@@ -1046,6 +1046,16 @@ confere('sair apaga a chave', sgi_app_usuario($db, $ap['chave']) === 0);
 $db->q("UPDATE sgi_usuarios SET trocar_senha=1 WHERE id=2");
 confere('com senha provisória o app manda criar a senha no navegador', strpos((string)$er(function() use ($db){ sgi_app_entrar($db, array('login'=>'ana', 'senha'=>'ana.app9'), '1'); }), 'navegador') !== false);
 $db->q("UPDATE sgi_usuarios SET trocar_senha=0 WHERE id=2");
+$te = sgi_app_entrada_criar($db, 2);
+confere('link de entrada do app leva ao dono', preg_match('/^[0-9a-f]{48}$/', $te) && sgi_app_entrada_usar($db, $te) === 2);
+confere('link de entrada vale uma vez só', sgi_app_entrada_usar($db, $te) === 0 && sgi_app_entrada_usar($db, 'x') === 0);
+$te = sgi_app_entrada_criar($db, 2);
+$db->q("UPDATE sgi_app_entradas SET expira=?", array(date('Y-m-d H:i:s', time() - 5)));
+confere('link de entrada vence em 1 minuto', sgi_app_entrada_usar($db, $te) === 0);
+$te = sgi_app_entrada_criar($db, 2); $db->q("UPDATE sgi_usuarios SET ativo=0 WHERE id=2");
+confere('conta desativada não entra pelo link', sgi_app_entrada_usar($db, $te) === 0);
+$db->q("UPDATE sgi_usuarios SET ativo=1 WHERE id=2");
+confere('app pode pedir o link', sgi_app_pode('app_abrir'));
 
 echo "Avisos por e-mail: Documentos\n";
 $db->q("UPDATE sgi_usuarios SET email_ok=NULL");

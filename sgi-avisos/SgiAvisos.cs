@@ -24,12 +24,12 @@ using Microsoft.Win32;
 [assembly: AssemblyDescription("SGI Avisos")]
 [assembly: AssemblyProduct("SGI Avisos")]
 [assembly: AssemblyCompany("AV Redentor")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 static class Programa
 {
-    public const string Versao = "1.0.0";
+    public const string Versao = "1.1.0";
     public const string Nome = "SGI Avisos";
     public const string ServidorPadrao = "https://sgi.redentorhub.com.br";
     public const string ChaveRun = @"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -50,25 +50,63 @@ static class Programa
             if (a.StartsWith("--gerar-icone=")) { Icone.SalvarIco(a.Substring(14)); return 0; }
             if (a == "--desinstalar") return Instalacao.Desinstalar();
         }
+        // Atalho "SGI Redentor": abre o sistema inteiro numa janela própria e
+        // garante que os avisos estão ligados.
+        bool abrir = Array.IndexOf(args, "--abrir") >= 0;
 
         bool primeiro;
         using (Mutex m = new Mutex(true, "Local\\SGI-Avisos-Redentor", out primeiro))
         {
             EventWaitHandle mostrar = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\SGI-Avisos-Redentor-Mostrar");
+            EventWaitHandle pedeAbrir = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\SGI-Avisos-Redentor-Abrir");
             if (!primeiro)
             {
-                // Já está aberto: pede para a cópia aberta se mostrar e sai.
-                mostrar.Set();
+                // Já está aberto: a cópia aberta (que tem o login) abre o SGI ou se mostra.
+                if (abrir) pedeAbrir.Set(); else mostrar.Set();
                 return 0;
             }
             try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | (SecurityProtocolType)12288; }
             catch { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new Bandeja(servidor, mostrar));
+            Application.Run(new Bandeja(servidor, mostrar, pedeAbrir, abrir));
             GC.KeepAlive(m);
         }
         return 0;
+    }
+
+    // Abre o SGI como app: janela própria do Edge (vem em todo Windows 10/11) ou do
+    // Chrome, sem barra de endereço. Sem nenhum dos dois, abre no navegador padrão.
+    public static void AbrirSgi(string url)
+    {
+        string nav = AcharNavegador("msedge.exe") ?? AcharNavegador("chrome.exe");
+        try
+        {
+            if (nav != null) Process.Start(nav, "--app=\"" + url + "\"");
+            else Process.Start(url);
+        }
+        catch (Exception ex)
+        {
+            try { Process.Start(url); }
+            catch { MessageBox.Show("Não consegui abrir o SGI: " + ex.Message, Nome); }
+        }
+    }
+
+    static string AcharNavegador(string exe)
+    {
+        foreach (RegistryKey raiz in new RegistryKey[] { Registry.CurrentUser, Registry.LocalMachine })
+        {
+            try
+            {
+                using (RegistryKey k = raiz.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\App Paths\" + exe))
+                {
+                    string p = k == null ? null : k.GetValue("") as string;
+                    if (!string.IsNullOrEmpty(p) && File.Exists(p.Trim('"'))) return p.Trim('"');
+                }
+            }
+            catch { }
+        }
+        return null;
     }
 
     public static void Log(string texto)
@@ -278,7 +316,7 @@ class Bandeja : ApplicationContext
     FormEntrar telaEntrar;
     IntPtr iconeAtual = IntPtr.Zero;
 
-    public Bandeja(string servidor, EventWaitHandle mostrar)
+    public Bandeja(string servidor, EventWaitHandle mostrar, EventWaitHandle pedeAbrir, bool abrir)
     {
         sync.CreateControl();
         cfg = Config.Ler();
@@ -320,10 +358,15 @@ class Bandeja : ApplicationContext
                 else Avisar("SGI Avisos está ligado", Resumo(), false, true);
             });
         }, null, -1, false);
+        // Atalho "SGI Redentor" clicado com o app já aberto.
+        ThreadPool.RegisterWaitForSingleObject(pedeAbrir, delegate
+        {
+            sync.BeginInvoke((MethodInvoker)delegate { if (cfg.Chave == null) AbrirEntrar(); else AbrirSgi(); });
+        }, null, -1, false);
 
         Desenhar();
         if (cfg.Chave == null) AbrirEntrar();
-        else { relogio.Start(); Verificar(); }
+        else { relogio.Start(); Verificar(); if (abrir) AbrirSgi(); }
     }
 
     string Resumo()
@@ -453,10 +496,25 @@ class Bandeja : ApplicationContext
         filaRelogio.Start();
     }
 
+    // Abre o SGI numa janela própria já logado: pede ao servidor um link de entrada
+    // de uso único (1 minuto) com a chave do app. Sem ele, abre na tela de entrar.
     void AbrirSgi()
     {
-        try { Process.Start(cfg.Servidor.TrimEnd('/') + "/apps/sgi.html"); }
-        catch (Exception ex) { MessageBox.Show("Não consegui abrir o navegador: " + ex.Message, Programa.Nome); }
+        string chave = cfg.Chave, servidor = cfg.Servidor.TrimEnd('/');
+        ThreadPool.QueueUserWorkItem(delegate
+        {
+            string url = servidor + "/apps/sgi.html?pc=1";
+            if (chave != null)
+            {
+                try
+                {
+                    string t = Config.Txt(Api.Post(servidor, "app_abrir", chave, null), "t", "");
+                    if (t != "") url = servidor + "/sgi.php?action=app_sessao&t=" + t;
+                }
+                catch (Exception ex) { Programa.Log("sem link de entrada: " + ex.Message); }
+            }
+            Programa.AbrirSgi(url);
+        });
     }
 
     void AbrirEntrar()
@@ -472,7 +530,8 @@ class Bandeja : ApplicationContext
             Desenhar();
             relogio.Start();
             Verificar();
-            Avisar("SGI Avisos ligado", "Você vai receber aqui as pendências do SGI. O ícone fica perto do relógio.", false, false);
+            Avisar("SGI Redentor pronto", "O atalho SGI Redentor abre o sistema já logado. Os avisos das suas pendências chegam aqui, perto do relógio.", false, false);
+            AbrirSgi();
         };
         telaEntrar.Show();
         telaEntrar.Activate();
@@ -594,8 +653,8 @@ class FormEntrar : Form
 // ───────────── Ícone (desenhado aqui, sem arquivo) ─────────────
 static class Icone
 {
-    public static readonly Color Azul = Color.FromArgb(22, 64, 140);
-    static readonly Color Dourado = Color.FromArgb(212, 160, 23);
+    public static readonly Color Azul = Color.FromArgb(27, 31, 59);
+    static readonly Color Dourado = Color.FromArgb(176, 125, 34);
     static readonly Color Vermelho = Color.FromArgb(220, 38, 38);
 
     [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr h);
@@ -701,7 +760,7 @@ static class Instalacao
 
     public static int Desinstalar()
     {
-        if (MessageBox.Show("Remover o SGI Avisos deste computador?", "Desinstalar SGI Avisos",
+        if (MessageBox.Show("Remover o SGI Redentor (app e avisos) deste computador?", "Desinstalar SGI Avisos",
             MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return 1;
         // fecha a cópia que estiver aberta
         foreach (Process p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(Application.ExecutablePath)))
@@ -710,8 +769,11 @@ static class Instalacao
         try { Registry.CurrentUser.DeleteSubKeyTree(Programa.ChaveDesinstalar, false); } catch { }
         try
         {
-            string atalho = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), Programa.Nome + ".lnk");
-            if (File.Exists(atalho)) File.Delete(atalho);
+            foreach (string atalho in new string[] {
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), Programa.Nome + ".lnk"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "SGI Redentor.lnk"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "SGI Redentor.lnk") })
+                if (File.Exists(atalho)) File.Delete(atalho);
         }
         catch { }
         try { Directory.Delete(Programa.Pasta, true); } catch { }
