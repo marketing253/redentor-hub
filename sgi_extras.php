@@ -134,6 +134,27 @@ function sgi_mods_def(){
         'campos'=>array('probabilidade'=>array('Viabilidade', 'escala', $escala), 'impacto'=>array('Benefício', 'escala', $escala)),
         'texto'=>'Comentário', 'abre_oc'=>true)),
 
+    /* Agenda do SGI: reuniões do ano (análise crítica, CIPA, equipe…).
+       As auditorias do módulo Auditorias aparecem junto no calendário. */
+    'agd' => array('titulo'=>'Agenda', 'singular'=>'compromisso', 'prefixo'=>'AGD',
+      'sub'=>'Reuniões e auditorias do ano',
+      'status'=>array('agendada'=>'Agendada', 'realizada'=>'Realizada', 'adiada'=>'Adiada', 'cancelada'=>'Cancelada'),
+      'fluxo'=>array('agendada'=>array('realizada','adiada','cancelada'), 'adiada'=>array('agendada','cancelada'),
+                     'realizada'=>array('agendada'), 'cancelada'=>array('agendada')),
+      'data_ref'=>'Data', 'resp'=>'Responsável',
+      'campos'=>array(
+        'tipo'=>array('Tipo', 'escolha', array('Reunião de análise crítica', 'Reunião do SGI', 'Reunião de equipe', 'Reunião da CIPA',
+          'Treinamento', 'Auditoria interna', 'Auditoria externa', 'Visita / inspeção', 'Outro')),
+        'hora_ini'=>array('Início', 'hora'),
+        'hora_fim'=>array('Término', 'hora'),
+        'local'=>array('Local', 'texto'),
+        'participantes'=>array('Participantes', 'texto'),
+        'pauta'=>array('Pauta', 'longo')),
+      'lista'=>array('tipo', 'hora_ini', 'local'),
+      'item'=>array('tipo'=>'ata', 'titulo'=>'Atas', 'botao'=>'Registrar ata', 'data'=>'Data da reunião', 'anexo'=>true,
+        'campos'=>array('presentes'=>array('Presentes', 'texto')),
+        'texto'=>'Ata / decisões')),
+
     'forn' => array('titulo'=>'Fornecedores', 'singular'=>'fornecedor', 'prefixo'=>'FOR',
       'sub'=>'Qualificação, avaliação periódica e bloqueio de fornecedores',
       'status'=>array('avaliacao'=>'Em qualificação', 'homologado'=>'Homologado', 'restricao'=>'Homologado com restrição', 'bloqueado'=>'Bloqueado', 'inativo'=>'Inativo'),
@@ -170,6 +191,8 @@ function sgi_mods_perms(){
       'abrir_oc'=>'Abrir ocorrência a partir do risco', 'status'=>'Mudar a situação', 'excluir'=>'Excluir risco', 'pendencia_outros'=>'Ver pendências dos outros')),
     'oport'=>array('titulo'=>'Oportunidades', 'itens'=>array('cadastrar'=>'Cadastrar e editar oportunidades', 'itens'=>'Revisar',
       'abrir_oc'=>'Abrir ocorrência a partir da oportunidade', 'status'=>'Mudar a situação', 'excluir'=>'Excluir oportunidade', 'pendencia_outros'=>'Ver pendências dos outros')),
+    'agd'=>array('titulo'=>'Agenda', 'itens'=>array('cadastrar'=>'Cadastrar e editar compromissos', 'itens'=>'Registrar ata',
+      'status'=>'Mudar a situação', 'excluir'=>'Excluir compromisso', 'pendencia_outros'=>'Ver pendências dos outros')),
     'forn'=>array('titulo'=>'Fornecedores', 'itens'=>array('cadastrar'=>'Cadastrar e editar fornecedores', 'itens'=>'Avaliar fornecedor',
       'abrir_oc'=>'Abrir NC de fornecedor', 'status'=>'Homologar ou bloquear', 'excluir'=>'Excluir fornecedor', 'pendencia_outros'=>'Ver pendências dos outros')),
   );
@@ -192,6 +215,7 @@ function sgi_reg_situacao($r, $def){
   $parado = array('cancelada','concluida','inativo','encerrado','bloqueado');
   if(in_array($r['status'], $parado, true) || !$r['data_ref']) return null;
   if($r['modulo'] === 'aud' && $r['status'] !== 'planejada') return null;
+  if($r['modulo'] === 'agd' && $r['status'] !== 'agendada') return null;
   if($r['data_ref'] < $hoje) return 'vencido';
   if($r['data_ref'] <= date('Y-m-d', strtotime('+30 days'))) return 'vencendo';
   return 'em_dia';
@@ -227,6 +251,8 @@ function sgi_reg_limpar(SgiDb $db, $campos, $entrada){
       case 'escolha':
         $ops = $c[2]; $chaves = array_keys($ops) === range(0, count($ops) - 1) ? $ops : array_keys($ops);
         if(!in_array($v, array_map('strval', $chaves), true)) sgi_erro($c[0].': opção inválida.'); break;
+      case 'hora':
+        if(!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $v)) sgi_erro($c[0].': hora inválida (use 09:30).'); break;
       case 'data':
         $d = DateTime::createFromFormat('Y-m-d', $v); if(!$d || $d->format('Y-m-d') !== $v) sgi_erro('Data inválida em '.$c[0].'.'); break;
       default: $v = mb_substr($v, 0, 300, 'UTF-8');
@@ -256,6 +282,29 @@ function sgi_reg_proxima($r, $def, $dados, $data){
   }
   return date('Y-m-d', strtotime($base.' +12 months'));
 }
+
+/* Datas da repetição: a partir da primeira, a cada semana, quinzena ou
+   N meses, até a data final (no máximo 60). No mês sem o dia (31 em
+   abril, por exemplo) cai no último dia do mês. */
+function sgi_agd_repeticoes($ini, $freq, $ate){
+  $passo = array('semanal'=>array('d', 7), 'quinzenal'=>array('d', 14), 'mensal'=>array('m', 1), 'bimestral'=>array('m', 2),
+                 'trimestral'=>array('m', 3), 'semestral'=>array('m', 6));
+  if(!isset($passo[$freq])) sgi_erro('Repetição inválida.');
+  list($tipo, $n) = $passo[$freq];
+  $y = (int)substr($ini, 0, 4); $m = (int)substr($ini, 5, 2); $d = (int)substr($ini, 8, 2);
+  $out = array();
+  for($k = 1; count($out) < 60; $k++){
+    if($tipo === 'd') $dt = date('Y-m-d', strtotime($ini.' +'.($k * $n).' days'));
+    else {
+      $mm = $m - 1 + $k * $n; $yy = $y + intdiv($mm, 12); $mm = $mm % 12 + 1;
+      $dt = sprintf('%04d-%02d-%02d', $yy, $mm, min($d, cal_dias($yy, $mm)));
+    }
+    if($dt > $ate) break;
+    $out[] = $dt;
+  }
+  return $out;
+}
+function cal_dias($y, $m){ return (int)date('t', mktime(0, 0, 0, $m, 1, $y)); }
 
 /* ══════════ Ações ══════════ */
 function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
@@ -334,9 +383,28 @@ function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
     $c['numero'] = sgi_reg_numero($db, $def);
     $c['status'] = array_keys($def['status'])[0];
     $c['criado_por'] = $me['id']; $c['criado_em'] = sgi_agora();
-    $novo = $db->inserir('sgi_reg', $c);
-    sgi_hist($db, 'reg', $novo, $me, ucfirst($def['singular']).' cadastrado como '.$c['numero'].'.');
-    return array('id'=>$novo, 'numero'=>$c['numero']);
+    /* Agenda: repetir a reunião pelo ano (gera um compromisso por data). */
+    $datas = array();
+    if($mod === 'agd' && !empty($b['repetir'])){
+      if(!$c['data_ref']) sgi_erro('Escolha a data da primeira reunião para repetir.');
+      $ate = sgi_data($b, 'repetir_ate', false, 'repetir até') ?: substr($c['data_ref'], 0, 4).'-12-31';
+      if($ate < $c['data_ref']) sgi_erro('A data final da repetição está antes da primeira reunião.');
+      if($ate > date('Y-m-d', strtotime($c['data_ref'].' +2 years'))) sgi_erro('Repita por no máximo 2 anos.');
+      $datas = sgi_agd_repeticoes($c['data_ref'], (string)$b['repetir'], $ate);
+    }
+    $db->inicio();
+    try {
+      $novo = $db->inserir('sgi_reg', $c);
+      sgi_hist($db, 'reg', $novo, $me, ucfirst($def['singular']).' cadastrado como '.$c['numero'].'.');
+      $primeiro = $c['numero'];
+      foreach($datas as $dt){
+        $c['numero'] = sgi_reg_numero($db, $def); $c['data_ref'] = $dt;
+        $x = $db->inserir('sgi_reg', $c);
+        sgi_hist($db, 'reg', $x, $me, 'Cadastrado como '.$c['numero'].' (repetição de '.$primeiro.').');
+      }
+      $db->fim();
+    } catch(Exception $e){ $db->desfaz(); throw $e; }
+    return array('id'=>$novo, 'numero'=>$primeiro, 'repetidos'=>count($datas));
   }
 
   case 'reg_status': {
@@ -390,6 +458,9 @@ function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
       } elseif($r['modulo'] === 'forn'){
         $upd['nota'] = $nota; $upd['data_ref'] = sgi_reg_proxima($r, $def, $rd, $data);
         $txt = 'Avaliação com nota '.number_format($nota, 1, ',', '').'. '.($nota >= 7 ? 'Sugestão: homologar.' : ($nota >= 5 ? 'Sugestão: homologar com restrição.' : 'Sugestão: bloquear.'));
+      } elseif($r['modulo'] === 'agd'){
+        if($r['status'] === 'agendada' || $r['status'] === 'adiada') $upd['status'] = 'realizada';
+        $txt = 'Ata registrada (reunião de '.date('d/m/Y', strtotime($data)).').';
       } else {
         $txt = 'Constatação: '.$def['item']['campos']['classe'][2][$dados['classe']].'.';
       }
@@ -430,6 +501,30 @@ function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
     return array('id'=>$novo, 'numero'=>$numero);
   }
 
+  /* Calendário do ano: compromissos da Agenda e, para quem vê o módulo
+     Auditorias, as auditorias com data prevista no ano. */
+  case 'reg_agenda': {
+    sgi_exige_modulo($me, 'agd');
+    $ano = (int)($b['ano'] ?? date('Y'));
+    if($ano < 2000 || $ano > 2100) sgi_erro('Ano inválido.');
+    $ids = $me['empresas'];
+    if(!empty($b['empresa'])){ sgi_empresa_ok($me, $b['empresa']); $ids = array((int)$b['empresa']); }
+    list($in, $p) = sgi_in($ids);
+    $mods = array('agd');
+    if(sgi_pode_modulo($me, 'aud')) $mods[] = 'aud';
+    list($inM, $pM) = sgi_in($mods);
+    $n = sgi_nomes($db); $def = sgi_mods_def(); $out = array();
+    foreach($db->q("SELECT * FROM sgi_reg WHERE modulo IN $inM AND empresa_id IN $in AND data_ref >= ? AND data_ref <= ? ORDER BY data_ref, numero",
+                   array_merge($pM, $p, array($ano.'-01-01', $ano.'-12-31'))) as $r){
+      $d = json_decode($r['dados'] ?: '{}', true) ?: array();
+      $out[] = array('id'=>(int)$r['id'], 'modulo'=>$r['modulo'], 'numero'=>$r['numero'], 'titulo'=>$r['titulo'], 'status'=>$r['status'],
+        'data'=>$r['data_ref'], 'tipo'=>$r['modulo'] === 'aud' ? 'Auditoria '.mb_strtolower(preg_replace('/ \(.*$/', '', $d['tipo'] ?? 'interna'), 'UTF-8') : ($d['tipo'] ?? ''),
+        'hora'=>$d['hora_ini'] ?? '', 'hora_fim'=>$d['hora_fim'] ?? '', 'local'=>$d['local'] ?? '', 'empresa_id'=>(int)$r['empresa_id'],
+        'responsavel'=>$r['responsavel_id'] ? ($n[(int)$r['responsavel_id']] ?? '?') : null, 'situacao'=>sgi_reg_situacao($r, $def[$r['modulo']]));
+    }
+    return array('itens'=>$out, 'ano'=>$ano, 'com_auditorias'=>in_array('aud', $mods, true));
+  }
+
   case 'reg_excluir': {
     $r = sgi_reg_carregar($db, $me, $b['id'] ?? 0);
     sgi_reg_perm($me, $r['modulo'], 'excluir');
@@ -457,7 +552,7 @@ function sgi_reg_pendencias(SgiDb $db, $me){
     if(!sgi_pode_modulo($me, $r['modulo'])) continue;
     $r['situacao'] = sgi_reg_situacao($r, $def[$r['modulo']]);
     if(!$r['situacao']) continue;
-    $acao = array('aud'=>'Realizar auditoria', 'cal'=>'Calibrar', 'risco'=>'Reavaliar risco', 'oport'=>'Revisar oportunidade', 'forn'=>'Avaliar fornecedor')[$r['modulo']];
+    $acao = array('aud'=>'Realizar auditoria', 'cal'=>'Calibrar', 'risco'=>'Reavaliar risco', 'oport'=>'Revisar oportunidade', 'forn'=>'Avaliar fornecedor', 'agd'=>'Reunião')[$r['modulo']];
     $out[] = array('id'=>(int)$r['id'], 'modulo'=>$r['modulo'], 'numero'=>$r['numero'], 'titulo'=>$r['titulo'], 'acao'=>$acao, 'prazo'=>$r['data_ref']);
   }
   return $out;

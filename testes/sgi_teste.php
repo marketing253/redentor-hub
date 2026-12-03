@@ -859,6 +859,27 @@ confere('início depois do fim barrado', erro(2, 'ind_lista', array('de'=>'2026-
 confere('período de mais de 5 anos barrado', erro(2, 'ind_lista', array('de'=>'2015-01', 'ate'=>'2026-01')) !== null);
 confere('mês inválido barrado', erro(2, 'ind_lista', array('de'=>'2026-13', 'ate'=>'2026-12')) !== null);
 
+echo "Agenda\n";
+$anoA = (int)date('Y') + 1;
+$ag = api(2, 'reg_salvar', array('modulo'=>'agd', 'empresa_id'=>$A, 'titulo'=>'Análise crítica', 'data_ref'=>$anoA.'-01-31', 'responsavel_id'=>3,
+  'dados'=>array('tipo'=>'Reunião de análise crítica', 'hora_ini'=>'09:00', 'hora_fim'=>'11:00', 'local'=>'Sala 1'), 'repetir'=>'mensal'));
+confere('reunião mensal gera o ano todo', $ag['repetidos'] === 11);
+$cal = api(2, 'reg_agenda', array('ano'=>$anoA, 'empresa'=>$A))['itens'];
+$datasAg = array_column(array_filter($cal, function($x){ return $x['modulo'] === 'agd'; }), 'data');
+confere('dia 31 cai no último dia do mês curto', in_array($anoA.'-02-'.cal_dias($anoA, 2), $datasAg, true) && in_array($anoA.'-04-30', $datasAg, true));
+confere('hora vem no calendário', $cal[0]['hora'] === '09:00');
+$au = api(2, 'reg_salvar', array('modulo'=>'aud', 'empresa_id'=>$A, 'titulo'=>'Auditoria de certificação', 'data_ref'=>$anoA.'-06-10', 'dados'=>array('tipo'=>'Externa (certificação)')));
+$cal = api(2, 'reg_agenda', array('ano'=>$anoA, 'empresa'=>$A))['itens'];
+confere('auditoria aparece na agenda', count(array_filter($cal, function($x) use ($au){ return $x['id'] === $au['id'] && $x['tipo'] === 'Auditoria externa'; })) === 1);
+confere('hora inválida barrada', erro(2, 'reg_salvar', array('modulo'=>'agd', 'empresa_id'=>$A, 'titulo'=>'x', 'dados'=>array('hora_ini'=>'25:00'))) !== null);
+confere('repetir sem data barrado', erro(2, 'reg_salvar', array('modulo'=>'agd', 'empresa_id'=>$A, 'titulo'=>'x', 'repetir'=>'mensal')) !== null);
+confere('repetir mais de 2 anos barrado', erro(2, 'reg_salvar', array('modulo'=>'agd', 'empresa_id'=>$A, 'titulo'=>'x', 'data_ref'=>$anoA.'-01-01', 'repetir'=>'semanal', 'repetir_ate'=>($anoA + 3).'-01-01')) !== null);
+$hoje0 = date('Y-m-d');
+$rp = api(2, 'reg_salvar', array('modulo'=>'agd', 'empresa_id'=>$A, 'titulo'=>'Reunião de hoje', 'data_ref'=>$hoje0, 'dados'=>array('tipo'=>'Reunião de equipe')));
+api(2, 'reg_item_salvar', array('reg_id'=>$rp['id'], 'data'=>$hoje0, 'texto'=>'Decidido trocar o fornecedor.', 'dados'=>array('presentes'=>'Ana, Beto')));
+confere('ata marca a reunião como realizada', $db->valor("SELECT status FROM sgi_reg WHERE id=?", array($rp['id'])) === 'realizada');
+confere('leitor sem módulo não vê agenda de outra empresa', erro(5, 'reg_agenda', array('ano'=>$anoA, 'empresa'=>$A)) !== null);
+
 echo "\n$ok ok, ".count($falhas)." falha(s)\n";
 array_map('unlink', glob(SGI_PASTA.'/*') ?: array()); @unlink(SGI_PASTA.'/.htaccess'); @rmdir(SGI_PASTA);
 exit($falhas ? 1 : 0);

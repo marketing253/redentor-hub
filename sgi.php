@@ -36,7 +36,7 @@ date_default_timezone_set('America/Sao_Paulo');
    (testes/sgi_teste.php).
    ============================================================ */
 
-define('SGI_SCHEMA', 16);
+define('SGI_SCHEMA', 17);
 /* Senha de primeiro acesso (e de quando o gestor reseta). Quem entra com
    ela é obrigado a criar a própria senha antes de continuar. */
 define('SGI_SENHA_INICIAL', '12345678');
@@ -480,6 +480,22 @@ function sgi_estrutura(SgiDb $db){
     try { $db->ddl("ALTER TABLE sgi_ocorrencias ADD COLUMN $col"); } catch(Throwable $e){}
   }
 
+  /* Esquema 17: módulo Agenda. Quem já usa Auditorias ganha na Agenda as
+     mesmas permissões (cadastrar, ata, situação, excluir), para o módulo
+     aparecer sem o gestor ter de marcar nível por nível. */
+  if((int)$db->valor("SELECT valor FROM sgi_config WHERE chave='schema'") < 17){
+    foreach($db->q("SELECT id, permissoes FROM sgi_niveis") as $nv){
+      $pp = json_decode($nv['permissoes'] ?: '[]', true) ?: array();
+      $novas = $pp;
+      foreach($pp as $x) if(strpos((string)$x, 'aud.') === 0){
+        $k = substr($x, 4);
+        if($k === 'itens') $novas[] = 'agd.itens';
+        elseif(in_array($k, array('_modulo','cadastrar','status','excluir','pendencia_outros'), true)) $novas[] = 'agd.'.$k;
+      }
+      if(count($novas) !== count($pp)) $db->q("UPDATE sgi_niveis SET permissoes=? WHERE id=?", array(json_encode(array_values(array_unique($novas))), (int)$nv['id']));
+    }
+  }
+
   if($db->valor("SELECT valor FROM sgi_config WHERE chave='schema'") === null)
     $db->q("INSERT INTO sgi_config (chave, valor) VALUES ('schema', ?)", array((string)SGI_SCHEMA));
   else
@@ -735,7 +751,7 @@ function sgi_permissoes(){
 /* Módulos que o administrador pode ligar e desligar em Configurações. */
 function sgi_modulos_lista(){
   return array('doc'=>'Documentos', 'ind'=>'Indicadores', 'nc'=>'Não conformidades', 'aud'=>'Auditorias',
-               'cal'=>'Calibração', 'risco'=>'Riscos', 'oport'=>'Oportunidades', 'forn'=>'Fornecedores');
+               'cal'=>'Calibração', 'risco'=>'Riscos', 'oport'=>'Oportunidades', 'forn'=>'Fornecedores', 'agd'=>'Agenda');
 }
 function sgi_todas_perms(){
   $r = array();
@@ -1367,7 +1383,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
      está segurando cada uma. Calculada na hora, como as minhas. */
   case 'pendencias_todos': {
     sgi_exige($me, 'gestor');
-    $mod = sgi_escolha($b, 'modulo', array('nc','doc','aud','cal','risco','oport','forn'));
+    $mod = sgi_escolha($b, 'modulo', array('nc','doc','aud','cal','risco','oport','forn','agd'));
     sgi_exige_modulo($me, $mod);
     list($in, $pin) = sgi_in($me['empresas']);
     if(!empty($b['empresa'])){ sgi_empresa_ok($me, $b['empresa']); list($in, $pin) = sgi_in(array((int)$b['empresa'])); }
@@ -1402,7 +1418,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       }
     } else {
       $def = sgi_mods_def(); $lim = date('Y-m-d', strtotime('+30 days'));
-      $acao = array('aud'=>'Realizar auditoria', 'cal'=>'Calibrar', 'risco'=>'Reavaliar risco', 'oport'=>'Revisar oportunidade', 'forn'=>'Avaliar fornecedor')[$mod];
+      $acao = array('aud'=>'Realizar auditoria', 'cal'=>'Calibrar', 'risco'=>'Reavaliar risco', 'oport'=>'Revisar oportunidade', 'forn'=>'Avaliar fornecedor', 'agd'=>'Reunião')[$mod];
       foreach($db->q("SELECT id, modulo, numero, titulo, status, data_ref, responsavel_id FROM sgi_reg WHERE modulo=? AND empresa_id IN $in
           AND data_ref IS NOT NULL AND data_ref <= ? ORDER BY data_ref", array_merge(array($mod), $pin, array($lim))) as $r){
         if(!sgi_reg_situacao($r, $def[$mod])) continue;

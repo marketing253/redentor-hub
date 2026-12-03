@@ -621,6 +621,39 @@ html[data-tema="escuro"] .mod-btn{color:var(--info)}
 .oc-class input{width:auto;height:auto;margin:0}
 .oc-class small{color:var(--txt3);font-size:12px}
 .obr{color:var(--ruim);font-weight:600}
+.campo input[type=time]{width:100%;height:40px}
+.ag-barra{align-items:center}
+.ag-ano{display:flex;align-items:center;gap:8px}
+.ag-ano b{font:600 20px/1 var(--mono);min-width:56px;text-align:center}
+.ag-leg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--txt3)}
+.ag-leg span{display:flex;align-items:center;gap:5px}
+.ag-leg i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.k-reu{--k:var(--azul)} .k-aud{--k:var(--ouro)} .k-tre{--k:var(--ok)} .k-out{--k:var(--txt3)}
+.ag-leg i{background:var(--k)}
+.ag-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px;align-items:start}
+.ag-mes{margin:0;padding:14px}
+.ag-mes h3{margin:0 0 10px;display:flex;align-items:center;gap:8px}
+.ag-mes h3 small{background:var(--sup2);border-radius:9px;padding:1px 7px;font-size:11px;color:var(--txt2)}
+.ag-mes.atual{box-shadow:inset 0 3px 0 var(--ouro), var(--sombra)}
+.ag-cal{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
+.ag-sem{font-size:10px;color:var(--txt3);padding:2px 0 4px;font-weight:600}
+.ag-dia{position:relative;height:30px;border:0;background:none;border-radius:7px;font:13px/1 var(--mono);color:var(--txt2);padding:0;cursor:default}
+.ag-dia.cl{cursor:pointer}
+.ag-dia.cl:hover{background:var(--sup2)}
+.ag-dia.hoje{outline:2px solid var(--azul);outline-offset:-2px;color:var(--azul);font-weight:700}
+.ag-dia.tem{background:var(--k);color:#fff;font-weight:600}
+.ag-dia.tem:hover{filter:brightness(1.1);background:var(--k)}
+.ag-n{position:absolute;top:-3px;right:-2px;min-width:14px;height:14px;border-radius:7px;background:var(--txt);color:var(--sup);font:600 9px/14px var(--mono);font-style:normal;padding:0 3px}
+.ag-lista{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+.ag-it{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid var(--borda);border-left:3px solid var(--k);background:var(--sup);border-radius:8px;padding:7px 10px;font:inherit;color:var(--txt);cursor:pointer}
+.ag-it:hover{background:var(--sup2)}
+.ag-d{display:flex;flex-direction:column;align-items:center;min-width:30px;font-size:10px;color:var(--txt3);text-transform:uppercase}
+.ag-d b{font:600 16px/1.1 var(--mono);color:var(--txt)}
+.ag-t{display:flex;flex-direction:column;min-width:0;flex:1}
+.ag-t b{font-size:13px;font-weight:600;line-height:1.3}
+.ag-it.canc .ag-t b{text-decoration:line-through;color:var(--txt3)}
+.ag-it.feita{opacity:.75}
+.ag-vazio{margin-top:10px}
 .sino{position:relative}
 .sino-btn{position:relative;width:38px;height:36px;display:flex;align-items:center;justify-content:center;border:none;background:none;border-radius:8px;cursor:pointer;color:var(--txt2)}
 .sino-btn:hover{background:var(--sup2)}
@@ -1165,12 +1198,14 @@ var ABAS = [
   {k:'risco_inicio', t:'Minhas pendências', st:'O que depende de você em riscos', solo:true, ic:'<path d="M12 3 2 21h20z"/><path d="M12 10v4M12 17h.01"/>'},
   {k:'reg_oport', t:'Oportunidades', st:'Oportunidades, benefício × viabilidade e implantação', ic:'<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3z"/>'},
   {k:'oport_inicio', t:'Minhas pendências', st:'O que depende de você em oportunidades', solo:true, ic:'<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3z"/>'},
+  {k:'agenda', t:'Agenda', st:'Reuniões e auditorias do ano', ic:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 18h2"/>'},
+  {k:'reg_agd', t:'Agenda', st:'Todos os compromissos em lista', solo:true, ic:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 18h2"/>'},
   {k:'reg_forn', t:'Fornecedores', st:'Qualificação, avaliação e bloqueio', ic:'<path d="M3 7h11v10H3zM14 10h4l3 3v4h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>'},
   {k:'forn_inicio', t:'Minhas pendências', st:'O que depende de você em fornecedores', solo:true, ic:'<path d="M3 7h11v10H3zM14 10h4l3 3v4h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>'},
   {k:'config', t:'Configurações', st:'Empresas, acessos e indicadores', gestor:true, ic:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'}
 ];
 function desenharAbas(){
-  var modAba = {ocorrencias:'nc._modulo', acoes:'nc._modulo', documentos:'doc._modulo', indicadores:'ind._modulo', reg_aud:'aud._modulo', reg_cal:'cal._modulo', reg_risco:'risco._modulo', reg_oport:'oport._modulo', reg_forn:'forn._modulo'};
+  var modAba = {ocorrencias:'nc._modulo', acoes:'nc._modulo', documentos:'doc._modulo', indicadores:'ind._modulo', reg_aud:'aud._modulo', reg_cal:'cal._modulo', reg_risco:'risco._modulo', reg_oport:'oport._modulo', reg_forn:'forn._modulo', agenda:'agd._modulo', reg_agd:'agd._modulo'};
   var vePainel = pode('geral.empresa') || pode('geral.usuarios') || pode('geral.niveis') || pode('geral.processos') || S.eu.papel === 'gestor';
   if(SOLO) desenharModulos(vePainel);
   $('abas').innerHTML = ABAS.filter(function(a){ return !a.solo && (a.gestor ? vePainel : true) && (!modAba[a.k] || pode(modAba[a.k])); }).map(function(a){
@@ -1203,7 +1238,7 @@ function irPara(aba){
   if(/^reg_/.test(aba)){ telaReg(aba.slice(4)); return; }
   if(/^(aud|cal|risco|oport|forn)_inicio$/.test(aba)){ telaPendencias(aba.split('_')[0]); return; }
   ({painel:telaPainel, nc_inicio:function(){ telaPendencias('nc'); }, doc_inicio:function(){ telaPendencias('doc'); }, ocorrencias:telaOcorrencias, acoes:telaAcoes, documentos:telaDocumentos,
-    indicadores:telaIndicadores, config:telaConfig, processos:telaProcessos})[aba]();
+    indicadores:telaIndicadores, config:telaConfig, processos:telaProcessos, agenda:telaAgenda})[aba]();
 }
 function recarregar(){ irPara(S.aba); }
 /* Movimento discreto: quando a tela nova chega (até 3 s depois da troca),
@@ -1260,10 +1295,11 @@ var MODULOS = [
   {k:'risco', t:'Riscos', perm:'risco._modulo', abas:[['risco_inicio','Início'],['reg_risco','Consultas']]},
   {k:'oport', t:'Oportunidades', perm:'oport._modulo', abas:[['oport_inicio','Início'],['reg_oport','Consultas']]},
   {k:'forn', t:'Fornecedores', perm:'forn._modulo', abas:[['forn_inicio','Início'],['reg_forn','Consultas']]},
+  {k:'agd', t:'Agenda', perm:'agd._modulo', abas:[['agenda','Calendário'],['reg_agd','Lista']]},
   {k:'cfg', t:'Configurações', gestor:true, abas:[['config','Configurações']]}
 ];
 MODULOS.forEach(function(m){ m.ic = icAba(m.k === 'geral' ? 'painel' : m.k === 'nc' ? 'ocorrencias' : m.abas[m.abas.length > 1 ? 1 : 0][0]); });
-var MOD_NOVOS = ['aud','cal','risco','oport','forn'];
+var MOD_NOVOS = ['aud','cal','risco','oport','forn','agd'];
 function icAba(k){ var a = ABAS.filter(function(x){ return x.k === k; })[0]; return a ? a.ic : ''; }
 function moduloDe(aba){ return MODULOS.filter(function(m){ return m.abas.some(function(x){ return x[0] === aba; }); })[0] || MODULOS[0]; }
 /* Traço dourado da sub-aba ativa: desliza da posição anterior até a nova. */
@@ -1494,7 +1530,7 @@ function iniciar(){
     $('topo').style.display = '';
     var aba = 'painel'; try { aba = sessionStorage.getItem('sgi_aba') || 'painel'; } catch(e){}
     if(aba === 'config' && !(S.eu.papel === 'gestor' || pode('geral.usuarios') || pode('geral.niveis'))) aba = 'painel';
-    var modAba2 = {ocorrencias:'nc._modulo', acoes:'nc._modulo', documentos:'doc._modulo', indicadores:'ind._modulo', reg_aud:'aud._modulo', reg_cal:'cal._modulo', reg_risco:'risco._modulo', reg_oport:'oport._modulo', reg_forn:'forn._modulo'};
+    var modAba2 = {ocorrencias:'nc._modulo', acoes:'nc._modulo', documentos:'doc._modulo', indicadores:'ind._modulo', reg_aud:'aud._modulo', reg_cal:'cal._modulo', reg_risco:'risco._modulo', reg_oport:'oport._modulo', reg_forn:'forn._modulo', agenda:'agd._modulo', reg_agd:'agd._modulo'};
     if(modAba2[aba] && !pode(modAba2[aba])) aba = 'painel';
     irPara(aba);
     sinoLigar();
@@ -3283,7 +3319,7 @@ function podeReg(mod, item){
 }
 var STATUS_COR = {planejada:'aberta', execucao:'acao', concluida:'concluida', cancelada:'cancelada', ativo:'concluida', reprovado:'vencida', manutencao:'pendente',
   inativo:'cancelada', aberto:'aberta', tratamento:'acao', monitorado:'concluida', encerrado:'cancelada', avaliacao:'pendente', homologado:'concluida',
-  restricao:'pendente', bloqueado:'vencida'};
+  restricao:'pendente', bloqueado:'vencida', agendada:'aberta', realizada:'concluida', adiada:'pendente'};
 var NIVEL_ROT = {baixo:'Baixo', medio:'Médio', alto:'Alto', critico:'Crítico'};
 function seloReg(mod, st){ return '<span class="selo s-'+(STATUS_COR[st] || 'rascunho')+'">'+esc(S.mods[mod].status[st] || st)+'</span>'; }
 function seloSit(s){ return s === 'vencido' ? '<span class="selo s-vencida">vencido</span>' : s === 'vencendo' ? '<span class="selo s-pendente">vence em 30 dias</span>' : ''; }
@@ -3350,12 +3386,88 @@ function desenharMatriz(mod, itens){
   if($('mzLimpa')) $('mzLimpa').onclick = function(e){ e.preventDefault(); f.cel = ''; carregarReg(mod); };
 }
 
+/* ═════════ AGENDA ═════════
+   Calendário do ano: as reuniões cadastradas na Agenda e as auditorias
+   do módulo Auditorias, mês a mês. Clicar num dia vazio marca um
+   compromisso nele; clicar num dia com compromisso mostra o que tem. */
+var MESES_NOME = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+var SEMANA_NOME = ['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
+function agTipoClasse(x){
+  if(x.modulo === 'aud' || /^Auditoria/.test(x.tipo)) return 'k-aud';
+  if(/Treinamento/.test(x.tipo)) return 'k-tre';
+  if(/Reunião/.test(x.tipo)) return 'k-reu';
+  return 'k-out';
+}
+function atualizaReg(mod){ if(S.aba === 'reg_'+mod) carregarReg(mod); if(S.aba === 'agenda') telaAgenda(); }
+function telaAgenda(){
+  var f = S.filtros.agenda = S.filtros.agenda || {ano:+S.hoje.slice(0, 4), ver:''};
+  var c = $('conteudo');
+  c.innerHTML = '<div class="barra ag-barra"><div class="ag-ano"><button class="btn sm" id="agAnt" aria-label="Ano anterior">‹</button><b>'+f.ano+'</b><button class="btn sm" id="agProx" aria-label="Próximo ano">›</button>'+
+      (f.ano !== +S.hoje.slice(0, 4) ? '<button class="btn sm" id="agHoje">Hoje</button>' : '')+'</div>'+
+    '<div class="chips" id="agVer">'+[['', 'Tudo'], ['reu', 'Reuniões'], ['aud', 'Auditorias'], ['out', 'Outros']].map(function(x){
+      return '<button class="chip'+(f.ver === x[0] ? ' on' : '')+'" data-v="'+x[0]+'">'+x[1]+'</button>'; }).join('')+'</div>'+
+    '<span style="flex:1"></span><div class="ag-leg"><span><i class="k-reu"></i>Reunião</span><span><i class="k-aud"></i>Auditoria</span><span><i class="k-tre"></i>Treinamento</span><span><i class="k-out"></i>Outro</span></div></div>'+
+    '<div id="agCorpo"><div class="vazio">Carregando…</div></div>';
+  $('agAnt').onclick = function(){ f.ano--; telaAgenda(); };
+  $('agProx').onclick = function(){ f.ano++; telaAgenda(); };
+  if($('agHoje')) $('agHoje').onclick = function(){ f.ano = +S.hoje.slice(0, 4); telaAgenda(); };
+  Array.prototype.forEach.call(c.querySelectorAll('#agVer .chip'), function(b){ b.onclick = function(){ f.ver = b.getAttribute('data-v'); telaAgenda(); }; });
+  api('reg_agenda', {ano:f.ano, empresa:S.empresa}).then(function(r){
+    var itens = r.itens.filter(function(x){
+      var k = agTipoClasse(x);
+      return !f.ver || (f.ver === 'reu' && k === 'k-reu') || (f.ver === 'aud' && k === 'k-aud') || (f.ver === 'out' && (k === 'k-out' || k === 'k-tre'));
+    });
+    var porDia = {};
+    itens.forEach(function(x){ (porDia[x.data] = porDia[x.data] || []).push(x); });
+    var podeNovo = podeReg('agd', 'cadastrar');
+    var h = '<div class="ag-grade">';
+    for(var m = 0; m < 12; m++){
+      var mm = (m < 9 ? '0' : '') + (m + 1), pref = f.ano+'-'+mm+'-';
+      var doMes = itens.filter(function(x){ return x.data.slice(0, 8) === pref; });
+      var dias = new Date(f.ano, m + 1, 0).getDate(), ini = new Date(f.ano, m, 1).getDay();
+      var cal = ['D','S','T','Q','Q','S','S'].map(function(d){ return '<span class="ag-sem">'+d+'</span>'; }).join('');
+      for(var b = 0; b < ini; b++) cal += '<span></span>';
+      for(var d = 1; d <= dias; d++){
+        var data = pref + (d < 10 ? '0' : '') + d, ev = porDia[data] || [];
+        var cls = 'ag-dia' + (data === S.hoje ? ' hoje' : '') + (ev.length ? ' tem ' + agTipoClasse(ev[0]) : '') + (ev.length || podeNovo ? ' cl' : '');
+        cal += '<button type="button" class="'+cls+'" data-dia="'+data+'"'+(ev.length ? ' title="'+esc(ev.map(function(x){ return (x.hora ? x.hora+' ' : '')+x.titulo; }).join('\n'))+'"' : (podeNovo ? ' title="Marcar compromisso"' : ' tabindex="-1"'))+'>'+d+
+          (ev.length > 1 ? '<i class="ag-n">'+ev.length+'</i>' : '')+'</button>';
+      }
+      h += '<div class="cartao ag-mes'+(f.ano+'-'+mm === S.hoje.slice(0, 7) ? ' atual' : '')+'"><h3>'+MESES_NOME[m]+(doMes.length ? ' <small>'+doMes.length+'</small>' : '')+'</h3>'+
+        '<div class="ag-cal">'+cal+'</div>'+
+        (doMes.length ? '<div class="ag-lista">'+doMes.map(agLinha).join('')+'</div>' : '<div class="ag-vazio mudo peq">Nada marcado</div>')+'</div>';
+    }
+    h += '</div>';
+    if(!r.com_auditorias) h += '<p class="mudo peq">As auditorias aparecem aqui para quem tem acesso ao módulo Auditorias.</p>';
+    $('agCorpo').innerHTML = h;
+    Array.prototype.forEach.call($('agCorpo').querySelectorAll('[data-dia]'), function(b){
+      b.onclick = function(){ agDia(b.getAttribute('data-dia'), porDia[b.getAttribute('data-dia')] || [], podeNovo); };
+    });
+  }).catch(function(e){ $('agCorpo').innerHTML = '<div class="erro-caixa">'+esc(e.message)+'</div>'; });
+}
+function agLinha(x){
+  var d = new Date(x.data+'T12:00:00');
+  return '<button type="button" class="ag-it '+agTipoClasse(x)+(x.status === 'cancelada' ? ' canc' : '')+(x.status === 'realizada' || x.status === 'concluida' ? ' feita' : '')+'" onclick="abrirReg('+x.id+')">'+
+    '<span class="ag-d"><b>'+d.getDate()+'</b>'+SEMANA_NOME[d.getDay()].slice(0, 3)+'</span>'+
+    '<span class="ag-t"><b>'+esc(x.titulo)+'</b><span class="mudo peq">'+esc([x.hora ? x.hora+(x.hora_fim ? '–'+x.hora_fim : '') : '', x.tipo, x.local].filter(Boolean).join(' · '))+'</span></span>'+
+    (x.status !== 'agendada' && x.status !== 'planejada' ? seloReg(x.modulo, x.status) : (x.situacao === 'vencido' ? '<span class="selo s-vencida">passou</span>' : ''))+'</button>';
+}
+function agDia(data, ev, podeNovo){
+  if(!ev.length){ if(podeNovo) formReg('agd', {dados:{}, data_ref:data}); return; }
+  if(ev.length === 1 && !podeNovo){ abrirReg(ev[0].id); return; }
+  var d = new Date(data+'T12:00:00');
+  modal(SEMANA_NOME[d.getDay()].charAt(0).toUpperCase()+SEMANA_NOME[d.getDay()].slice(1)+', '+dt(data),
+    '<div class="ag-lista">'+ev.map(function(x){ return agLinha(x).replace('onclick="', 'onclick="fecharModal();'); }).join('')+'</div>',
+    [{t:'Fechar', fn:fecharModal}].concat(podeNovo ? [{t:'+ Marcar neste dia', cls:'pri', fn:function(){ fecharModal(); formReg('agd', {dados:{}, data_ref:data}); }}] : []));
+}
+
 function campoReg(prefixo, k, c, v){
   var id = prefixo+k, lab = '<span>'+esc(c[0])+'</span>';
   if(c[1] === 'longo') return '<label class="campo" style="grid-column:1/-1">'+lab+'<textarea id="'+id+'">'+esc(v)+'</textarea></label>';
   if(c[1] === 'escolha' || c[1] === 'escala') return '<label class="campo">'+lab+'<select id="'+id+'">'+opcoes(opsDe(c[2]), v == null ? '' : v, 'Escolha…')+'</select></label>';
   if(c[1] === 'numero') return '<label class="campo">'+lab+'<input type="number" step="any" min="0" id="'+id+'" value="'+esc(v)+'"></label>';
   if(c[1] === 'data') return '<label class="campo">'+lab+'<input type="date" id="'+id+'" value="'+esc(v)+'"></label>';
+  if(c[1] === 'hora') return '<label class="campo">'+lab+'<input type="time" id="'+id+'" value="'+esc(v)+'"></label>';
   return '<label class="campo">'+lab+'<input type="text" maxlength="300" id="'+id+'" value="'+esc(v)+'"></label>';
 }
 function lerCampos(prefixo, campos){ var o = {}; Object.keys(campos).forEach(function(k){ o[k] = val(prefixo+k); }); return o; }
@@ -3372,12 +3484,17 @@ function formReg(mod, r){
     '<label class="campo"><span>Processo</span><select id="rgProc">'+opcoes(procs, r.processo || '', '—')+'</select></label>'+
     '<label class="campo"><span>'+esc(def.data_ref)+'</span><input type="date" id="rgData" value="'+esc(r.data_ref)+'"></label>'+
     Object.keys(def.campos).map(function(k){ return campoReg('rgC_', k, def.campos[k], r.dados[k]); }).join('')+'</div>'+
+    (mod === 'agd' && !r.id ? '<div class="grade"><label class="campo"><span>Repetir</span><select id="rgRep">'+opcoes([['','Não repetir'],['semanal','Toda semana'],['quinzenal','A cada 15 dias'],
+      ['mensal','Todo mês'],['bimestral','A cada 2 meses'],['trimestral','A cada 3 meses'],['semestral','A cada 6 meses']], '')+'</select></label>'+
+      '<label class="campo"><span>Repetir até</span><input type="date" id="rgRepAte" value="'+esc((r.data_ref || S.hoje).slice(0, 4))+'-12-31"></label></div>'+
+      '<p class="mudo peq" style="margin:0">Repetindo, cada data vira um compromisso, que pode ser remarcado ou cancelado sozinho. As auditorias do módulo Auditorias já aparecem no calendário.</p>' : '')+
     (mod === 'cal' ? '<p class="mudo peq" style="margin:0">Ao registrar uma calibração, a próxima data é calculada pela periodicidade.</p>' : '')+
     (def.matriz ? '<p class="mudo peq" style="margin:0">Nível = '+esc(def.campos.probabilidade[0].toLowerCase())+' × '+esc(def.campos.impacto[0].toLowerCase())+'. Reavaliar atualiza o nível e marca a próxima revisão para daqui a 12 meses.</p>' : ''),
     [{t:'Cancelar', fn:fecharModal}, {t:'Salvar', cls:'pri', fn:function(b){
       executar(b, api('reg_salvar', {id:r.id || 0, modulo:mod, empresa_id:val('rgEmp'), titulo:val('rgTit'), responsavel_id:val('rgResp'),
-        processo:val('rgProc'), data_ref:val('rgData'), dados:lerCampos('rgC_', def.campos)}), function(x){
-          fecharModal(); avisar(x.numero ? 'Cadastrado como '+x.numero+'.' : 'Salvo.'); if(S.aba === 'reg_'+mod) carregarReg(mod); abrirReg(x.id); });
+        processo:val('rgProc'), data_ref:val('rgData'), dados:lerCampos('rgC_', def.campos),
+        repetir:$('rgRep') ? val('rgRep') : '', repetir_ate:$('rgRepAte') ? val('rgRepAte') : ''}), function(x){
+          fecharModal(); avisar(x.numero ? 'Cadastrado como '+x.numero+(x.repetidos ? ' e mais '+x.repetidos+' data'+(x.repetidos > 1 ? 's' : '') : '')+'.' : 'Salvo.'); atualizaReg(mod); abrirReg(x.id); });
     }}]);
   $('modalF').querySelector('.modal').style.maxWidth = '760px';
 
@@ -3419,7 +3536,7 @@ function desenharReg(res){
     }).join('') : '<div class="mudo">Nada registrado ainda.</div>')+'</div>';
   h += '<div class="cartao"><h3>Histórico</h3><div class="hist">'+res.historico.map(function(x){ return '<div class="h"><b>'+esc(x.usuario)+'</b> <span class="mudo">'+dth(x.em)+'</span><div class="texto">'+esc(x.texto)+'</div></div>'; }).join('')+'</div></div>';
   $('gavCorpo').innerHTML = h;
-  var depois = function(msg){ return function(){ fecharModal(); if(msg) avisar(msg); abrirReg(r.id); if(S.aba === 'reg_'+mod) carregarReg(mod); }; };
+  var depois = function(msg){ return function(){ fecharModal(); if(msg) avisar(msg); abrirReg(r.id); atualizaReg(mod); }; };
   Array.prototype.forEach.call($('gavCorpo').querySelectorAll('[data-para]'), function(b){
     b.onclick = function(){
       var para = b.getAttribute('data-para'), motivo = ['cancelada','bloqueado','reprovado','inativo','encerrado'].indexOf(para) >= 0;
@@ -3430,7 +3547,7 @@ function desenharReg(res){
   if($('rgEdit')) $('rgEdit').onclick = function(){ formReg(mod, r); };
   if($('rgExc')) $('rgExc').onclick = function(){
     modal('Excluir '+r.numero, '<p style="margin-top:0">Apaga o registro e tudo o que foi lançado nele. Não dá para desfazer.</p><label class="campo"><span>Para confirmar, digite '+esc(r.numero)+'</span><input type="text" id="rgConf" autocomplete="off"></label>',
-      [{t:'Cancelar', fn:fecharModal}, {t:'Excluir', cls:'perigo', fn:function(bb){ executar(bb, api('reg_excluir', {id:r.id, confirmar:val('rgConf')}), function(){ fecharModal(); fecharGaveta(); avisar('Excluído.'); if(S.aba === 'reg_'+mod) carregarReg(mod); }); }}]);
+      [{t:'Cancelar', fn:fecharModal}, {t:'Excluir', cls:'perigo', fn:function(bb){ executar(bb, api('reg_excluir', {id:r.id, confirmar:val('rgConf')}), function(){ fecharModal(); fecharGaveta(); avisar('Excluído.'); atualizaReg(mod); }); }}]);
   };
   if($('rgItem')) $('rgItem').onclick = function(){ formItemReg(r, depois); };
   Array.prototype.forEach.call($('gavCorpo').querySelectorAll('[data-oc]'), function(b){
