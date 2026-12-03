@@ -3774,7 +3774,8 @@ function editarUsuario(u){
     '<div class="seg" role="radiogroup" aria-label="Status"><button type="button" role="radio" data-at="1">Permitir acesso</button><button type="button" role="radio" data-at="0"'+(eu ? ' disabled title="Você não pode inativar a própria conta"' : '')+'>Inativar</button></div>'+
     '<label class="campo"><span>Nome'+ast+'</span><input type="text" id="uNome" maxlength="120" value="'+esc(u.nome || '')+'"></label>'+
     '<label class="campo"><span>E-mail'+ast+'</span><input type="email" id="uEmail" maxlength="160" value="'+esc(u.email || '')+'"></label>'+
-    (u.usuario ? '<p class="mudo peq" style="margin:-6px 0 12px">Entra com o e-mail ou com o usuário <b>'+esc(u.usuario)+'</b>.</p>' : '')+
+    '<label class="campo"><span>Usuário para entrar</span><input type="text" id="uLogin" maxlength="40" autocomplete="off" spellcheck="false" value="'+esc(u.usuario || '')+'" placeholder="Sai do primeiro nome"></label>'+
+    '<p class="mudo peq" style="margin:-6px 0 12px">Curto, para digitar fácil: só o primeiro nome (se já existir, com o sobrenome). A pessoa também entra pelo e-mail.</p>'+
     '<div class="grade"><label class="campo"><span>Nível'+ast+'</span><select id="uNivel"'+(travaAdm || (eu && u.admin_hub) ? ' disabled' : '')+'>'+opcoes(opNivel, nivelUsu(u), 'Selecione')+'</select></label>'+
     '<label class="campo"><span>Superior imediato</span><select id="uSup">'+opcoes(opSup, u.superior_id || '', '—')+'</select></label></div>'+
     (emps.length > 1 ? '<div class="campo" id="uEmpC"><span>Empresas</span><div class="chips">'+emps.map(function(e){
@@ -3788,7 +3789,7 @@ function editarUsuario(u){
       var at = $('modalC').querySelector('.seg [aria-checked="true"]').getAttribute('data-at') === '1';
       var corpo = {id:u.id || 0, ativo:at ? 1 : 0, nome:val('uNome'), email:val('uEmail'), nivel:$('uNivel').value, superior_id:+val('uSup') || 0,
         empresas:Array.prototype.filter.call(document.querySelectorAll('.uEmp'), function(x){ return x.checked; }).map(function(x){ return +x.value; }),
-        senha:$('uS1').value, senha2:$('uS2').value};
+        senha:$('uS1').value, senha2:$('uS2').value, usuario:val('uLogin')};
       if(!corpo.nome || !corpo.nivel || (!corpo.email && (novo || u.email))){ avisar('Preencha: '+[!corpo.nome && 'nome', !corpo.email && 'e-mail', !corpo.nivel && 'nível'].filter(Boolean).join(', ')+'.', true); return; }
       executar(b, api('usuario_cadastro', corpo), function(r){
         fecharModal(); avisar((novo ? 'Usuário criado'+(r.provisoria ? '. Senha de primeiro acesso: 12345678.' : '.') : 'Usuário gravado.')+(r.boas_vindas ? ' '+r.boas_vindas : '')+(r.email_conf ? ' '+r.email_conf : ''),
@@ -3810,6 +3811,16 @@ function editarUsuario(u){
   marca(ativo);
   if($('uOutras')) $('uOutras').onclick = function(e){ e.preventDefault(); novaSenha(u); };
   if(!$('uEmpC') && $('uNivel')) $('uNivel').onchange = null;
+  /* Cadastro novo: o usuário sai do primeiro nome enquanto ninguém mexer no campo. */
+  if(novo){
+    var mexeu = false, tSug = null;
+    $('uLogin').oninput = function(){ mexeu = this.value.trim() !== ''; };
+    $('uNome').addEventListener('input', function(){
+      if(mexeu) return; clearTimeout(tSug);
+      var nm = this.value.trim(); if(nm.length < 2){ $('uLogin').value = ''; return; }
+      tSug = setTimeout(function(){ api('usuario_sugerir', {nome:nm}).then(function(r){ if(!mexeu) $('uLogin').value = r.usuario; }).catch(function(){}); }, 350);
+    });
+  }
 }
 
 function novaSenha(u){

@@ -831,7 +831,7 @@ confere('documento com categoria antiga continua editável', (function() use ($d
 echo "Cadastro de usuário (janela)\n";
 $nu = api(1, 'usuario_cadastro', array('nome'=>'Paula Souza Lima', 'email'=>'paula@x.com', 'nivel'=>'n:'.$nid['Usuário'], 'superior_id'=>2, 'empresas'=>array($A)));
 $pl = $db->linha("SELECT * FROM sgi_usuarios WHERE id=?", array($nu['id']));
-confere('novo usuário: login sugerido e boas-vindas por e-mail', $nu['usuario'] === 'paula.lima' && $nu['provisoria'] === false && $pl['senha_hash'] === '' && (int)$pl['trocar_senha'] === 1
+confere('novo usuário: login sugerido e boas-vindas por e-mail', $nu['usuario'] === 'paula' && $nu['provisoria'] === false && $pl['senha_hash'] === '' && (int)$pl['trocar_senha'] === 1
   && strpos((string)$nu['boas_vindas'], 'paula@x.com') !== false);
 confere('novo usuário: nível e superior gravados', (int)$db->valor("SELECT nivel_id FROM sgi_acessos WHERE usuario_id=?", array($nu['id'])) === $nid['Usuário']
   && (int)$db->valor("SELECT superior_id FROM sgi_acessos WHERE usuario_id=?", array($nu['id'])) === 2);
@@ -844,14 +844,27 @@ confere('edição troca nome, e-mail, nível e tira o superior', $pl['name'] ===
   && (int)$db->valor("SELECT nivel_id FROM sgi_acessos WHERE usuario_id=?", array($nu['id'])) === $nid['Consulta'] && $db->valor("SELECT superior_id FROM sgi_acessos WHERE usuario_id=?", array($nu['id'])) === null);
 confere('senha definida na janela já vale', isset(sgi_login($db, array('login'=>'paula.lima@x.com', 'senha'=>'paula123'), 'ip')['uid']));
 api(1, 'usuario_cadastro', array('id'=>$nu['id'], 'nome'=>'Paula S. Lima', 'email'=>'paula.lima@x.com', 'nivel'=>'n:'.$nid['Consulta'], 'empresas'=>array($A)));
-confere('senha em branco mantém a atual', isset(sgi_login($db, array('login'=>'paula.lima', 'senha'=>'paula123'), 'ip')['uid']));
+confere('senha em branco mantém a atual', isset(sgi_login($db, array('login'=>'paula', 'senha'=>'paula123'), 'ip')['uid']));
 api(1, 'usuario_cadastro', array('id'=>$nu['id'], 'ativo'=>0, 'nome'=>'Paula S. Lima', 'email'=>'paula.lima@x.com', 'nivel'=>'n:'.$nid['Consulta'], 'empresas'=>array($A)));
-confere('inativar bloqueia a entrada', falha_login(function() use ($db){ sgi_login($db, array('login'=>'paula.lima', 'senha'=>'paula123'), 'ip'); }) !== null);
+confere('inativar bloqueia a entrada', falha_login(function() use ($db){ sgi_login($db, array('login'=>'paula', 'senha'=>'paula123'), 'ip'); }) !== null);
 api(1, 'usuario_cadastro', array('id'=>$nu['id'], 'ativo'=>1, 'nome'=>'Paula S. Lima', 'email'=>'paula.lima@x.com', 'nivel'=>'n:'.$nid['Consulta'], 'empresas'=>array($A)));
-confere('permitir acesso devolve a entrada com a mesma senha', isset(sgi_login($db, array('login'=>'paula.lima', 'senha'=>'paula123'), 'ip')['uid']));
+confere('permitir acesso devolve a entrada com a mesma senha', isset(sgi_login($db, array('login'=>'paula', 'senha'=>'paula123'), 'ip')['uid']));
 confere('ninguém se inativa', erro(1, 'usuario_cadastro', array('id'=>1, 'ativo'=>0, 'nome'=>'Admin do Hub', 'email'=>'adm@x.com', 'nivel'=>'adm')) !== null);
 confere('gestor comum não cria administrador', erro(2, 'usuario_cadastro', array('nome'=>'Novo Adm', 'email'=>'na@x.com', 'nivel'=>'adm')) !== null);
 confere('leitor não cadastra usuário', erro(4, 'usuario_cadastro', array('nome'=>'Qualquer', 'email'=>'q@x.com', 'nivel'=>'leitor', 'empresas'=>array($A))) !== null);
+/* Usuário curto: primeiro nome; repetido, com o sobrenome. */
+$p2 = api(1, 'usuario_cadastro', array('nome'=>'Paula de Andrade', 'email'=>'paula2@x.com', 'nivel'=>'leitor', 'empresas'=>array($A)));
+confere('nome repetido: usuário com o sobrenome', $p2['usuario'] === 'paula.andrade');
+confere('sugestão segue a mesma regra', api(1, 'usuario_sugerir', array('nome'=>'Paula Souza'))['usuario'] === 'paula.souza'
+  && api(1, 'usuario_sugerir', array('nome'=>'Ângela Maria'))['usuario'] === 'angela');
+$p3 = api(1, 'usuario_cadastro', array('nome'=>'Paula Andrade', 'email'=>'paula3@x.com', 'nivel'=>'leitor', 'empresas'=>array($A)));
+confere('sem nome livre: usa o número', $p3['usuario'] === 'paula.andrade2');
+$p4 = api(1, 'usuario_cadastro', array('nome'=>'Joana Dias', 'email'=>'joana@x.com', 'nivel'=>'leitor', 'empresas'=>array($A), 'usuario'=>'Jô Dias'));
+confere('usuário digitado fica sem acento e com ponto', $p4['usuario'] === 'jo.dias');
+confere('usuário de outra pessoa é barrado', erro(1, 'usuario_cadastro', array('nome'=>'Outra', 'email'=>'outra@x.com', 'nivel'=>'leitor', 'empresas'=>array($A), 'usuario'=>'PAULA')) !== null);
+api(1, 'usuario_cadastro', array('id'=>$p2['id'], 'nome'=>'Paula de Andrade', 'email'=>'paula2@x.com', 'nivel'=>'leitor', 'empresas'=>array($A), 'usuario'=>'pandrade'));
+confere('edição troca o usuário', $db->valor("SELECT username FROM sgi_usuarios WHERE id=?", array($p2['id'])) === 'pandrade');
+confere('leitor não pede sugestão de usuário', erro(4, 'usuario_sugerir', array('nome'=>'X')) !== null);
 
 echo "Espaço no servidor\n";
 $esp = api(2, 'armazenamento');

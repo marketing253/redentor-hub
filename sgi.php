@@ -624,6 +624,30 @@ function sgi_usuario_sugerido(SgiDb $db, $nome){
   return $u;
 }
 
+/* Usuário curto para entrar: só o primeiro nome ("andre"). Se já existir,
+   primeiro nome + último sobrenome ("andre.silva"), depois + segundo nome
+   ("andre.felipe") e, por fim, com número ("andre.silva2"). */
+function sgi_usuario_curto(SgiDb $db, $nome, $menos_id = 0){
+  $p = array_values(array_filter(explode('.', sgi_login_normalizar(preg_replace('/[^\p{L}0-9]+/u', ' ', (string)$nome))),
+    function($x){ return $x !== '' && !in_array($x, array('da','de','do','das','dos','e'), true); }));
+  if(!$p) $p = array('usuario');
+  $cand = array($p[0]);
+  if(count($p) > 1) $cand[] = $p[0].'.'.$p[count($p) - 1];
+  if(count($p) > 2) $cand[] = $p[0].'.'.$p[1];
+  foreach($cand as $c) if(strlen($c) >= 3 && !sgi_usuario_igual($db, $c, $menos_id)) return $c;
+  $base = end($cand); if(strlen($base) < 3) $base = str_pad($base, 3, 'x'); $i = 2;
+  while(sgi_usuario_igual($db, $base.$i, $menos_id)) $i++;
+  return $base.$i;
+}
+/* Usuário digitado no cadastro: fica sem acento, minúsculo, com ponto no lugar de espaço. */
+function sgi_usuario_digitado(SgiDb $db, $txt, $menos_id){
+  $login = sgi_login_normalizar($txt);
+  if(strlen($login) < 3 || strlen($login) > 40) sgi_erro('Usuário: de 3 a 40 letras ou números (ex.: andre).');
+  $outro = sgi_usuario_igual($db, $login, $menos_id);
+  if($outro) sgi_erro('O usuário "'.$login.'" já é de outra pessoa'.((int)$outro['ativo'] ? '' : ' (conta desativada)').'. Escolha outro, por exemplo com o sobrenome.');
+  return $login;
+}
+
 function sgi_migrar_usuarios(SgiDb $db){
   $cols = sgi_colunas($db, 'portal_usuarios');
   if($cols){
@@ -3011,6 +3035,10 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
      status (permitir acesso / inativar) e senha numa gravação só.
      Senha em branco mantém a atual; usuário novo sem senha entra com a
      de primeiro acesso (12345678) e cria a dele. */
+  case 'usuario_sugerir': {
+    sgi_exige_perm($me, 'geral.usuarios', 'gestor');
+    return array('usuario'=>sgi_usuario_curto($db, (string)($b['nome'] ?? ''), (int)($b['id'] ?? 0)));
+  }
   case 'usuario_cadastro': {
     sgi_exige_perm($me, 'geral.usuarios', 'gestor');
     $id = (int)($b['id'] ?? 0);
@@ -3058,11 +3086,14 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       $emailNovo = $email !== '' && (!$atual || mb_strtolower((string)$atual['email'], 'UTF-8') !== $email);
       if($emailNovo) $dados += array('email_ok'=>null, 'email_token'=>null);
       if($s1 !== ''){ $dados['senha_hash'] = password_hash($s1, PASSWORD_DEFAULT); $dados['senha_em'] = sgi_agora(); $dados['trocar_senha'] = 0; }
+      /* Usuário para entrar: o digitado ou, em branco, só o primeiro nome
+         (sem repetir); a pessoa também entra pelo e-mail. */
+      $digitado = trim((string)($b['usuario'] ?? ''));
+      if($atual && $digitado !== '' && sgi_login_normalizar($digitado) !== sgi_login_normalizar($atual['username']))
+        $dados['username'] = sgi_usuario_digitado($db, $digitado, $id);
       if($atual) $db->atualizar('sgi_usuarios', $dados, $id);
       else {
-        /* Usuário para entrar: nome.sobrenome; também entra pelo e-mail. */
-        $login = sgi_usuario_sugerido($db, $nome); $base = $login; $i = 2;
-        while(sgi_usuario_igual($db, $login, 0)) $login = $base.$i++;
+        $login = $digitado !== '' ? sgi_usuario_digitado($db, $digitado, 0) : sgi_usuario_curto($db, $nome);
         $dados += array('username'=>$login, 'telefone'=>'', 'criado_em'=>sgi_agora());
         if($s1 === '') $dados += array('senha_hash'=>password_hash(SGI_SENHA_INICIAL, PASSWORD_DEFAULT), 'trocar_senha'=>1);
         $id = $db->inserir('sgi_usuarios', $dados);
