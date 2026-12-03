@@ -36,7 +36,7 @@ date_default_timezone_set('America/Sao_Paulo');
    (testes/sgi_teste.php).
    ============================================================ */
 
-define('SGI_SCHEMA', 17);
+define('SGI_SCHEMA', 18);
 /* Senha de primeiro acesso (e de quando o gestor reseta). Quem entra com
    ela é obrigado a criar a própria senha antes de continuar. */
 define('SGI_SENHA_INICIAL', '12345678');
@@ -45,6 +45,7 @@ define('SGI_MAX_BYTES', 25 * 1024 * 1024);
 class SgiErro extends Exception {}
 function sgi_erro($m){ throw new SgiErro($m); }
 require_once __DIR__.'/sgi_extras.php';
+require_once __DIR__.'/sgi_chat.php';
 
 /* ══════════════ BANCO ══════════════ */
 
@@ -381,6 +382,7 @@ function sgi_estrutura(SgiDb $db){
   }
   /* Esquema 7: Auditorias, Calibração, Riscos, Oportunidades, Fornecedores. */
   sgi_extras_estrutura($db);
+  sgi_chat_estrutura($db); /* esquema 18: conversas */
   /* Esquema 8: corresponsáveis da ação; órgão emissor e validade do
      documento externo. */
   $db->ddl("CREATE TABLE IF NOT EXISTS sgi_acao_pessoas (
@@ -2616,6 +2618,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
 
   }
   if(strpos($acao, 'reg_') === 0) return sgi_reg_executar($db, $me, $acao, $b, $arquivos);
+  if(strpos($acao, 'chat_') === 0) return sgi_chat_executar($db, $me, $acao, $b);
   sgi_erro('Ação desconhecida: '.$acao);
 }
 

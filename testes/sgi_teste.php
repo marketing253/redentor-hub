@@ -880,6 +880,23 @@ api(2, 'reg_item_salvar', array('reg_id'=>$rp['id'], 'data'=>$hoje0, 'texto'=>'D
 confere('ata marca a reunião como realizada', $db->valor("SELECT status FROM sgi_reg WHERE id=?", array($rp['id'])) === 'realizada');
 confere('leitor sem módulo não vê agenda de outra empresa', erro(5, 'reg_agenda', array('ano'=>$anoA, 'empresa'=>$A)) !== null);
 
+echo "Conversas\n";
+$m1 = api(2, 'chat_enviar', array('para'=>3, 'texto'=>"Bom dia!\nTudo certo?"))['msg'];
+confere('mensagem enviada fica com um tique', $m1['minha'] && !$m1['entregue'] && !$m1['lida']);
+$p3 = api(3, 'chat_pulso');
+$de2 = array_values(array_filter($p3['contatos'], function($c){ return $c['id'] === 2; }))[0];
+confere('quem recebe vê não lida e o remetente online', $p3['nao_lidas'] === 1 && $de2['nao_lidas'] === 1 && $de2['online'] === true);
+$cv = api(2, 'chat_conversa', array('com'=>3))['msgs'];
+confere('pulso de quem recebe marca entregue', $cv[0]['entregue'] !== null && $cv[0]['lida'] === null);
+api(3, 'chat_conversa', array('com'=>2));
+$cv = api(2, 'chat_conversa', array('com'=>3))['msgs'];
+confere('abrir a conversa marca lida', $cv[0]['lida'] !== null);
+confere('depois de lida zera as não lidas', api(3, 'chat_pulso')['nao_lidas'] === 0);
+confere('mensagem vazia barrada', erro(2, 'chat_enviar', array('para'=>3, 'texto'=>'   ')) !== null);
+confere('mensagem para si mesmo barrada', erro(2, 'chat_enviar', array('para'=>2, 'texto'=>'oi')) !== null);
+confere('pessoa inexistente barrada', erro(2, 'chat_enviar', array('para'=>9999, 'texto'=>'oi')) !== null);
+confere('quem não participa não lê a conversa dos outros', count(array_filter(api(4, 'chat_conversa', array('com'=>2))['msgs'], function($m){ return strpos($m['texto'], 'Bom dia') !== false; })) === 0);
+
 echo "\n$ok ok, ".count($falhas)." falha(s)\n";
 array_map('unlink', glob(SGI_PASTA.'/*') ?: array()); @unlink(SGI_PASTA.'/.htaccess'); @rmdir(SGI_PASTA);
 exit($falhas ? 1 : 0);
