@@ -36,7 +36,7 @@ date_default_timezone_set('America/Sao_Paulo');
    (testes/sgi_teste.php).
    ============================================================ */
 
-define('SGI_SCHEMA', 23);
+define('SGI_SCHEMA', 24);
 /* Senha de primeiro acesso (e de quando o gestor reseta). Quem entra com
    ela é obrigado a criar a própria senha antes de continuar. */
 define('SGI_SENHA_INICIAL', '12345678');
@@ -476,6 +476,38 @@ function sgi_estrutura(SgiDb $db){
                  /* Esquema 23: "Esqueci minha senha" (guarda só o hash do link). */
                  'senha_token VARCHAR(64) NULL', 'senha_token_em DATETIME NULL') as $col)
     try { $db->ddl("ALTER TABLE sgi_usuarios ADD COLUMN $col"); } catch(Throwable $e){}
+  /* Esquema 24: avisos por e-mail. sgi_avisos_env guarda o que já foi
+     avisado (cada fase sai uma vez só); sgi_email_fila guarda cada e-mail
+     até o servidor aceitar, tentando de novo se falhar. */
+  $db->ddl("CREATE TABLE IF NOT EXISTS sgi_avisos_env (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    usuario_id INT NOT NULL,
+    chave VARCHAR(80) NOT NULL,
+    tipo VARCHAR(12) NOT NULL,
+    em DATETIME NULL,
+    KEY idx_av (usuario_id, chave)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+  $db->ddl("CREATE TABLE IF NOT EXISTS sgi_email_fila (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    para VARCHAR(190) NOT NULL,
+    assunto VARCHAR(255) NOT NULL,
+    texto MEDIUMTEXT NULL,
+    html MEDIUMTEXT NULL,
+    anexos MEDIUMTEXT NULL,
+    status VARCHAR(10) NOT NULL DEFAULT 'pendente',
+    tentativas INT NOT NULL DEFAULT 0,
+    erro TEXT NULL,
+    via VARCHAR(190) NULL,
+    trava VARCHAR(32) NULL,
+    criado_em DATETIME NULL,
+    proximo_em DATETIME NULL,
+    enviado_em DATETIME NULL,
+    KEY idx_fila (status, proximo_em)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+  /* Convites da Agenda só para reuniões marcadas daqui para frente
+     (não sai e-mail das reuniões que já existiam). */
+  if($db->valor("SELECT valor FROM sgi_config WHERE chave='avisos_agd_desde'") === null)
+    $db->q("INSERT INTO sgi_config (chave, valor) VALUES ('avisos_agd_desde', ?)", array(sgi_agora()));
   if((int)$db->valor("SELECT valor FROM sgi_config WHERE chave='schema'") < 13)
     $db->q("UPDATE sgi_usuarios SET senha_hash=?, trocar_senha=1 WHERE senha_hash=''", array(password_hash(SGI_SENHA_INICIAL, PASSWORD_DEFAULT)));
   /* Esquema 15: cadastro de documento enxuto. Revisão que está sendo
@@ -711,11 +743,33 @@ function sgi_smtp(){
   return array('host'=>getenv('SGI_SMTP_HOST') ?: 'smtp.hostinger.com', 'porta'=>(int)(getenv('SGI_SMTP_PORTA') ?: 465),
     'usuario'=>getenv('SGI_SMTP_USUARIO') ?: 'naoresponder@redentorhub.com.br', 'senha'=>(string)getenv('SGI_SMTP_SENHA'), 'nome'=>'SGI Redentor');
 }
-function sgi_mandar_email($para, $assunto, $texto, $html, $diag = false){
-  if(defined('SGI_TESTE')){ $GLOBALS['sgi_emails'][] = array('para'=>$para, 'assunto'=>$assunto, 'texto'=>$texto, 'html'=>$html); @file_put_contents(sys_get_temp_dir().'/sgi_ultimo_email.txt', $para."
+/* Servidores de envio, na ordem: o principal (SGI_SMTP_*) e o reserva
+   (SGI_SMTP2_*), que entra sozinho quando o principal falha. */
+function sgi_smtps(){
+  $l = array(sgi_smtp());
+  if(getenv('SGI_SMTP2_USUARIO') && getenv('SGI_SMTP2_SENHA'))
+    $l[] = array('host'=>getenv('SGI_SMTP2_HOST') ?: 'smtp.hostinger.com', 'porta'=>(int)(getenv('SGI_SMTP2_PORTA') ?: 465),
+      'usuario'=>getenv('SGI_SMTP2_USUARIO'), 'senha'=>(string)getenv('SGI_SMTP2_SENHA'), 'nome'=>'SGI Redentor');
+  return array_values(array_filter($l, function($s){ return $s['senha'] !== ''; }));
+}
+/* Manda pelo primeiro servidor que aceitar. Devolve [ok, erro/trilha, via].
+   $anexos: [['nome'=>, 'tipo'=>, 'conteudo'=>], ...] */
+function sgi_mandar_email($para, $assunto, $texto, $html, $diag = false, $anexos = array()){
+  if(defined('SGI_TESTE')){
+    if(!empty($GLOBALS['sgi_email_falhar'])) return array(false, 'falha simulada', '');
+    $GLOBALS['sgi_emails'][] = array('para'=>$para, 'assunto'=>$assunto, 'texto'=>$texto, 'html'=>$html, 'anexos'=>$anexos); @file_put_contents(sys_get_temp_dir().'/sgi_ultimo_email.txt', $para."
 ".$texto); return array(true, $diag ? 'teste' : ''); }
-  $s = sgi_smtp();
-  if($s['senha'] === '') return array(false, 'O envio de e-mail ainda não foi configurado (falta a senha SGI_SMTP_SENHA no servidor).');
+  $lista = sgi_smtps();
+  if(!$lista) return array(false, 'O envio de e-mail ainda não foi configurado (falta a senha SGI_SMTP_SENHA no servidor).', '');
+  $erros = array();
+  foreach($lista as $s){
+    $r = sgi_smtp_enviar($s, $para, $assunto, $texto, $html, $diag, $anexos);
+    if($r[0]) return array(true, $r[1], $s['usuario']);
+    $erros[] = $s['usuario'].': '.$r[1];
+  }
+  return array(false, implode("\n\n", $erros), '');
+}
+function sgi_smtp_enviar($s, $para, $assunto, $texto, $html, $diag, $anexos){
   /* PHPMailer do Auxílio, chamado direto para poder embutir a logo
      (cid:logo): imagem embutida aparece sem o "baixar imagens" do Outlook. */
   require_once __DIR__.'/auxilio/lib/Exception.php';
@@ -737,6 +791,7 @@ function sgi_mandar_email($para, $assunto, $texto, $html, $diag = false){
     $m->isHTML(true); $m->Body = $html; $m->AltBody = $texto;
     $logo = __DIR__.'/img/redentor@2x.png';
     if(strpos($html, 'cid:logo') !== false && is_file($logo)) $m->addEmbeddedImage($logo, 'logo', 'redentor.png', 'base64', 'image/png');
+    foreach((array)$anexos as $a) $m->addStringAttachment($a['conteudo'], $a['nome'], 'base64', $a['tipo']);
     $m->send();
     return array(true, $diag ? $trilha : '');
   } catch(\Throwable $e){
@@ -780,7 +835,7 @@ function sgi_email_conf_enviar(SgiDb $db, $uid){
   return array($ok, $ok ? 'Enviamos o link de confirmação para '.$u['email'].'.' : 'Não foi possível enviar o e-mail: '.$erro);
 }
 /* Molde dos e-mails do SGI: logo, saudação, um botão e o link por extenso. */
-function sgi_email_molde($nome, $intro, $botao, $link, $rodape){
+function sgi_email_molde($nome, $intro, $botao, $link, $rodape, $lista = '', $extra = ''){
   $h = function($x){ return htmlspecialchars($x, ENT_QUOTES, 'UTF-8'); };
   /* Feito em tabelas: o Outlook do computador ignora padding e fundo em <div> e <a>. */
   $f = 'font-family:Segoe UI,Arial,sans-serif;';
@@ -793,9 +848,9 @@ function sgi_email_molde($nome, $intro, $botao, $link, $rodape){
     '<tr><td height="4" bgcolor="#3B4192" style="background:#3B4192;height:4px;line-height:4px;font-size:0;border-bottom:3px solid #D9A93F">&nbsp;</td></tr>'.
     '<tr><td style="padding:24px;'.$f.'font-size:15px;line-height:22px;color:#1f2937">'.
       '<p style="margin:0 0 12px">Olá, '.$h($nome).'.</p>'.
-      '<p style="margin:0 0 22px">'.$h($intro).'</p>'.
+      '<p style="margin:0 0 22px">'.$h($intro).'</p>'.($lista ? $lista.'<div style="height:14px;line-height:14px;font-size:0">&nbsp;</div>' : '').
       '<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#3B4192" style="background:#3B4192;border-radius:6px;padding:12px 24px">'.
-        '<a href="'.$h($link).'" style="'.$f.'font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none;display:inline-block">'.$h($botao).'</a></td></tr></table>'.
+        '<a href="'.$h($link).'" style="'.$f.'font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none;display:inline-block">'.$h($botao).'</a></td></tr></table>'.$extra.
       '<p style="margin:22px 0 6px;font-size:13px;line-height:19px;color:#6b7280">Se o botão não abrir, copie este endereço no navegador:<br><a href="'.$h($link).'" style="color:#3B4192;word-break:break-all">'.$h($link).'</a></p>'.
       '<p style="margin:0;font-size:13px;line-height:19px;color:#6b7280">'.$h($rodape).'</p>'.
     '</td></tr></table></td></tr></table>';
@@ -1536,20 +1591,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     $minhasOc = $db->q("SELECT id, numero, titulo, status, prazo, tipo FROM sgi_ocorrencias
       WHERE responsavel_id=? AND $ativas AND empresa_id IN $inMe ORDER BY (prazo IS NULL), prazo LIMIT 50",
       array_merge(array($me['id']), $pinMe));
-    $ciencia = $db->q("SELECT d.id, d.codigo, d.titulo, d.versao_vigente FROM sgi_documentos d
-      WHERE d.status='vigente' AND d.exige_ciencia=1 AND (d.empresa_id IS NULL OR d.empresa_id IN $inMe)
-      AND NOT EXISTS (SELECT 1 FROM sgi_doc_ciencias c WHERE c.documento_id=d.id AND c.versao=d.versao_vigente AND c.usuario_id=?)
-      ORDER BY d.codigo LIMIT 50", array_merge($pinMe, array($me['id'])));
-    /* Documentos parados comigo: elaborar, dar consenso ou aprovar. */
-    $aprovar = array();
-    foreach($db->q("SELECT d.*, v.id vid, v.versao vnum FROM sgi_documentos d
-        LEFT JOIN sgi_doc_versoes v ON v.documento_id=d.id AND v.status='pendente'
-        WHERE (d.empresa_id IS NULL OR d.empresa_id IN $inMe) AND d.status<>'obsoleto' AND (d.etapa IS NOT NULL OR v.id IS NOT NULL)
-        ORDER BY (d.etapa_prazo IS NULL), d.etapa_prazo, d.codigo", $pinMe) as $d){
-      $acao = sgi_doc_minha_vez($db, $me, $d, $d['vid'] ? (int)$d['vid'] : 0);
-      if($acao) $aprovar[] = array('id'=>(int)$d['id'], 'codigo'=>$d['codigo'], 'titulo'=>$d['titulo'],
-        'versao'=>$d['vnum'], 'acao'=>$acao, 'prazo'=>$d['etapa_prazo']);
-    }
+    list($aprovar, $ciencia) = sgi_doc_pendencias_minhas($db, $me);
     $verificar = $me['papel'] === 'gestor' ? $db->q("SELECT id, numero, titulo FROM sgi_ocorrencias
       WHERE status='verificacao' AND empresa_id IN $inMe ORDER BY atualizado_em", $pinMe) : array();
 
@@ -2750,6 +2792,20 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       'para'=>$para, 'enviado'=>$ok, 'trilha'=>sgi_trilha_segura($trilha));
   }
 
+  /* Situação da fila de e-mails (só administrador): o que falhou e por quê. */
+  case 'email_fila': {
+    if(empty($me['admin_hub'])) sgi_erro('Só administrador do SGI.');
+    if(!empty($b['tentar'])){
+      $db->q("UPDATE sgi_email_fila SET status='pendente', tentativas=0 WHERE status='falhou'");
+      sgi_email_fila_rodar($db, 0, true);
+    }
+    $cont = array();
+    foreach($db->q("SELECT status, COUNT(*) n FROM sgi_email_fila GROUP BY status") as $c) $cont[$c['status']] = (int)$c['n'];
+    return array('contagem'=>$cont, 'servidores'=>array_column(sgi_smtps(), 'usuario'),
+      'problemas'=>$db->q("SELECT id, para, assunto, status, tentativas, erro, criado_em, proximo_em FROM sgi_email_fila
+        WHERE status IN ('pendente','falhou') AND tentativas>0 ORDER BY id DESC LIMIT 30"));
+  }
+
   /* Reenvia o link: a própria pessoa, ou quem cuida dos usuários. */
   case 'email_reenviar': {
     $id = (int)($b['id'] ?? 0) ?: (int)$me['id'];
@@ -2964,6 +3020,387 @@ function sgi_doc_pode($me, $d, $tipo){
   return true;
 }
 /* O que o documento espera de mim agora (texto curto) ou null. */
+/* Documentos parados com a pessoa: elaborar, dar consenso ou aprovar
+   (com prazo da etapa) e ler e dar ciência. */
+function sgi_doc_pendencias_minhas(SgiDb $db, $me){
+  if(empty($me['empresas'])) return array(array(), array());
+  list($inMe, $pinMe) = sgi_in($me['empresas']);
+  $ciencia = $db->q("SELECT d.id, d.codigo, d.titulo, d.versao_vigente FROM sgi_documentos d
+    WHERE d.status='vigente' AND d.exige_ciencia=1 AND (d.empresa_id IS NULL OR d.empresa_id IN $inMe)
+    AND NOT EXISTS (SELECT 1 FROM sgi_doc_ciencias c WHERE c.documento_id=d.id AND c.versao=d.versao_vigente AND c.usuario_id=?)
+    ORDER BY d.codigo LIMIT 50", array_merge($pinMe, array($me['id'])));
+  $aprovar = array();
+  foreach($db->q("SELECT d.*, v.id vid, v.versao vnum FROM sgi_documentos d
+      LEFT JOIN sgi_doc_versoes v ON v.documento_id=d.id AND v.status='pendente'
+      WHERE (d.empresa_id IS NULL OR d.empresa_id IN $inMe) AND d.status<>'obsoleto' AND (d.etapa IS NOT NULL OR v.id IS NOT NULL)
+      ORDER BY (d.etapa_prazo IS NULL), d.etapa_prazo, d.codigo", $pinMe) as $d){
+    $acao = sgi_doc_minha_vez($db, $me, $d, $d['vid'] ? (int)$d['vid'] : 0);
+    if($acao) $aprovar[] = array('id'=>(int)$d['id'], 'codigo'=>$d['codigo'], 'titulo'=>$d['titulo'],
+      'versao'=>$d['vnum'], 'acao'=>$acao, 'prazo'=>$d['etapa_prazo']);
+  }
+  return array($aprovar, $ciencia);
+}
+
+/* ══════════════ FILA DE E-MAILS ══════════════
+   Todo aviso entra numa fila antes de sair. Se o servidor principal
+   falhar, tenta o reserva; se os dois falharem, o e-mail fica na fila e
+   é tentado de novo (2 min, 10 min, 30 min, 1 h, 3 h, depois a cada 6 h)
+   por até 3 dias. O que não sair fica como "falhou", com o motivo. */
+define('SGI_FILA_ESPERA', '2,10,30,60,180,360,360,360,360,360,360,360,360,360');
+function sgi_email_fila_add(SgiDb $db, $para, $assunto, $texto, $html, $anexos = array()){
+  $id = $db->inserir('sgi_email_fila', array('para'=>$para, 'assunto'=>mb_substr($assunto, 0, 250, 'UTF-8'), 'texto'=>$texto, 'html'=>$html,
+    'anexos'=>$anexos ? json_encode($anexos, JSON_UNESCAPED_UNICODE) : null, 'status'=>'pendente', 'tentativas'=>0,
+    'criado_em'=>sgi_agora(), 'proximo_em'=>sgi_agora()));
+  sgi_email_fila_rodar($db, $id);
+  return $id;
+}
+function sgi_email_fila_rodar(SgiDb $db, $so = 0, $ja = false){
+  $agora = sgi_agora(); $esp = explode(',', SGI_FILA_ESPERA);
+  /* Quem travou e caiu no meio (servidor reiniciou) volta para a fila. */
+  $db->q("UPDATE sgi_email_fila SET status='pendente', trava=NULL WHERE status='enviando' AND proximo_em < ?", array(date('Y-m-d H:i:s', time() - 600)));
+  $r = array('enviados'=>0, 'falhas'=>0);
+  $l = $so ? $db->q("SELECT id FROM sgi_email_fila WHERE id=? AND status='pendente'", array((int)$so))
+           : $db->q("SELECT id FROM sgi_email_fila WHERE status='pendente'".($ja ? '' : " AND proximo_em <= ?")." ORDER BY id LIMIT 40", $ja ? array() : array($agora));
+  foreach($l as $x){
+    /* Trava a linha: dois pedidos ao mesmo tempo não mandam o mesmo e-mail duas vezes. */
+    $tv = bin2hex(random_bytes(8));
+    $db->q("UPDATE sgi_email_fila SET status='enviando', trava=?, proximo_em=? WHERE id=? AND status='pendente'", array($tv, sgi_agora(), (int)$x['id']));
+    $e = $db->linha("SELECT * FROM sgi_email_fila WHERE id=? AND trava=?", array((int)$x['id'], $tv));
+    if(!$e) continue;
+    $res = sgi_mandar_email($e['para'], $e['assunto'], (string)$e['texto'], (string)$e['html'], false, $e['anexos'] ? (array)json_decode($e['anexos'], true) : array());
+    $t = (int)$e['tentativas'] + 1;
+    if($res[0]){
+      $db->q("UPDATE sgi_email_fila SET status='enviado', tentativas=?, via=?, enviado_em=?, erro=NULL, trava=NULL WHERE id=?", array($t, $res[2] ?? '', sgi_agora(), (int)$e['id']));
+      $r['enviados']++;
+    } else {
+      $fim = $t > count($esp);
+      $db->q("UPDATE sgi_email_fila SET status=?, tentativas=?, erro=?, proximo_em=?, trava=NULL WHERE id=?",
+        array($fim ? 'falhou' : 'pendente', $t, mb_substr((string)$res[1], 0, 2000, 'UTF-8'), date('Y-m-d H:i:s', time() + 60 * (int)$esp[min($t - 1, count($esp) - 1)]), (int)$e['id']));
+      error_log('[sgi] fila de e-mail #'.$e['id'].' para '.$e['para'].' falhou (tentativa '.$t.'): '.strtok((string)$res[1], "\n"));
+      $r['falhas']++;
+    }
+  }
+  /* Limpa o que já saiu há mais de 60 dias. */
+  if(mt_rand(1, 50) === 1) $db->q("DELETE FROM sgi_email_fila WHERE status='enviado' AND enviado_em < ?", array(date('Y-m-d H:i:s', time() - 86400 * 60)));
+  return $r;
+}
+
+/* ══════════════ AVISOS POR E-MAIL ══════════════
+   Só para quem tem e-mail confirmado.
+   Documentos: cada pendência gera até três avisos — quando chega para a
+   pessoa (nova), quando faltam 3 dias ou menos para o prazo (vence) e
+   quando passa do prazo (vencida). Cada fase sai uma vez; se a pendência
+   já nasce perto de vencer ou vencida, sai direto a fase atual. Os avisos
+   da mesma pessoa vão juntos num e-mail.
+   Agenda: convite com todos os dados e o arquivo para o Outlook; outro
+   e-mail se mudar data, hora ou sala, e se for adiada ou cancelada. */
+define('SGI_AVISO_DIAS', 3);
+function sgi_avisos_pessoas(SgiDb $db, $mod){
+  $out = array();
+  foreach($db->q("SELECT id FROM sgi_usuarios WHERE ativo=1 AND email_ok IS NOT NULL AND email IS NOT NULL AND email<>'' ORDER BY id") as $x){
+    try { $me = sgi_eu($db, $x['id']); } catch(Throwable $e){ continue; }
+    if(!empty($me['papel']) && sgi_pode_modulo($me, $mod)) $out[] = $me;
+  }
+  return $out;
+}
+function sgi_aviso_marcar(SgiDb $db, $uid, $chave, $tipo){
+  if(!$db->valor("SELECT 1 FROM sgi_avisos_env WHERE usuario_id=? AND chave=? AND tipo=?", array((int)$uid, $chave, $tipo)))
+    $db->q("INSERT INTO sgi_avisos_env (usuario_id, chave, tipo, em) VALUES (?, ?, ?, ?)", array((int)$uid, $chave, $tipo, sgi_agora()));
+}
+function sgi_avisos_docs(SgiDb $db){
+  $hoje = sgi_hoje(); $lim = date('Y-m-d', strtotime($hoje.' +'.SGI_AVISO_DIAS.' days'));
+  $ordem = array('nova'=>1, 'vence'=>2, 'vencida'=>3);
+  $n = 0; $pessoas = 0;
+  foreach(sgi_avisos_pessoas($db, 'doc') as $me){
+    list($aprovar, $ciencia) = sgi_doc_pendencias_minhas($db, $me);
+    $itens = array();
+    foreach($aprovar as $a) $itens[] = array('chave'=>'doc:'.$a['id'].':'.$a['acao'].':'.(int)$a['versao'], 'acao'=>$a['acao'],
+      'doc'=>$a['codigo'].($a['versao'] ? ' rev. '.$a['versao'] : ''), 'titulo'=>$a['titulo'], 'prazo'=>$a['prazo']);
+    foreach($ciencia as $c) $itens[] = array('chave'=>'cien:'.$c['id'].':'.(int)$c['versao_vigente'], 'acao'=>'Ler e dar ciência',
+      'doc'=>$c['codigo'].' rev. '.$c['versao_vigente'], 'titulo'=>$c['titulo'], 'prazo'=>null);
+    $mandar = array();
+    foreach($itens as $i){
+      $fase = !$i['prazo'] ? 'nova' : ($i['prazo'] < $hoje ? 'vencida' : ($i['prazo'] <= $lim ? 'vence' : 'nova'));
+      $ja = array_column($db->q("SELECT tipo FROM sgi_avisos_env WHERE usuario_id=? AND chave=?", array((int)$me['id'], $i['chave'])), 'tipo');
+      $maior = 0; foreach($ja as $t) $maior = max($maior, $ordem[$t] ?? 0);
+      if($ordem[$fase] <= $maior) continue;
+      $i['fase'] = $fase; $mandar[] = $i;
+    }
+    if(!$mandar) continue;
+    $u = $db->linha("SELECT name, username, email FROM sgi_usuarios WHERE id=?", array((int)$me['id']));
+    $m = sgi_aviso_email_docs($u, $mandar);
+    sgi_email_fila_add($db, $u['email'], $m[0], $m[1], $m[2]);
+    foreach($mandar as $i) foreach($ordem as $t=>$o) if($o <= $ordem[$i['fase']]) sgi_aviso_marcar($db, $me['id'], $i['chave'], $t);
+    $pessoas++; $n += count($mandar);
+  }
+  return array('pessoas'=>$pessoas, 'avisos'=>$n);
+}
+/* Devolve [assunto, texto, html]. */
+function sgi_aviso_email_docs($u, $itens){
+  $nome = $u['name'] ?: $u['username'];
+  $h = function($x){ return htmlspecialchars((string)$x, ENT_QUOTES, 'UTF-8'); };
+  $grupos = array('vencida'=>array('Vencidas', '#b91c1c'), 'vence'=>array('Vencem nos próximos dias', '#b45309'), 'nova'=>array('Novas', '#3B4192'));
+  $lista = ''; $txt = ''; $nv = 0; $nb = 0;
+  foreach($grupos as $f=>$g){
+    $gi = array_values(array_filter($itens, function($i) use ($f){ return $i['fase'] === $f; }));
+    if(!$gi) continue;
+    if($f === 'vencida') $nv = count($gi);
+    if($f === 'vence') $nb = count($gi);
+    $lista .= '<p style="margin:18px 0 8px;font-size:13px;font-weight:bold;color:'.$g[1].';text-transform:uppercase;letter-spacing:.4px">'.$h($g[0]).'</p>';
+    $txt .= "\n".mb_strtoupper($g[0], 'UTF-8')."\n";
+    foreach($gi as $i){
+      $pz = $i['prazo'] ? date('d/m/Y', strtotime($i['prazo'])) : '';
+      $lista .= sgi_email_cartao($g[1], '<b>'.$h($i['acao']).'</b> · '.$h($i['doc']).'<br><span style="color:#4b5563">'.$h($i['titulo']).'</span>'.
+        ($pz ? '<br><span style="font-size:12px;color:'.$g[1].'">'.($f === 'vencida' ? 'Venceu em ' : 'Prazo: ').$pz.'</span>' : ''));
+      $txt .= '- '.$i['acao'].' · '.$i['doc'].' — '.$i['titulo'].($pz ? ' ('.($f === 'vencida' ? 'venceu em ' : 'prazo ').$pz.')' : '')."\n";
+    }
+  }
+  $n = count($itens);
+  $assunto = $nv ? 'SGI: '.$nv.' pendência'.($nv > 1 ? 's vencidas' : ' vencida').' em Documentos'
+    : ($nb ? 'SGI: pendência'.($nb > 1 ? 's' : '').' de Documentos vencendo' : 'SGI: '.($n > 1 ? $n.' novas pendências' : 'nova pendência').' em Documentos');
+  $link = sgi_url_base().'/apps/sgi.html';
+  $html = sgi_email_molde($nome, 'Estas tarefas de Documentos estão esperando por você no SGI:', 'Abrir o SGI', $link,
+    'Você recebe este aviso porque confirmou o seu e-mail no SGI. Os avisos saem quando a tarefa chega para você, quando faltam '.SGI_AVISO_DIAS.' dias para o prazo e quando ele vence.', $lista);
+  $texto = "Olá, $nome.\n\nEstas tarefas de Documentos estão esperando por você no SGI:\n".$txt."\nAbrir o SGI: $link";
+  return array($assunto, $texto, $html);
+}
+function sgi_email_cartao($cor, $conteudo){
+  return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px"><tr>'.
+    '<td width="4" bgcolor="'.$cor.'" style="background:'.$cor.';width:4px;font-size:0">&nbsp;</td>'.
+    '<td bgcolor="#f7f8fb" style="background:#f7f8fb;padding:10px 12px;font-family:Segoe UI,Arial,sans-serif;font-size:14px;line-height:20px;color:#1f2937">'.
+    $conteudo.'</td></tr></table>';
+}
+
+/* ── Agenda ── */
+function sgi_agd_assinatura($r){
+  $d = json_decode((string)$r['dados'], true) ?: array();
+  return 'c'.substr(md5($r['data_ref'].'|'.($d['hora_ini'] ?? '').'|'.($d['hora_fim'] ?? '').'|'.($d['local'] ?? '').'|'.$r['titulo']), 0, 10);
+}
+function sgi_avisos_agd(SgiDb $db){
+  $desde = (string)$db->valor("SELECT valor FROM sgi_config WHERE chave='avisos_agd_desde'");
+  $n = 0;
+  foreach(sgi_avisos_pessoas($db, 'agd') as $me){
+    $uid = (int)$me['id'];
+    $regs = $db->q("SELECT DISTINCT r.* FROM sgi_reg r LEFT JOIN sgi_agd_pessoas p ON p.reg_id=r.id AND p.usuario_id=?
+      WHERE r.modulo='agd' AND r.data_ref >= ? AND r.criado_em >= ? AND r.status IN ('agendada','adiada','cancelada')
+        AND (r.responsavel_id=? OR p.usuario_id IS NOT NULL) ORDER BY r.data_ref, r.id", array($uid, sgi_hoje(), $desde, $uid));
+    $novos = array();
+    foreach($regs as $r){
+      $chave = 'agd:'.$r['id'];
+      $ja = $db->q("SELECT tipo FROM sgi_avisos_env WHERE usuario_id=? AND chave=? ORDER BY id", array($uid, $chave));
+      $ult = $ja ? end($ja)['tipo'] : null; $sig = sgi_agd_assinatura($r);
+      if($r['status'] === 'agendada'){
+        if(!$ja){ $novos[$r['titulo'].'|'.$r['criado_por'].'|'.$r['criado_em']][] = $r; continue; }
+        if(in_array($sig, array_column($ja, 'tipo'), true) && $ult !== 'adiada' && $ult !== 'cancel') continue;
+        $tipo = 'alterada';
+      } else {
+        $tipo = $r['status'] === 'cancelada' ? 'cancel' : 'adiada';
+        if(!$ja || $ult === $tipo || $ult === 'cancel') continue;
+      }
+      sgi_agd_aviso($db, $me, array($r), $tipo, count($ja));
+      $n++;
+    }
+    /* Reunião repetida: um convite só, com todas as datas. */
+    foreach($novos as $g){ sgi_agd_aviso($db, $me, $g, 'nova', 0); $n++; }
+  }
+  return array('avisos'=>$n);
+}
+function sgi_agd_aviso(SgiDb $db, $me, $regs, $tipo, $seq){
+  $u = $db->linha("SELECT name, username, email FROM sgi_usuarios WHERE id=?", array((int)$me['id']));
+  $m = sgi_agd_email($db, $u, $regs, $tipo, $seq);
+  sgi_email_fila_add($db, $u['email'], $m[0], $m[1], $m[2], $m[3]);
+  /* Apaga e grava de novo: a última linha é sempre o último aviso. */
+  foreach($regs as $r){
+    $t = $tipo === 'nova' || $tipo === 'alterada' ? sgi_agd_assinatura($r) : $tipo;
+    $db->q("DELETE FROM sgi_avisos_env WHERE usuario_id=? AND chave=? AND tipo=?", array((int)$me['id'], 'agd:'.$r['id'], $t));
+    sgi_aviso_marcar($db, $me['id'], 'agd:'.$r['id'], $t);
+  }
+}
+function sgi_agd_hora($d){ return preg_match('/^\d{2}:\d{2}$/', (string)$d) ? $d : ''; }
+/* Arquivo .ics (abre direto no Outlook, Google Agenda, celular). */
+function sgi_agd_ics(SgiDb $db, $regs, $cancelar = false, $seq = 0){
+  $esc = function($t){ return str_replace(array('\\', ';', ',', "\r\n", "\n"), array('\\\\', '\;', '\,', '\n', '\n'), (string)$t); };
+  $dom = parse_url(sgi_url_base(), PHP_URL_HOST) ?: 'sgi.redentorhub.com.br';
+  $l = array('BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Redentor//SGI//PT-BR', 'CALSCALE:GREGORIAN', 'METHOD:'.($cancelar ? 'CANCEL' : 'PUBLISH'),
+    'BEGIN:VTIMEZONE', 'TZID:America/Sao_Paulo', 'BEGIN:STANDARD', 'DTSTART:19700101T000000', 'TZOFFSETFROM:-0300', 'TZOFFSETTO:-0300', 'TZNAME:-03', 'END:STANDARD', 'END:VTIMEZONE');
+  foreach($regs as $r){
+    $d = json_decode((string)$r['dados'], true) ?: array();
+    $dia = str_replace('-', '', $r['data_ref']); $hi = sgi_agd_hora($d['hora_ini'] ?? ''); $hf = sgi_agd_hora($d['hora_fim'] ?? '');
+    $l[] = 'BEGIN:VEVENT';
+    $l[] = 'UID:agd-'.(int)$r['id'].'@'.$dom;
+    $l[] = 'DTSTAMP:'.gmdate('Ymd\THis\Z');
+    $l[] = 'SEQUENCE:'.(int)$seq;
+    if($hi){
+      if(!$hf) $hf = date('H:i', strtotime($hi) + 3600);
+      $l[] = 'DTSTART;TZID=America/Sao_Paulo:'.$dia.'T'.str_replace(':', '', $hi).'00';
+      $l[] = 'DTEND;TZID=America/Sao_Paulo:'.$dia.'T'.str_replace(':', '', $hf).'00';
+    } else {
+      $l[] = 'DTSTART;VALUE=DATE:'.$dia;
+      $l[] = 'DTEND;VALUE=DATE:'.date('Ymd', strtotime($r['data_ref'].' +1 day'));
+    }
+    $l[] = 'SUMMARY:'.$esc($r['titulo']);
+    if(!empty($d['local'])) $l[] = 'LOCATION:'.$esc($d['local']);
+    $l[] = 'DESCRIPTION:'.$esc(sgi_agd_resumo($db, $r, $d));
+    $l[] = 'STATUS:'.($cancelar ? 'CANCELLED' : 'CONFIRMED');
+    if(!$cancelar) { $l[] = 'BEGIN:VALARM'; $l[] = 'ACTION:DISPLAY'; $l[] = 'DESCRIPTION:'.$esc($r['titulo']); $l[] = 'TRIGGER:-PT30M'; $l[] = 'END:VALARM'; }
+    $l[] = 'END:VEVENT';
+  }
+  $l[] = 'END:VCALENDAR';
+  /* Linhas de no máximo 75 bytes, como pede o padrão. */
+  $out = '';
+  foreach($l as $x){
+    $parte = '';
+    foreach(preg_split('//u', $x, -1, PREG_SPLIT_NO_EMPTY) as $ch){
+      if(strlen($parte.$ch) > 74){ $out .= $parte."\r\n "; $parte = ''; }
+      $parte .= $ch;
+    }
+    $out .= $parte."\r\n";
+  }
+  return $out;
+}
+function sgi_agd_pessoas_nomes(SgiDb $db, $r, $d){
+  $ids = array_map('intval', array_merge(array((int)$r['responsavel_id']), (array)($d['pessoas'] ?? array())));
+  if(!$ids) return array();
+  list($in, $p) = sgi_in(array_values(array_unique($ids)));
+  return array_column($db->q("SELECT COALESCE(NULLIF(name,''), username) n FROM sgi_usuarios WHERE id IN $in ORDER BY name", $p), 'n');
+}
+function sgi_agd_resumo(SgiDb $db, $r, $d){
+  $t = array();
+  if(!empty($d['tipo'])) $t[] = 'Tipo: '.$d['tipo'];
+  $pes = sgi_agd_pessoas_nomes($db, $r, $d);
+  if($pes) $t[] = 'Participantes: '.implode(', ', $pes);
+  if(!empty($d['participantes'])) $t[] = 'Convidados de fora: '.$d['participantes'];
+  if(!empty($d['pauta'])) $t[] = "Pauta:\n".$d['pauta'];
+  $t[] = 'SGI Redentor · '.$r['numero'];
+  return implode("\n", $t);
+}
+/* Link assinado para baixar o .ics (o botão do e-mail abre sem login). */
+function sgi_segredo(SgiDb $db){
+  $s = (string)$db->valor("SELECT valor FROM sgi_config WHERE chave='segredo_links'");
+  if($s === ''){ $s = bin2hex(random_bytes(24)); $db->q("INSERT INTO sgi_config (chave, valor) VALUES ('segredo_links', ?)", array($s)); }
+  return $s;
+}
+function sgi_agd_ics_link(SgiDb $db, $ids){
+  $ids = implode('-', array_map('intval', $ids));
+  return sgi_url_base().'/sgi.php?acao=agd_ics&r='.$ids.'&s='.substr(hash_hmac('sha256', 'agd|'.$ids, sgi_segredo($db)), 0, 32);
+}
+function sgi_agd_ics_link_abrir(SgiDb $db, $g){
+  $ids = preg_replace('/[^0-9-]/', '', (string)($g['r'] ?? ''));
+  if($ids === '' || !hash_equals(substr(hash_hmac('sha256', 'agd|'.$ids, sgi_segredo($db)), 0, 32), (string)($g['s'] ?? ''))) return null;
+  $l = array_slice(array_filter(array_map('intval', explode('-', $ids))), 0, 120);
+  if(!$l) return null;
+  list($in, $p) = sgi_in($l);
+  $regs = $db->q("SELECT * FROM sgi_reg WHERE modulo='agd' AND status='agendada' AND id IN $in ORDER BY data_ref", $p);
+  if(!$regs) return null;
+  return array('reuniao-'.preg_replace('/[^A-Za-z0-9-]/', '', $regs[0]['numero']).'.ics', sgi_agd_ics($db, $regs));
+}
+/* Devolve [assunto, texto, html, anexos]. */
+function sgi_agd_email(SgiDb $db, $u, $regs, $tipo, $seq){
+  $h = function($x){ return htmlspecialchars((string)$x, ENT_QUOTES, 'UTF-8'); };
+  $nome = $u['name'] ?: $u['username'];
+  $r = $regs[0]; $d = json_decode((string)$r['dados'], true) ?: array();
+  $sem = array('domingo','segunda-feira','terça-feira','quarta-feira','quinta-feira','sexta-feira','sábado');
+  $quando = function($x) use ($sem){ return $sem[(int)date('w', strtotime($x['data_ref']))].', '.date('d/m/Y', strtotime($x['data_ref'])); };
+  $hi = sgi_agd_hora($d['hora_ini'] ?? ''); $hf = sgi_agd_hora($d['hora_fim'] ?? '');
+  $horario = $hi ? $hi.($hf ? ' às '.$hf : '') : 'Dia todo';
+  $cor = array('nova'=>'#3B4192', 'alterada'=>'#b45309', 'adiada'=>'#b45309', 'cancel'=>'#b91c1c')[$tipo];
+  $intro = array('nova'=>'Você tem esta reunião na agenda do SGI. Confira os dados e coloque no seu calendário:',
+    'alterada'=>'Esta reunião mudou. Confira os dados novos e atualize no seu calendário:',
+    'adiada'=>'Esta reunião foi adiada. Uma nova data será avisada.',
+    'cancel'=>'Esta reunião foi cancelada.')[$tipo];
+  $assunto = array('nova'=>'Convite', 'alterada'=>'Reunião alterada', 'adiada'=>'Reunião adiada', 'cancel'=>'Reunião cancelada')[$tipo].
+    ': '.$r['titulo'].' · '.date('d/m', strtotime($r['data_ref'])).($hi && count($regs) === 1 ? ' às '.$hi : '');
+  $linhas = array();
+  $linhas[] = array('Quando', count($regs) > 1 ? implode('<br>', array_map(function($x) use ($quando, $h){ return $h($quando($x)); }, $regs)) : $h($quando($r)), count($regs) > 1);
+  $linhas[] = array('Horário', $h($horario));
+  if(!empty($d['local'])) $linhas[] = array('Local', $h($d['local']));
+  if(!empty($d['tipo'])) $linhas[] = array('Tipo', $h($d['tipo']));
+  $resp = $db->valor("SELECT COALESCE(NULLIF(name,''), username) FROM sgi_usuarios WHERE id=?", array((int)$r['responsavel_id']));
+  if($resp) $linhas[] = array('Responsável', $h($resp));
+  $pes = sgi_agd_pessoas_nomes($db, $r, $d);
+  if($pes) $linhas[] = array('Participantes', $h(implode(', ', $pes)));
+  if(!empty($d['participantes'])) $linhas[] = array('Convidados de fora', $h($d['participantes']));
+  if(!empty($d['pauta'])) $linhas[] = array('Pauta', nl2br($h($d['pauta'])));
+  $tab = '';
+  foreach($linhas as $x) $tab .= '<tr><td valign="top" style="padding:4px 12px 4px 0;font-size:13px;color:#6b7280;white-space:nowrap">'.$x[0].'</td>'.
+    '<td valign="top" style="padding:4px 0;font-size:14px;color:#1f2937">'.$x[1].'</td></tr>';
+  $lista = sgi_email_cartao($cor, '<b style="font-size:16px">'.$h($r['titulo']).'</b><span style="color:#6b7280"> · '.$h($r['numero']).'</span>'.
+    '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:8px;font-family:Segoe UI,Arial,sans-serif">'.$tab.'</table>');
+  $txt = $r['titulo'].' ('.$r['numero'].")\n";
+  foreach($linhas as $x) $txt .= $x[0].': '.html_entity_decode(strip_tags(str_replace('<br />', "\n", str_replace('<br>', ', ', $x[1]))), ENT_QUOTES, 'UTF-8')."\n";
+  $sgi = sgi_url_base().'/apps/sgi.html';
+  $fim = $tipo === 'adiada' || $tipo === 'cancel';
+  $nomeArq = 'reuniao-'.preg_replace('/[^A-Za-z0-9-]/', '', $r['numero']).'.ics';
+  $anexos = array(array('nome'=>$fim ? 'cancelar-'.$nomeArq : $nomeArq, 'tipo'=>'text/calendar; charset=UTF-8; method='.($fim ? 'CANCEL' : 'PUBLISH'),
+    'conteudo'=>sgi_agd_ics($db, $regs, $fim, $seq)));
+  if($fim){
+    $html = sgi_email_molde($nome, $intro, 'Abrir a agenda no SGI', $sgi,
+      'Se você já tinha colocado no seu calendário, abra o anexo '.$anexos[0]['nome'].' para tirar de lá.', $lista);
+    return array($assunto, "Olá, $nome.\n\n$intro\n\n$txt\nAbrir o SGI: $sgi", $html, $anexos);
+  }
+  $ics = sgi_agd_ics_link($db, array_column($regs, 'id'));
+  $ini = $r['data_ref'].'T'.($hi ?: '08:00').':00-03:00'; $fimh = $r['data_ref'].'T'.($hf ?: ($hi ? date('H:i', strtotime($hi) + 3600) : '09:00')).':00-03:00';
+  $web = 'https://outlook.office.com/calendar/0/deeplink/compose?'.http_build_query(array('subject'=>$r['titulo'], 'startdt'=>$ini, 'enddt'=>$fimh,
+    'location'=>(string)($d['local'] ?? ''), 'body'=>sgi_agd_resumo($db, $r, $d), 'allday'=>$hi ? 'false' : 'true'), '', '&', PHP_QUERY_RFC3986);
+  $goo = 'https://calendar.google.com/calendar/render?'.http_build_query(array('action'=>'TEMPLATE', 'text'=>$r['titulo'],
+    'dates'=>$hi ? str_replace(array('-', ':'), '', substr($ini, 0, 16)).'00/'.str_replace(array('-', ':'), '', substr($fimh, 0, 16)).'00' : str_replace('-', '', $r['data_ref']).'/'.date('Ymd', strtotime($r['data_ref'].' +1 day')),
+    'ctz'=>'America/Sao_Paulo', 'location'=>(string)($d['local'] ?? ''), 'details'=>sgi_agd_resumo($db, $r, $d)), '', '&', PHP_QUERY_RFC3986);
+  $a = 'color:#3B4192;font-weight:bold';
+  $extra = '<p style="margin:14px 0 0;font-size:13px;line-height:20px;color:#4b5563">Usa outro calendário? '.
+    (count($regs) === 1 ? '<a href="'.$h($web).'" style="'.$a.'">Outlook na web</a> · <a href="'.$h($goo).'" style="'.$a.'">Google Agenda</a> · ' : '').
+    '<a href="'.$h($sgi).'" style="'.$a.'">Abrir no SGI</a></p>';
+  $html = sgi_email_molde($nome, $intro, 'Adicionar ao meu Outlook', $ics,
+    'O arquivo da reunião também vai anexado ('.$nomeArq.'): é só abrir que ele entra no Outlook. Você recebe este aviso porque confirmou o seu e-mail no SGI.', $lista, $extra);
+  return array($assunto, "Olá, $nome.\n\n$intro\n\n$txt\nAdicionar ao Outlook: $ics\nAbrir o SGI: $sgi", $html, $anexos);
+}
+
+/* ── Rodar ── */
+function sgi_avisos_rodar(SgiDb $db){
+  $r = array();
+  try { $r['documentos'] = sgi_avisos_docs($db); } catch(Throwable $e){ $r['erro_documentos'] = $e->getMessage(); error_log('[sgi] avisos docs: '.$e->getMessage()); }
+  try { $r['agenda'] = sgi_avisos_agd($db); } catch(Throwable $e){ $r['erro_agenda'] = $e->getMessage(); error_log('[sgi] avisos agenda: '.$e->getMessage()); }
+  try { $r['fila'] = sgi_email_fila_rodar($db); } catch(Throwable $e){ $r['erro_fila'] = $e->getMessage(); error_log('[sgi] fila: '.$e->getMessage()); }
+  return $r;
+}
+/* Já é hora de rodar de novo (passaram 5 minutos)? */
+function sgi_avisos_hora(SgiDb $db){
+  if(defined('SGI_TESTE')) return false;
+  try { return (int)$db->valor("SELECT valor FROM sgi_config WHERE chave='avisos_ult'") < time() - 300; } catch(Throwable $e){ return false; }
+}
+/* Roda aproveitando os pedidos de quem usa o sistema (o sino pede o
+   painel a cada minuto). Uma trava impede duas rodadas ao mesmo tempo. */
+function sgi_avisos_talvez(SgiDb $db, $agora = false){
+  if(defined('SGI_TESTE')) return;
+  if(!$agora && !sgi_avisos_hora($db)) return;
+  try {
+    $db->q("DELETE FROM sgi_config WHERE chave='avisos_trava' AND valor < ?", array((string)(time() - 180)));
+    try { $db->q("INSERT INTO sgi_config (chave, valor) VALUES ('avisos_trava', ?)", array((string)time())); }
+    catch(Throwable $e){ return; }
+    try {
+      sgi_cfg_valor($db, 'avisos_ult', (string)time());
+      sgi_avisos_rodar($db);
+    } finally { $db->q("DELETE FROM sgi_config WHERE chave='avisos_trava'"); }
+  } catch(Throwable $e){ error_log('[sgi] avisos: '.$e->getMessage()); }
+}
+function sgi_cfg_valor(SgiDb $db, $k, $v){
+  if($db->valor("SELECT chave FROM sgi_config WHERE chave=?", array($k)) !== null) $db->q("UPDATE sgi_config SET valor=? WHERE chave=?", array($v, $k));
+  else $db->q("INSERT INTO sgi_config (chave, valor) VALUES (?, ?)", array($k, $v));
+}
+/* Manda a resposta para o navegador e continua trabalhando (os e-mails
+   saem depois, sem a pessoa ficar esperando). */
+function sgi_responder_e_seguir($corpo){
+  ignore_user_abort(true); @set_time_limit(180);
+  if(function_exists('apache_setenv')) @apache_setenv('no-gzip', '1');
+  while(ob_get_level() > 0) @ob_end_clean();
+  if(!headers_sent()){
+    header('Content-Type: application/json; charset=utf-8'); header('X-Content-Type-Options: nosniff'); header('Cache-Control: no-store');
+    header('Content-Length: '.strlen($corpo)); header('Connection: close');
+  }
+  echo $corpo; @flush();
+  if(function_exists('fastcgi_finish_request')) @fastcgi_finish_request();
+  if(session_status() === PHP_SESSION_ACTIVE) session_write_close();
+}
+
 function sgi_doc_minha_vez(SgiDb $db, $me, $d, $versao_pendente){
   $et = $d['etapa'] ?: ($versao_pendente ? 'aprovacao' : null);
   if($et === 'elaboracao' && (int)$d['elaborador_id'] === (int)$me['id'] && !$versao_pendente) return 'Elaborar';
@@ -3146,6 +3583,24 @@ if(!defined('SGI_TESTE')){
       $json(array('ok'=>true) + sgi_alertas($db));
     }
 
+    /* Botão "Adicionar ao Outlook" do convite: arquivo .ics assinado. */
+    if($acao === 'agd_ics'){
+      $ics = sgi_agd_ics_link_abrir($db, $_GET);
+      if(!$ics){ http_response_code(404); header('Content-Type: text/plain; charset=utf-8'); echo 'Este convite não vale mais.'; exit; }
+      header('Content-Type: text/calendar; charset=utf-8'); header('Cache-Control: no-store');
+      header('Content-Disposition: attachment; filename="'.$ics[0].'"');
+      echo $ics[1]; exit;
+    }
+
+    /* Avisos por e-mail e fila: o n8n (ou um cron) pode chamar com a chave. */
+    if($acao === 'avisos'){
+      $sec = @include __DIR__.'/cron_secrets.php';
+      $chave = getenv('SGI_CRON_CHAVE') ?: (is_array($sec) ? ($sec['sgi_alertas'] ?? ($sec['lembrete_backup'] ?? '')) : '');
+      $veio = (string)($_GET['chave'] ?? ($_SERVER['HTTP_X_CRON_CHAVE'] ?? ''));
+      if($chave === '' || !hash_equals($chave, $veio)){ http_response_code(403); $json(array('ok'=>false, 'erro'=>'Chave inválida.')); }
+      $json(array('ok'=>true) + sgi_avisos_rodar($db));
+    }
+
     if(session_status() !== PHP_SESSION_ACTIVE){
       $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
       session_set_cookie_params(array('lifetime'=>0,'path'=>'/','httponly'=>true,'secure'=>$secure,'samesite'=>'Lax'));
@@ -3205,7 +3660,14 @@ if(!defined('SGI_TESTE')){
     if($acao !== 'eu' && $acao !== 'painel' && substr($acao, -6) !== '_lista' && substr($acao, -8) !== '_detalhe'
        && $_SERVER['REQUEST_METHOD'] !== 'POST') $json(array('ok'=>false, 'erro'=>'Use POST.'));
 
-    $json(array('ok'=>true) + sgi_executar($db, $uid, $acao, $corpo, $_FILES));
+    $res = sgi_executar($db, $uid, $acao, $corpo, $_FILES);
+    /* Mexeu num documento ou na agenda: os avisos saem logo depois da
+       resposta; nos outros pedidos, no máximo a cada 5 minutos. */
+    $mexeu = (strpos($acao, 'doc_') === 0 || strpos($acao, 'reg_') === 0) && !preg_match('/_(lista|detalhe|agenda)$/', $acao);
+    if(!$mexeu && !sgi_avisos_hora($db)) $json(array('ok'=>true) + $res);
+    sgi_responder_e_seguir(json_encode(array('ok'=>true) + $res, JSON_UNESCAPED_UNICODE));
+    sgi_avisos_talvez($db, $mexeu);
+    exit;
   } catch(SgiErro $e){
     $json(array('ok'=>false, 'erro'=>$e->getMessage()));
   } catch(Throwable $e){

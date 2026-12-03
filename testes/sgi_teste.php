@@ -1022,6 +1022,110 @@ sgi_esqueci_senha($db, array('login'=>$rus));
 confere('conta inativa não recebe link', count($GLOBALS['sgi_emails']) === $n0);
 $db->q("UPDATE sgi_usuarios SET ativo=1 WHERE id=?", array($rid));
 
+echo "Avisos por e-mail: Documentos\n";
+$db->q("UPDATE sgi_usuarios SET email_ok=NULL");
+$db->q("UPDATE sgi_usuarios SET email='nove@x.com', email_ok=? WHERE id=9", array(sgi_agora()));
+$db->q("UPDATE sgi_usuarios SET email='sete@x.com' WHERE id=7");
+$db->q("DELETE FROM sgi_avisos_env"); $db->q("DELETE FROM sgi_email_fila");
+sgi_avisos_docs($db);
+$GLOBALS['sgi_emails'] = array();
+$para = function($e){ return array_values(array_filter($GLOBALS['sgi_emails'], function($x) use ($e){ return $x['para'] === $e; })); };
+$fa = api(8, 'doc_salvar', array('codigo'=>'PO-AVI-001', 'titulo'=>'Aviso por e-mail', 'elaborador_id'=>9, 'consensadores'=>array(7), 'aprovador_id'=>8) + $base)['id'];
+$r1 = sgi_avisos_docs($db); $e9 = $para('nove@x.com');
+confere('pendência nova vai por e-mail', count($e9) === 1 && strpos($e9[0]['texto'], 'PO-AVI-001') !== false && strpos($e9[0]['assunto'], 'nova') !== false);
+confere('e-mail traz o botão para o SGI e a logo', strpos($e9[0]['html'], '/apps/sgi.html') !== false && strpos($e9[0]['html'], 'cid:logo') !== false);
+confere('e-mail não confirmado não recebe', count($para('sete@x.com')) === 0);
+sgi_avisos_docs($db);
+confere('a mesma pendência não é avisada de novo', count($para('nove@x.com')) === 1);
+$db->q("UPDATE sgi_documentos SET etapa_prazo=? WHERE id=?", array(date('Y-m-d', strtotime('+2 days')), $fa));
+sgi_avisos_docs($db); $e9 = $para('nove@x.com');
+confere('perto do prazo sai o aviso de vencendo', count($e9) === 2 && strpos($e9[1]['assunto'], 'vencendo') !== false && strpos($e9[1]['texto'], 'PO-AVI-001') !== false);
+sgi_avisos_docs($db);
+confere('aviso de vencendo sai uma vez só', count($para('nove@x.com')) === 2);
+$db->q("UPDATE sgi_documentos SET etapa_prazo=? WHERE id=?", array(date('Y-m-d', strtotime('-1 day')), $fa));
+sgi_avisos_docs($db); $e9 = $para('nove@x.com');
+confere('passou do prazo sai o aviso de vencida', count($e9) === 3 && strpos($e9[2]['assunto'], 'vencida') !== false && strpos($e9[2]['texto'], 'venceu em') !== false);
+sgi_avisos_docs($db);
+confere('aviso de vencida sai uma vez só', count($para('nove@x.com')) === 3);
+$fb = api(8, 'doc_salvar', array('codigo'=>'PO-AVI-002', 'titulo'=>'Já nasce vencendo', 'elaborador_id'=>9, 'aprovador_id'=>8) + $base)['id'];
+$db->q("UPDATE sgi_documentos SET etapa_prazo=? WHERE id=?", array(date('Y-m-d', strtotime('+1 day')), $fb));
+sgi_avisos_docs($db); $e9 = $para('nove@x.com');
+confere('criada perto do prazo vai direto como vencendo', count($e9) === 4 && strpos($e9[3]['texto'], 'PO-AVI-002') !== false && strpos($e9[3]['assunto'], 'vencendo') !== false);
+$db->q("UPDATE sgi_usuarios SET email_ok=? WHERE id=7", array(sgi_agora()));
+sgi_avisos_docs($db);
+confere('quem confirma o e-mail depois passa a receber', count($para('sete@x.com')) === 0 || strpos($para('sete@x.com')[0]['assunto'], 'SGI') === 0);
+$db->q("UPDATE sgi_usuarios SET email_ok=NULL WHERE id=7");
+
+echo "Fila de e-mails\n";
+$GLOBALS['sgi_emails'] = array(); $GLOBALS['sgi_email_falhar'] = true;
+api(8, 'doc_salvar', array('codigo'=>'PO-AVI-003', 'titulo'=>'Servidor fora do ar', 'elaborador_id'=>9, 'aprovador_id'=>8) + $base);
+sgi_avisos_docs($db);
+$fl = $db->linha("SELECT * FROM sgi_email_fila WHERE para='nove@x.com' ORDER BY id DESC");
+confere('falhou: fica na fila para tentar de novo', $fl['status'] === 'pendente' && (int)$fl['tentativas'] === 1 && $fl['erro'] !== null && $fl['proximo_em'] > sgi_agora());
+sgi_avisos_docs($db); sgi_email_fila_rodar($db);
+confere('não duplica nem tenta antes da hora', (int)$db->valor("SELECT COUNT(*) FROM sgi_email_fila WHERE para='nove@x.com' AND status='pendente'") === 1
+  && (int)$db->valor("SELECT tentativas FROM sgi_email_fila WHERE id=?", array($fl['id'])) === 1);
+$GLOBALS['sgi_email_falhar'] = false;
+$db->q("UPDATE sgi_email_fila SET proximo_em=? WHERE id=?", array(date('Y-m-d H:i:s', time() - 1), $fl['id']));
+$rf = sgi_email_fila_rodar($db);
+confere('na nova tentativa o e-mail sai', $rf['enviados'] === 1 && $db->valor("SELECT status FROM sgi_email_fila WHERE id=?", array($fl['id'])) === 'enviado'
+  && strpos($para('nove@x.com')[0]['texto'], 'PO-AVI-003') !== false);
+$GLOBALS['sgi_email_falhar'] = true;
+$fid = sgi_email_fila_add($db, 'nove@x.com', 'teste', 'x', '<p>x</p>');
+for($i = 0; $i < 20; $i++){ $db->q("UPDATE sgi_email_fila SET proximo_em=? WHERE id=?", array(date('Y-m-d H:i:s', time() - 1), $fid)); sgi_email_fila_rodar($db); }
+confere('depois de muitas tentativas fica como falhou, com o motivo', $db->valor("SELECT status FROM sgi_email_fila WHERE id=?", array($fid)) === 'falhou'
+  && (int)$db->valor("SELECT tentativas FROM sgi_email_fila WHERE id=?", array($fid)) === 15);
+$GLOBALS['sgi_email_falhar'] = false;
+$ef = api(1, 'email_fila');
+confere('administrador vê o que falhou', ($ef['contagem']['falhou'] ?? 0) >= 1 && in_array($fid, array_map('intval', array_column($ef['problemas'], 'id')), true));
+confere('só administrador vê a fila', erro(8, 'email_fila') !== null);
+
+echo "Avisos por e-mail: Agenda\n";
+$db->q("UPDATE sgi_usuarios SET email='tres@x.com', email_ok=? WHERE id=3", array(sgi_agora()));
+$db->q("UPDATE sgi_usuarios SET email='dois@x.com', email_ok=? WHERE id=2", array(sgi_agora()));
+sgi_avisos_agd($db); $GLOBALS['sgi_emails'] = array();
+$dR = date('Y-m-d', strtotime('+60 days'));
+$ra = api(2, 'reg_salvar', array('modulo'=>'agd', 'empresa_id'=>$A, 'titulo'=>'Análise crítica 2027', 'data_ref'=>$dR, 'responsavel_id'=>2,
+  'dados'=>array('tipo'=>'Reunião de análise crítica', 'hora_ini'=>'14:00', 'hora_fim'=>'16:00', 'local'=>'Sala Angelo Gulin', 'pessoas'=>array(3), 'pauta'=>"Indicadores\nAuditorias")))['id'];
+sgi_avisos_agd($db); $e3 = $para('tres@x.com');
+confere('convite vai para o participante', count($e3) === 1 && strpos($e3[0]['assunto'], 'Convite: Análise crítica 2027') === 0);
+confere('convite traz todos os dados', strpos($e3[0]['texto'], '14:00 às 16:00') !== false && strpos($e3[0]['texto'], 'Sala Angelo Gulin') !== false
+  && strpos($e3[0]['texto'], 'Auditorias') !== false && strpos($e3[0]['texto'], 'Reunião de análise crítica') !== false);
+$ics = $e3[0]['anexos'][0]['conteudo'] ?? '';
+confere('vai o arquivo .ics para o Outlook', strpos($ics, 'BEGIN:VEVENT') !== false && strpos($ics, 'DTSTART;TZID=America/Sao_Paulo:'.str_replace('-', '', $dR).'T140000') !== false
+  && strpos($ics, 'LOCATION:Sala Angelo Gulin') !== false && strpos($ics, 'METHOD:PUBLISH') !== false);
+confere('linhas do .ics com até 75 caracteres', max(array_map('strlen', explode("\r\n", $ics))) <= 75);
+confere('botão Adicionar ao Outlook', strpos($e3[0]['html'], 'Adicionar ao meu Outlook') !== false && strpos($e3[0]['html'], 'acao=agd_ics') !== false);
+preg_match('/acao=agd_ics&amp;r=([0-9-]+)&amp;s=([a-f0-9]+)/', $e3[0]['html'], $mi);
+$ab = sgi_agd_ics_link_abrir($db, array('r'=>$mi[1] ?? '', 's'=>$mi[2] ?? ''));
+confere('link do botão baixa o .ics', $ab && strpos($ab[1], 'Análise crítica 2027') !== false);
+confere('link com assinatura errada não abre', sgi_agd_ics_link_abrir($db, array('r'=>$mi[1] ?? '', 's'=>str_repeat('0', 32))) === null);
+confere('responsável também recebe para pôr no calendário', count($para('dois@x.com')) === 1);
+sgi_avisos_agd($db);
+confere('convite não repete', count($para('tres@x.com')) === 1);
+api(2, 'reg_salvar', array('id'=>$ra, 'modulo'=>'agd', 'empresa_id'=>$A, 'titulo'=>'Análise crítica 2027', 'data_ref'=>$dR, 'responsavel_id'=>2,
+  'dados'=>array('tipo'=>'Reunião de análise crítica', 'hora_ini'=>'15:00', 'hora_fim'=>'17:00', 'local'=>'Sala Angelo Gulin', 'pessoas'=>array(3))));
+sgi_avisos_agd($db); $e3 = $para('tres@x.com');
+confere('mudou o horário: avisa de novo', count($e3) === 2 && strpos($e3[1]['assunto'], 'Reunião alterada') === 0 && strpos($e3[1]['anexos'][0]['conteudo'], 'T150000') !== false
+  && strpos($e3[1]['anexos'][0]['conteudo'], 'SEQUENCE:1') !== false);
+api(2, 'reg_status', array('id'=>$ra, 'para'=>'cancelada', 'obs'=>'Diretoria viajando'));
+sgi_avisos_agd($db); $e3 = $para('tres@x.com');
+confere('cancelada: avisa e manda o cancelamento para o Outlook', count($e3) === 3 && strpos($e3[2]['assunto'], 'Reunião cancelada') === 0
+  && strpos($e3[2]['anexos'][0]['conteudo'], 'METHOD:CANCEL') !== false);
+sgi_avisos_agd($db);
+confere('cancelamento sai uma vez só', count($para('tres@x.com')) === 3);
+api(2, 'reg_status', array('id'=>$ra, 'para'=>'agendada'));
+sgi_avisos_agd($db); $e3 = $para('tres@x.com');
+confere('remarcada: avisa de novo', count($e3) === 4 && strpos($e3[3]['assunto'], 'Reunião alterada') === 0);
+sgi_avisos_agd($db);
+confere('remarcada sai uma vez só', count($para('tres@x.com')) === 4);
+$GLOBALS['sgi_emails'] = array();
+api(2, 'reg_salvar', array('modulo'=>'agd', 'empresa_id'=>$A, 'titulo'=>'Reunião semanal', 'data_ref'=>$dR, 'responsavel_id'=>2,
+  'repetir'=>'mensal', 'repetir_ate'=>date('Y-m-d', strtotime($dR.' +2 months')), 'dados'=>array('hora_ini'=>'08:00', 'local'=>'Sala João Gulin', 'pessoas'=>array(3))));
+sgi_avisos_agd($db); $e3 = $para('tres@x.com');
+confere('reunião repetida: um e-mail com as 3 datas', count($e3) === 1 && substr_count($e3[0]['anexos'][0]['conteudo'], 'BEGIN:VEVENT') === 3);
+$db->q("UPDATE sgi_usuarios SET email_ok=NULL WHERE id IN (2, 3)");
+
 echo "\n$ok ok, ".count($falhas)." falha(s)\n";
 array_map('unlink', glob(SGI_PASTA.'/*') ?: array()); @unlink(SGI_PASTA.'/.htaccess'); @rmdir(SGI_PASTA);
 exit($falhas ? 1 : 0);

@@ -3357,6 +3357,7 @@ function telaConfig(){
     '<div class="cartao"><h3>Configuração dos módulos</h3><div id="cfMod"></div></div>'+
     '<div class="cartao"><h3>Indicadores</h3><div id="cfInd"></div><button class="btn sm pri" id="cfNovoInd" style="margin-top:10px">+ Indicador</button></div>'+
     '<div class="cartao"><h3>Espaço no servidor</h3><div id="cfEspaco" class="vazio">Calculando…</div></div>'+
+    (S.eu.admin_hub ? '<div class="cartao"><h3>E-mails do SGI <small>avisos de Documentos e convites da Agenda</small></h3><div id="cfFila" class="vazio">Carregando…</div></div>' : '')+
     '<div class="cartao"><h3>Avisos automáticos (n8n)</h3><div class="peq texto">O endereço abaixo devolve, por pessoa, as ações vencidas e as que vencem em 3 dias, com o telefone cadastrado no Hub. Crie um fluxo no n8n que chame este endereço todo dia às 7h e envie a mensagem pelo WhatsApp.\n\n'+
     '<code>'+esc(location.origin)+'/sgi.php?action=alertas&amp;chave=SUA_CHAVE</code>\n\nA chave é a variável <b>SGI_CRON_CHAVE</b> do EasyPanel (ou <b>sgi_alertas</b> em cron_secrets.php).</div></div>';
   $('cfNovaEmp').onclick = function(){ editarEmpresa(null, telaConfig); };
@@ -3368,7 +3369,7 @@ function telaConfig(){
   S.catalogoPerms = null; desenharNiveis();
   $('cfImportar').onclick = telaImportar;
   $('cfNovoInd').onclick = function(){ editarIndicador({sentido:'maior', casas:1, ativo:1}); };
-  desenharEmpresasCfg(); desenharEspaco();
+  desenharEmpresasCfg(); desenharEspaco(); if(S.eu.admin_hub) desenharFila();
   api('niveis_lista').then(function(rn){ S.niveis = rn.niveis; S.catalogoPerms = rn.catalogo; desenharNiveis(); return api('acessos_lista'); })
     .then(function(r){ desenharAcessos(r.usuarios); $('cfBusca').oninput = function(){ desenharAcessos(r.usuarios, this.value); }; })
     .catch(function(e){ $('cfAcessos').innerHTML = '<div class="erro-caixa">'+esc(e.message)+'</div>'; });
@@ -3450,6 +3451,25 @@ function desenharAcessos(lista, filtro){
       b.textContent = 'Enviado';
     }).catch(function(e){ avisar(e.message, true); b.disabled = false; b.textContent = 'Enviar o link para todos'; });
   };
+}
+/* Fila de e-mails: quantos saíram, o que está esperando nova tentativa e
+   o que falhou de vez, com o motivo. */
+function desenharFila(tentar){
+  var el = $('cfFila'); if(!el) return;
+  api('email_fila', tentar ? {tentar:1} : {}).then(function(r){
+    var c = r.contagem || {}, p = r.problemas || [];
+    el.className = '';
+    el.innerHTML = '<div class="peq texto">Servidores de envio: <b>'+(r.servidores.length ? r.servidores.map(esc).join('</b> e, se falhar, <b>') : 'nenhum configurado')+'</b>'+
+      (r.servidores.length < 2 ? '<br><span class="mudo">Para ter um e-mail reserva, cadastre SGI_SMTP2_USUARIO e SGI_SMTP2_SENHA no EasyPanel.</span>' : '')+'</div>'+
+      '<p class="peq" style="margin:10px 0">'+(c.enviado || 0)+' enviado'+((c.enviado || 0) === 1 ? '' : 's')+' (últimos 60 dias) · '+
+        (c.pendente || 0)+' esperando · '+(c.falhou ? '<b style="color:var(--ruim)">'+c.falhou+' falhou</b>' : '0 falhou')+'</p>'+
+      (p.length ? '<div class="tab-wrap" style="box-shadow:none"><table><thead><tr><th>Para</th><th>Assunto</th><th>Situação</th><th>Motivo</th></tr></thead><tbody>'+
+        p.map(function(x){ return '<tr><td class="peq">'+esc(x.para)+'</td><td class="peq">'+esc(x.assunto)+'</td><td class="peq">'+
+          (x.status === 'falhou' ? selo('obsoleto', 'Falhou') : selo('pendente', 'Tenta de novo '+dth(x.proximo_em)))+' <span class="mudo">'+x.tentativas+'×</span></td>'+
+          '<td class="peq mudo">'+esc(String(x.erro || '').split('\n')[0].slice(0, 160))+'</td></tr>'; }).join('')+'</tbody></table></div>' : '')+
+      ((c.pendente || c.falhou) ? '<button type="button" class="btn sm" id="cfFilaTentar" style="margin-top:10px">Tentar de novo agora</button>' : '');
+    if($('cfFilaTentar')) $('cfFilaTentar').onclick = function(){ this.disabled = true; this.textContent = 'Enviando…'; desenharFila(true); };
+  }).catch(function(e){ el.innerHTML = '<div class="erro-caixa">'+esc(e.message)+'</div>'; });
 }
 function excluirConta(u0){
   modal('Excluir conta', '<p style="margin-top:0"><b>Isto apaga a conta de '+esc(u0.nome)+' no SGI</b>: ela deixa de entrar, e não dá para desfazer. '+
