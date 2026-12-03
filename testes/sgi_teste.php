@@ -392,10 +392,20 @@ echo "Usuários e senhas\n";
 $IP = '10.0.0.1';
 function falha_login($f){ try { $f(); return null; } catch(SgiErro $e){ return $e->getMessage(); } }
 confere('membro não cadastra usuário', erro(3, 'usuario_salvar', array('nome'=>'X Y', 'usuario'=>'xy', 'email'=>'xy@x.com')) !== null);
+$GLOBALS['sgi_emails'] = array();
 $chefe = api(2, 'usuario_salvar', array('nome'=>'Chefe Novo', 'usuario'=>'Chefe', 'email'=>'Chefe@Empresa.com'));
-confere('usuário novo nasce com a senha provisória', $chefe['trocar'] === true
+confere('usuário novo nasce sem senha e tendo de criar', $chefe['trocar'] === true
   && $db->valor("SELECT username FROM sgi_usuarios WHERE id=?", array($chefe['id'])) === 'Chefe'
   && $db->valor("SELECT email FROM sgi_usuarios WHERE id=?", array($chefe['id'])) === 'chefe@empresa.com');
+$bv = $GLOBALS['sgi_emails'];
+confere('conta nova com e-mail recebe as boas-vindas com o link de criar a senha', count($bv) === 1 && $bv[0]['para'] === 'chefe@empresa.com'
+  && strpos($bv[0]['texto'], 'redefinir=') !== false && strpos($bv[0]['assunto'], 'Bem-vindo') !== false && strpos((string)$chefe['boas_vindas'], 'chefe@empresa.com') !== false);
+confere('com boas-vindas o 12345678 não entra', strpos((string)falha_login(function() use ($db, $IP){ sgi_login($db, array('login'=>'chefe', 'senha'=>'12345678'), $IP); }), 'boas-vindas') !== false);
+preg_match('/redefinir=([a-f0-9]{48})/', $bv[0]['texto'], $mbv);
+confere('link de boas-vindas vale 7 dias', strtotime($db->valor("SELECT senha_token_em FROM sgi_usuarios WHERE id=?", array($chefe['id']))) > time() + 6 * 86400
+  && sgi_redefinir_info($db, array('t'=>$mbv[1]))['usuario'] === 'Chefe');
+/* Daqui em diante, o caminho das contas antigas, ainda com 12345678. */
+$db->q("UPDATE sgi_usuarios SET senha_hash=?, senha_token=NULL, senha_token_em=NULL WHERE id=?", array(password_hash('12345678', PASSWORD_DEFAULT), $chefe['id']));
 $chefe = $chefe['id'];
 confere('usuário repetido barrado', erro(2, 'usuario_salvar', array('nome'=>'Outro', 'usuario'=>'chefe', 'email'=>'o@x.com')) !== null);
 confere('e-mail repetido barrado', erro(2, 'usuario_salvar', array('nome'=>'Outro', 'usuario'=>'outro', 'email'=>'chefe@empresa.com')) !== null);
@@ -426,10 +436,16 @@ $r = sgi_login($db, array('login'=>'chefe', 'senha'=>'abc12345'), $IP);
 confere('pedir troca: senha atual vale mas obriga a criar outra', !empty($r['criar_senha']) && empty($r['primeiro']));
 confere('trocar para a mesma senha barrado', falha_login(function() use ($db, $IP){ sgi_criar_senha($db, array('login'=>'chefe', 'atual'=>'abc12345', 'senha'=>'abc12345', 'senha2'=>'abc12345'), $IP); }) !== null);
 sgi_criar_senha($db, array('login'=>'chefe', 'atual'=>'abc12345', 'senha'=>'troca123', 'senha2'=>'troca123'), $IP);
-api(2, 'usuario_nova_senha', array('id'=>$chefe));
-confere('resetar volta para 12345678', !empty(sgi_login($db, array('login'=>'chefe', 'senha'=>'12345678'), $IP)['criar_senha'])
-  && falha_login(function() use ($db, $IP){ sgi_login($db, array('login'=>'chefe', 'senha'=>'troca123'), $IP); }) !== null);
-sgi_criar_senha($db, array('login'=>'chefe@empresa.com', 'atual'=>'12345678', 'senha'=>'nova1234', 'senha2'=>'nova1234'), $IP);
+$GLOBALS['sgi_emails'] = array();
+$rz = api(2, 'usuario_nova_senha', array('id'=>$chefe));
+confere('resetar com e-mail manda o link e a senha antiga para de valer', $rz['por_email'] === true && count($GLOBALS['sgi_emails']) === 1
+  && falha_login(function() use ($db, $IP){ sgi_login($db, array('login'=>'chefe', 'senha'=>'troca123'), $IP); }) !== null
+  && falha_login(function() use ($db, $IP){ sgi_login($db, array('login'=>'chefe', 'senha'=>'12345678'), $IP); }) !== null);
+preg_match('/redefinir=([a-f0-9]{48})/', $GLOBALS['sgi_emails'][0]['texto'], $mrz);
+sgi_redefinir_senha($db, array('t'=>$mrz[1], 'senha'=>'nova1234', 'senha2'=>'nova1234'));
+$semEmail = $db->inserir('sgi_usuarios', array('name'=>'Sem Email', 'username'=>'sem.email', 'senha_hash'=>password_hash('x1234567', PASSWORD_DEFAULT), 'trocar_senha'=>0, 'ativo'=>1, 'telefone'=>'', 'criado_em'=>date('Y-m-d H:i:s')));
+$rz = api(2, 'usuario_nova_senha', array('id'=>$semEmail));
+confere('resetar sem e-mail volta para 12345678', $rz['por_email'] === false && !empty(sgi_login($db, array('login'=>'sem.email', 'senha'=>'12345678'), $IP)['criar_senha']));
 confere('trocar a própria senha exige a atual', erro($chefe, 'minha_senha', array('atual'=>'xx', 'nova'=>'outra123', 'nova2'=>'outra123')) !== null);
 api($chefe, 'minha_senha', array('atual'=>'nova1234', 'nova'=>'outra123', 'nova2'=>'outra123'));
 confere('senha trocada vale', (int)sgi_login($db, array('login'=>'chefe', 'senha'=>'outra123'), $IP)['uid'] === $chefe);
@@ -438,11 +454,15 @@ $db->q("UPDATE sgi_usuarios SET senha_hash=? WHERE id=6", array(password_hash('e
 confere('desativado não entra', falha_login(function() use ($db, $IP){ sgi_login($db, array('login'=>'eva', 'senha'=>'eva12345'), $IP); }) !== null);
 confere('desativado aparece na lista como inativo', (function(){ foreach(api(1, 'acessos_lista')['usuarios'] as $u) if($u['id'] === 6) return $u['ativo'] === false; return false; })());
 $volta = api(1, 'usuario_salvar', array('nome'=>'Eva Voltou', 'usuario'=>'eva', 'email'=>'eva@x.com'));
-confere('cadastrar de novo o login desativado reaproveita a conta com senha provisória', $volta['id'] === 6 && $volta['trocar'] === true
+confere('cadastrar de novo o login desativado reaproveita a conta e manda as boas-vindas', $volta['id'] === 6 && $volta['trocar'] === true && strpos((string)$volta['boas_vindas'], 'eva@x.com') !== false
   && falha_login(function() use ($db, $IP){ sgi_login($db, array('login'=>'eva', 'senha'=>'eva12345'), $IP); }) !== null);
-for($i = 0; $i < 30; $i++) falha_login(function() use ($db){ sgi_login($db, array('login'=>'chefe', 'senha'=>'x'), '10.9.9.9'); });
-confere('sem bloqueio: depois de 30 erros a senha certa entra', isset(sgi_login($db, array('login'=>'chefe', 'senha'=>'outra123'), '10.9.9.9')['uid']));
-confere('outro IP entra', (int)sgi_login($db, array('login'=>'chefe', 'senha'=>'outra123'), $IP)['uid'] === $chefe);
+for($i = 0; $i < 29; $i++) falha_login(function() use ($db){ sgi_login($db, array('login'=>'chefe', 'senha'=>'x'), '10.9.9.9'); });
+confere('29 erros ainda deixam entrar', isset(sgi_login($db, array('login'=>'chefe', 'senha'=>'outra123'), '10.9.9.9')['uid']));
+falha_login(function() use ($db){ sgi_login($db, array('login'=>'chefe', 'senha'=>'x'), '10.9.9.9'); });
+confere('com 30 erros em 15 min aquele computador espera', strpos((string)falha_login(function() use ($db){ sgi_login($db, array('login'=>'chefe', 'senha'=>'outra123'), '10.9.9.9'); }), 'Aguarde') !== false);
+confere('a conta não fica trancada: outro computador entra', (int)sgi_login($db, array('login'=>'chefe', 'senha'=>'outra123'), $IP)['uid'] === $chefe);
+$db->q("UPDATE sgi_login_falhas SET quando=? WHERE ip='10.9.9.9'", array(date('Y-m-d H:i:s', time() - 1000)));
+confere('depois de 15 minutos aquele computador volta a entrar', isset(sgi_login($db, array('login'=>'chefe', 'senha'=>'outra123'), '10.9.9.9')['uid']));
 
 $sub = api(1, 'usuario_salvar', array('nome'=>'Subordinado Novo', 'usuario'=>'sub', 'email'=>'sub@x.com'))['id'];
 api(2, 'acesso_salvar', array('usuario_id'=>$chefe, 'nivel_id'=>$nid['Diretoria'], 'empresas'=>array($A)));
@@ -811,7 +831,8 @@ confere('documento com categoria antiga continua editável', (function() use ($d
 echo "Cadastro de usuário (janela)\n";
 $nu = api(1, 'usuario_cadastro', array('nome'=>'Paula Souza Lima', 'email'=>'paula@x.com', 'nivel'=>'n:'.$nid['Usuário'], 'superior_id'=>2, 'empresas'=>array($A)));
 $pl = $db->linha("SELECT * FROM sgi_usuarios WHERE id=?", array($nu['id']));
-confere('novo usuário: login sugerido e senha provisória', $nu['usuario'] === 'paula.lima' && $nu['provisoria'] === true && password_verify('12345678', $pl['senha_hash']) && (int)$pl['trocar_senha'] === 1);
+confere('novo usuário: login sugerido e boas-vindas por e-mail', $nu['usuario'] === 'paula.lima' && $nu['provisoria'] === false && $pl['senha_hash'] === '' && (int)$pl['trocar_senha'] === 1
+  && strpos((string)$nu['boas_vindas'], 'paula@x.com') !== false);
 confere('novo usuário: nível e superior gravados', (int)$db->valor("SELECT nivel_id FROM sgi_acessos WHERE usuario_id=?", array($nu['id'])) === $nid['Usuário']
   && (int)$db->valor("SELECT superior_id FROM sgi_acessos WHERE usuario_id=?", array($nu['id'])) === 2);
 confere('nível é obrigatório', erro(1, 'usuario_cadastro', array('nome'=>'Sem Nível', 'email'=>'sn@x.com', 'empresas'=>array($A))) !== null);
@@ -996,16 +1017,22 @@ echo "Confirmação do e-mail\n";
 $GLOBALS['sgi_emails'] = array();
 $ce = api(1, 'usuario_cadastro', array('nome'=>'Rita Confirma', 'email'=>'rita@x.com', 'nivel'=>'n:'.$nid['Usuário'], 'empresas'=>array($A)));
 $em = $GLOBALS['sgi_emails'];
-confere('cadastro com e-mail manda o link', count($em) === 1 && $em[0]['para'] === 'rita@x.com' && strpos($em[0]['texto'], 'action=email_confirmar&t=') !== false
-  && strpos((string)$ce['email_conf'], 'rita@x.com') !== false);
-preg_match('/t=([a-f0-9]{48})/', $em[0]['texto'], $mt); $tk = $mt[1] ?? '';
+confere('cadastro com e-mail manda só as boas-vindas', count($em) === 1 && $em[0]['para'] === 'rita@x.com' && strpos($em[0]['texto'], 'redefinir=') !== false
+  && $ce['email_conf'] === null && strpos((string)$ce['boas_vindas'], 'rita@x.com') !== false);
+preg_match('/redefinir=([a-f0-9]{48})/', $em[0]['texto'], $mt);
 $lu = function() use ($ce){ foreach(api(1, 'acessos_lista')['usuarios'] as $u) if($u['id'] === $ce['id']) return $u; return null; };
 confere('começa como não confirmado', $lu()['email_ok'] === false);
+$rr = sgi_redefinir_senha($db, array('t'=>$mt[1], 'senha'=>'rita1234', 'senha2'=>'rita1234'));
+confere('criar a senha pelas boas-vindas entra e confirma o e-mail', $rr['uid'] === $ce['id'] && $lu()['email_ok'] === true);
+$GLOBALS['sgi_emails'] = array();
+api(1, 'usuario_cadastro', array('id'=>$ce['id'], 'nome'=>'Rita Confirma', 'email'=>'rita.conf@x.com', 'nivel'=>'n:'.$nid['Usuário'], 'empresas'=>array($A)));
+preg_match('/t=([a-f0-9]{48})/', $GLOBALS['sgi_emails'][0]['texto'] ?? '', $mt); $tk = $mt[1] ?? '';
+confere('trocar o e-mail de quem já tem senha manda a confirmação', count($GLOBALS['sgi_emails']) === 1 && strpos($GLOBALS['sgi_emails'][0]['texto'], 'action=email_confirmar&t=') !== false);
 confere('link errado não confirma', sgi_email_confirmar($db, str_repeat('a', 48))[0] === false);
 confere('link certo confirma', sgi_email_confirmar($db, $tk)[0] === true && $lu()['email_ok'] === true);
 confere('link não vale duas vezes', sgi_email_confirmar($db, $tk)[0] === false);
 $GLOBALS['sgi_emails'] = array();
-api(1, 'usuario_cadastro', array('id'=>$ce['id'], 'nome'=>'Rita Confirma', 'email'=>'rita@x.com', 'nivel'=>'n:'.$nid['Usuário'], 'empresas'=>array($A)));
+api(1, 'usuario_cadastro', array('id'=>$ce['id'], 'nome'=>'Rita Confirma', 'email'=>'rita.conf@x.com', 'nivel'=>'n:'.$nid['Usuário'], 'empresas'=>array($A)));
 confere('gravar sem mudar o e-mail não manda de novo', count($GLOBALS['sgi_emails']) === 0 && $lu()['email_ok'] === true);
 api(1, 'usuario_cadastro', array('id'=>$ce['id'], 'nome'=>'Rita Confirma', 'email'=>'rita.nova@x.com', 'nivel'=>'n:'.$nid['Usuário'], 'empresas'=>array($A)));
 confere('trocar o e-mail volta para não confirmado e manda link', $lu()['email_ok'] === false && count($GLOBALS['sgi_emails']) === 1 && $GLOBALS['sgi_emails'][0]['para'] === 'rita.nova@x.com');
@@ -1057,6 +1084,39 @@ sgi_esqueci_senha($db, array('login'=>$rus));
 confere('conta inativa não recebe link', count($GLOBALS['sgi_emails']) === $n0);
 $db->q("UPDATE sgi_usuarios SET ativo=1 WHERE id=?", array($rid));
 
+echo "Segurança\n";
+/* Agenda: participante de outra empresa vê e dá ciente, mas não altera. */
+$Bx = (int)$db->valor("SELECT id FROM sgi_empresas WHERE id<>? ORDER BY id LIMIT 1", array($A));
+$rb = api(1, 'reg_salvar', array('modulo'=>'agd', 'empresa_id'=>$Bx, 'titulo'=>'Reunião da outra empresa', 'data_ref'=>date('Y-m-d', strtotime('+5 days')),
+  'dados'=>array('tipo'=>'Reunião de equipe', 'pessoas'=>array(5))));
+$eu8 = api(8, 'eu')['eu'];
+confere('nível com acesso total fica nas empresas marcadas', array_map('intval', $eu8['empresas']) === array($A));
+api(1, 'reg_salvar', array('id'=>$rb['id'], 'empresa_id'=>$Bx, 'titulo'=>'Reunião da outra empresa', 'data_ref'=>date('Y-m-d', strtotime('+5 days')),
+  'dados'=>array('tipo'=>'Reunião de equipe', 'pessoas'=>array(8))));
+$permGA = $db->valor("SELECT permissoes FROM sgi_niveis WHERE id=?", array($nid['Gestor de Área']));
+$db->q("UPDATE sgi_niveis SET permissoes=? WHERE id=?", array(json_encode(array_values(array_unique(array_merge(json_decode($permGA, true) ?: array(), array('agd._modulo', 'agd.cadastrar', 'agd.status'))))), $nid['Gestor de Área']));
+confere('participante de outra empresa vê a reunião', erro(8, 'reg_detalhe', array('id'=>$rb['id'])) === null);
+confere('participante de outra empresa não altera a reunião', erro(8, 'reg_status', array('id'=>$rb['id'], 'para'=>'cancelada', 'obs'=>'x')) !== null
+  && erro(8, 'reg_salvar', array('id'=>$rb['id'], 'empresa_id'=>$A, 'titulo'=>'Mudei')) !== null
+  && $db->valor("SELECT titulo FROM sgi_reg WHERE id=?", array($rb['id'])) === 'Reunião da outra empresa');
+$db->q("UPDATE sgi_niveis SET permissoes=? WHERE id=?", array($permGA, $nid['Gestor de Área']));
+/* Avisos do Windows: só serviços de aviso conhecidos. */
+$pushErro = function($b){ try { sgi_push_acao($GLOBALS['db'], 2, 'push_assinar', $b); return null; } catch(SgiErro $e){ return $e->getMessage(); } };
+confere('aviso para endereço desconhecido é recusado', strpos((string)$pushErro(array('endpoint'=>'https://10.0.0.5/x'.str_repeat('a', 20),
+  'keys'=>array('p256dh'=>str_repeat('B', 87), 'auth'=>str_repeat('C', 22)))), 'não conhece') !== false);
+sgi_push_tabela($db);
+confere('serviços conhecidos passam', sgi_push_host_ok('https://fcm.googleapis.com/fcm/send/abc') && sgi_push_host_ok('https://wns2-bl2p.notify.windows.com/w/?token=1')
+  && sgi_push_host_ok('https://updates.push.services.mozilla.com/wpush/v2/x') && !sgi_push_host_ok('https://fcm.googleapis.com.mal.com/x') && !sgi_push_host_ok('https://fcm.googleapis.com:8443/x'));
+for($i = 0; $i < 7; $i++) $db->q("INSERT INTO sgi_push_subs (usuario_id, endpoint, p256dh, auth, falhas, criado_em) VALUES (3, ?, 'p', 'a', 0, ?)", array('https://fcm.googleapis.com/fcm/send/v'.$i, date('Y-m-d H:i:s')));
+sgi_push_acao($db, 3, 'push_assinar', array('endpoint'=>'https://fcm.googleapis.com/fcm/send/novo'.str_repeat('z', 20), 'keys'=>array('p256dh'=>str_repeat('B', 87), 'auth'=>str_repeat('C', 22))));
+confere('no máximo 5 navegadores por pessoa', (int)$db->valor("SELECT COUNT(*) FROM sgi_push_subs WHERE usuario_id=3") === 5); $db->q("DELETE FROM sgi_push_subs");
+/* IP atrás do proxy */
+$_SERVER['REMOTE_ADDR'] = '10.0.1.7'; $_SERVER['HTTP_X_FORWARDED_FOR'] = '1.2.3.4, 200.10.20.30';
+confere('atrás do proxy vale o IP que o proxy viu', sgi_ip_cliente() === '200.10.20.30');
+$_SERVER['REMOTE_ADDR'] = '200.1.1.1';
+confere('sem proxy o cabeçalho é ignorado', sgi_ip_cliente() === '200.1.1.1');
+unset($_SERVER['REMOTE_ADDR'], $_SERVER['HTTP_X_FORWARDED_FOR']);
+
 echo "App de avisos do PC (chave)\n";
 $db->q("UPDATE sgi_usuarios SET senha_hash=?, trocar_senha=0, ativo=1 WHERE id=2", array(password_hash('ana.app9', PASSWORD_DEFAULT)));
 $er = function($f){ try { $f(); return null; } catch(SgiErro $e){ return $e->getMessage(); } };
@@ -1073,6 +1133,10 @@ confere('painel pela chave traz as pendências do sino', isset($pa['minhas']['ap
 $db->q("UPDATE sgi_usuarios SET ativo=0 WHERE id=2");
 confere('conta desativada perde a chave', sgi_app_usuario($db, $ap['chave']) === 0);
 $db->q("UPDATE sgi_usuarios SET ativo=1 WHERE id=2");
+$ap2 = sgi_app_entrar($db, array('login'=>'ana', 'senha'=>'ana.app9', 'aparelho'=>'PC-2'), '1');
+api(2, 'minha_senha', array('atual'=>'ana.app9', 'nova'=>'ana.app10', 'nova2'=>'ana.app10'));
+confere('trocar a senha derruba as chaves do app', sgi_app_usuario($db, $ap2['chave']) === 0);
+$db->q("UPDATE sgi_usuarios SET senha_hash=? WHERE id=2", array(password_hash('ana.app9', PASSWORD_DEFAULT)));
 $db->q("UPDATE sgi_app_chaves SET usado_em=? WHERE usuario_id=2", array(date('Y-m-d H:i:s', time() - 61 * 86400)));
 confere('chave parada há mais de 60 dias venceu', sgi_app_usuario($db, $ap['chave']) === 0 && !(int)$db->valor("SELECT COUNT(*) FROM sgi_app_chaves WHERE usuario_id=2"));
 $ap = sgi_app_entrar($db, array('login'=>'ana', 'senha'=>'ana.app9'), '1');
@@ -1094,7 +1158,7 @@ confere('app pode pedir o link', sgi_app_pode('app_abrir'));
 
 echo "Avisos do Windows (push do navegador)\n";
 $GLOBALS['sgi_push_teste'] = array();
-$ep = 'https://push.exemplo.com/assinatura/'.str_repeat('a', 40);
+$ep = 'https://fcm.googleapis.com/fcm/send/'.str_repeat('a', 40);
 $sub = array('endpoint'=>$ep, 'keys'=>array('p256dh'=>str_repeat('B', 87), 'auth'=>str_repeat('C', 22)));
 confere('assinatura inválida é recusada', $er(function() use ($db){ sgi_push_acao($db, 2, 'push_assinar', array('endpoint'=>'http://x', 'keys'=>array())); }) !== null);
 sgi_push_acao($db, 2, 'push_assinar', $sub);

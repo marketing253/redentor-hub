@@ -1982,7 +1982,7 @@ function telaPainel(){
     var fora = ind.fora_lista.map(function(r){
       return '<div class="pend" style="cursor:default"><span class="pi">'+IC('down')+'</span><div><div class="pt">'+esc(r.nome)+'</div><div class="mudo peq">'+esc(empNome(r.empresa_id))+
         ' · valor '+numBR(r.valor, +r.casas)+' '+esc(r.unidade||'')+' · meta '+(r.sentido === 'menor' ? '≤ ' : '≥ ')+numBR(r.meta, +r.casas)+'</div></div>'+
-        (nivel() >= 2 ? '<span class="pd"><button class="btn sm" onclick=\'rncDeIndicador('+JSON.stringify({n:r.nome, e:r.empresa_id, v:numBR(r.valor,+r.casas), m:numBR(r.meta,+r.casas), c:ind.competencia, u:r.unidade||''}).replace(/'/g,'&#39;')+')\'>Abrir RNC</button></span>' : '')+'</div>';
+        (nivel() >= 2 ? '<span class="pd"><button class="btn sm" onclick="rncDeIndicador('+esc(JSON.stringify({n:r.nome, e:r.empresa_id, v:numBR(r.valor,+r.casas), m:numBR(r.meta,+r.casas), c:ind.competencia, u:r.unidade||''}))+')">Abrir RNC</button></span>' : '')+'</div>';
     }).join('');
     var foraSec = fora ? '<section class="vg-sec a-fora"><div class="vg-cab"><h2>Indicadores fora da meta</h2><span class="q">'+mesNome(ind.competencia)+'</span></div>'+fora+'</section>' : '';
 
@@ -3532,7 +3532,7 @@ function desenharAcessos(lista, filtro){
     ls.map(function(u){
       var lixo = S.eu.admin_hub && u.id !== S.eu.id && !u.admin_hub;
       return '<tr data-u="'+u.id+'"'+(u.ativo ? '' : ' class="inativo"')+'><td><button type="button" class="lk aEditar">'+esc(u.nome)+'</button>'+
-        (u.ativo && u.trocar ? ' <span class="selo s-analise" title="'+(u.provisoria ? 'Ainda com a senha de primeiro acesso (12345678)' : 'Vai trocar a senha no próximo acesso')+'">'+(u.provisoria ? 'senha provisória' : 'trocar senha')+'</span>' : '')+'</td>'+
+        (u.ativo && u.trocar ? ' <span class="selo s-analise" title="'+(u.provisoria ? 'Ainda não criou a senha (link do e-mail de boas-vindas, ou 12345678 se não tiver e-mail)' : 'Vai trocar a senha no próximo acesso')+'">'+(u.provisoria ? 'senha provisória' : 'trocar senha')+'</span>' : '')+'</td>'+
         '<td class="peq">'+(u.email ? esc(u.email)+' '+(u.email_ok ? '<span class="selo s-vigente" title="E-mail confirmado">confirmado</span>'
           : '<span class="selo s-pendente" title="A pessoa ainda não clicou no link de confirmação">não confirmado</span>'+(u.ativo ? ' <button type="button" class="lk peq aConf">enviar link</button>' : '')) : '<i class="mudo">sem e-mail</i>')+'</td>'+
         '<td class="peq">'+esc(nomeNivel(nivelUsu(u)))+'</td>'+
@@ -3714,7 +3714,7 @@ function editarUsuario(u){
     '<h4 class="jd-sec">Senha</h4>'+
     '<div class="grade"><label class="campo"><span>Nova</span><input type="password" id="uS1" autocomplete="new-password" maxlength="200"></label>'+
     '<label class="campo"><span>Confirmar</span><input type="password" id="uS2" autocomplete="new-password" maxlength="200"></label></div>'+
-    '<p class="mudo peq" style="margin:-4px 0 0">'+(novo ? 'Em branco: a pessoa entra com <b>12345678</b> e o SGI obriga a criar a senha dela.' : 'Em branco mantém a senha atual.'+
+    '<p class="mudo peq" style="margin:-4px 0 0">'+(novo ? 'Em branco: a pessoa recebe um e-mail de boas-vindas com o link para criar a senha dela.' : 'Em branco mantém a senha atual.'+
       (!eu && (!u.admin_hub || S.eu.admin_hub) ? ' <a href="#" id="uOutras">Resetar ou pedir troca</a>' : ''))+'</p>',
     [{t:'Gravar', cls:'pri', fn:function(b){
       var at = $('modalC').querySelector('.seg [aria-checked="true"]').getAttribute('data-at') === '1';
@@ -3723,7 +3723,8 @@ function editarUsuario(u){
         senha:$('uS1').value, senha2:$('uS2').value};
       if(!corpo.nome || !corpo.nivel || (!corpo.email && (novo || u.email))){ avisar('Preencha: '+[!corpo.nome && 'nome', !corpo.email && 'e-mail', !corpo.nivel && 'nível'].filter(Boolean).join(', ')+'.', true); return; }
       executar(b, api('usuario_cadastro', corpo), function(r){
-        fecharModal(); avisar((novo ? 'Usuário criado'+(r.provisoria ? '. Senha de primeiro acesso: 12345678.' : '.') : 'Usuário gravado.')+(r.email_conf ? ' '+r.email_conf : ''), r.email_conf && /^Não foi/.test(r.email_conf));
+        fecharModal(); avisar((novo ? 'Usuário criado'+(r.provisoria ? '. Senha de primeiro acesso: 12345678.' : '.') : 'Usuário gravado.')+(r.boas_vindas ? ' '+r.boas_vindas : '')+(r.email_conf ? ' '+r.email_conf : ''),
+          /^Não foi/.test(r.boas_vindas || '') || (r.email_conf && /^Não foi/.test(r.email_conf)));
         api('eu').then(function(x){ S.usuarios = x.usuarios; });
         telaConfig();
       });
@@ -3746,11 +3747,11 @@ function editarUsuario(u){
 function novaSenha(u){
   modal('Senha de '+u.nome,
     '<p style="margin-top:0">Escolha o que fazer com a senha de <b>'+esc(u.nome)+'</b> ('+esc(u.usuario)+').</p>'+
-    '<div class="cartao" style="box-shadow:none;margin-bottom:10px"><b>Resetar para 12345678</b><p class="mudo peq" style="margin:4px 0 0">A senha atual deixa de valer. A pessoa entra com <b>12345678</b> e o SGI obriga a criar uma senha nova. Use quando ela esqueceu a senha.</p></div>'+
+    '<div class="cartao" style="box-shadow:none;margin-bottom:10px"><b>Resetar senha</b><p class="mudo peq" style="margin:4px 0 0">A senha atual deixa de valer. '+(u.email ? 'A pessoa recebe um e-mail ('+esc(u.email)+') com o link para criar uma senha nova.' : 'Sem e-mail cadastrado: a pessoa entra com <b>12345678</b> e o SGI obriga a criar uma senha nova.')+' Use quando ela esqueceu a senha.</p></div>'+
     '<div class="cartao" style="box-shadow:none;margin:0"><b>Pedir para trocar</b><p class="mudo peq" style="margin:4px 0 0">A senha atual continua valendo, mas no próximo acesso o SGI obriga a criar uma nova.</p></div>',
     [{t:'Cancelar', fn:fecharModal},
      {t:'Pedir para trocar', fn:function(b){ executar(b, api('usuario_nova_senha', {id:u.id, troca:1}), function(){ fecharModal(); avisar(u.nome.split(' ')[0]+' vai trocar a senha no próximo acesso.'); telaConfig(); }); }},
-     {t:'Resetar para 12345678', cls:'pri', fn:function(b){ executar(b, api('usuario_nova_senha', {id:u.id}), function(){ fecharModal(); avisar('Senha resetada. '+u.nome.split(' ')[0]+' entra com 12345678 e cria a nova.'); telaConfig(); }); }}]);
+     {t:'Resetar senha', cls:'pri', fn:function(b){ executar(b, api('usuario_nova_senha', {id:u.id}), function(r){ fecharModal(); avisar(r.msg || ('Senha resetada. '+u.nome.split(' ')[0]+' entra com 12345678 e cria a nova.'), /^Não foi/.test(r.msg || '')); telaConfig(); }); }}]);
 }
 
 /* ═════════ Níveis de acesso ═════════ */

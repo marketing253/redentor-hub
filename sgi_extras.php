@@ -278,11 +278,13 @@ function sgi_reg_def($mod){
   if(!isset($d[$mod])) sgi_erro('Módulo desconhecido.');
   return $d[$mod];
 }
-function sgi_reg_carregar(SgiDb $db, $me, $id, $mod = null){
+/* $escrita: para alterar, vale sempre a empresa do usuário. Participar de
+   uma reunião de outra empresa dá para ver e dar ciente, não para mudar. */
+function sgi_reg_carregar(SgiDb $db, $me, $id, $mod = null, $escrita = false){
   $r = $db->linha("SELECT * FROM sgi_reg WHERE id=?", array((int)$id));
   if(!$r || ($mod && $r['modulo'] !== $mod)) sgi_erro('Registro não encontrado.');
   sgi_exige_modulo($me, $r['modulo']);
-  if($r['modulo'] === 'agd' && sgi_agd_participa($db, $r, $me['id'])) return $r;
+  if(!$escrita && $r['modulo'] === 'agd' && sgi_agd_participa($db, $r, $me['id'])) return $r;
   sgi_empresa_ok($me, $r['empresa_id']);
   return $r;
 }
@@ -458,7 +460,7 @@ function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
 
   case 'reg_salvar': {
     $id = (int)($b['id'] ?? 0);
-    if($id){ $r = sgi_reg_carregar($db, $me, $id); $mod = $r['modulo']; } else { $mod = (string)($b['modulo'] ?? ''); }
+    if($id){ $r = sgi_reg_carregar($db, $me, $id, null, true); $mod = $r['modulo']; } else { $mod = (string)($b['modulo'] ?? ''); }
     $def = sgi_reg_def($mod);
     sgi_exige_modulo($me, $mod); sgi_reg_perm($me, $mod, 'cadastrar');
     $emp = (int)($b['empresa_id'] ?? ($id ? $r['empresa_id'] : 0));
@@ -526,7 +528,7 @@ function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
   }
 
   case 'reg_status': {
-    $r = sgi_reg_carregar($db, $me, $b['id'] ?? 0); $def = sgi_reg_def($r['modulo']);
+    $r = sgi_reg_carregar($db, $me, $b['id'] ?? 0, null, true); $def = sgi_reg_def($r['modulo']);
     sgi_reg_perm($me, $r['modulo'], 'status');
     $para = (string)($b['para'] ?? '');
     if(!isset($def['status'][$para]) || !in_array($para, $def['fluxo'][$r['status']] ?? array(), true))
@@ -538,7 +540,7 @@ function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
   }
 
   case 'reg_item_salvar': {
-    $r = sgi_reg_carregar($db, $me, $b['reg_id'] ?? 0); $def = sgi_reg_def($r['modulo']); $it = $def['item'];
+    $r = sgi_reg_carregar($db, $me, $b['reg_id'] ?? 0, null, true); $def = sgi_reg_def($r['modulo']); $it = $def['item'];
     sgi_reg_perm($me, $r['modulo'], 'itens');
     if(in_array($r['status'], array('cancelada','inativo','encerrado'), true)) sgi_erro('Reabra o registro antes.');
     if($r['modulo'] === 'aud' && $r['status'] === 'planejada') sgi_erro('Inicie a auditoria (Em execução) antes de registrar constatações.');
@@ -596,7 +598,7 @@ function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
   /* Realizar a auditoria: o auditor líder (ou quem muda a situação) informa a
      data em que foi auditada, a evidência e o anexo; ela fica Concluída. */
   case 'reg_aud_realizar': {
-    $r = sgi_reg_carregar($db, $me, $b['id'] ?? 0, 'aud');
+    $r = sgi_reg_carregar($db, $me, $b['id'] ?? 0, 'aud', true);
     if((int)$r['responsavel_id'] !== (int)$me['id']) sgi_reg_perm($me, 'aud', 'status');
     if(!in_array($r['status'], array('planejada','execucao'), true)) sgi_erro('Esta auditoria não está planejada nem em execução.');
     $data = sgi_data($b, 'data', true, 'data em que foi auditada');
@@ -700,7 +702,7 @@ function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
   }
 
   case 'reg_excluir': {
-    $r = sgi_reg_carregar($db, $me, $b['id'] ?? 0);
+    $r = sgi_reg_carregar($db, $me, $b['id'] ?? 0, null, true);
     sgi_reg_perm($me, $r['modulo'], 'excluir');
     if(trim((string)($b['confirmar'] ?? '')) !== $r['numero']) sgi_erro('Para excluir, digite o número '.$r['numero'].'.');
     foreach($db->q("SELECT id FROM sgi_reg_itens WHERE reg_id=?", array((int)$r['id'])) as $x)

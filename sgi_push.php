@@ -69,10 +69,14 @@ function sgi_push_acao(SgiDb $db, $uid, $acao, $b){
   $p = (string)($k['p256dh'] ?? ''); $a = (string)($k['auth'] ?? '');
   if(!preg_match('#^https://[^\s]{10,690}$#', $ep) || !preg_match('/^[A-Za-z0-9_-]{20,200}$/', $p) || !preg_match('/^[A-Za-z0-9_-]{8,100}$/', $a))
     sgi_erro('Assinatura de aviso inválida.');
+  if(!sgi_push_host_ok($ep)) sgi_erro('Este navegador usa um serviço de avisos que o SGI não conhece. Use o Edge, o Chrome ou o Firefox.');
   /* O mesmo navegador pode trocar de pessoa: a assinatura fica com quem entrou por último. */
   $db->q("DELETE FROM sgi_push_subs WHERE endpoint=?", array($ep));
   $db->q("INSERT INTO sgi_push_subs (usuario_id, endpoint, p256dh, auth, falhas, criado_em) VALUES (?,?,?,?,0,?)",
     array((int)$uid, $ep, $p, $a, sgi_agora()));
+  /* No máximo 5 navegadores por pessoa: o mais antigo sai. */
+  $ids = array_map('intval', array_column($db->q("SELECT id FROM sgi_push_subs WHERE usuario_id=? ORDER BY id DESC", array((int)$uid)), 'id'));
+  foreach(array_slice($ids, 5) as $velho) $db->q("DELETE FROM sgi_push_subs WHERE id=?", array($velho));
   /* Quem acabou de ativar não recebe de uma vez tudo o que já estava pendente. */
   sgi_push_marcar_vistas($db, (int)$uid);
   return array('ativo'=>true);
@@ -178,6 +182,7 @@ function sgi_push_vez(SgiDb $db, $acao){
 /* ── Envio (Web Push, aes128gcm + VAPID), igual ao push.php do Hub. Devolve o HTTP. ── */
 function sgi_push_enviar($endpoint, $userPubB64, $authB64, $payload){
   if(isset($GLOBALS['sgi_push_teste'])){ $GLOBALS['sgi_push_teste'][] = array($endpoint, json_decode($payload, true)); return 201; }
+  if(!sgi_push_host_ok($endpoint)) return 410;
   $v = sgi_push_vapid();
   if(!$v || !function_exists('curl_init')) return 0;
   $jwt = sgi_push_jwt(parse_url($endpoint, PHP_URL_SCHEME).'://'.parse_url($endpoint, PHP_URL_HOST), $v);
@@ -185,13 +190,24 @@ function sgi_push_enviar($endpoint, $userPubB64, $authB64, $payload){
   $body = sgi_push_cifrar($userPubB64, $authB64, $payload);
   if($body === false) return 0;
   $ch = curl_init($endpoint);
-  curl_setopt_array($ch, array(CURLOPT_POST=>true, CURLOPT_POSTFIELDS=>$body, CURLOPT_RETURNTRANSFER=>true, CURLOPT_TIMEOUT=>10,
+  curl_setopt_array($ch, array(CURLOPT_POST=>true, CURLOPT_POSTFIELDS=>$body, CURLOPT_RETURNTRANSFER=>true, CURLOPT_TIMEOUT=>8, CURLOPT_CONNECTTIMEOUT=>3,
+    CURLOPT_FOLLOWLOCATION=>false, CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,
     CURLOPT_HTTPHEADER=>array('Content-Type: application/octet-stream', 'Content-Encoding: aes128gcm', 'TTL: 86400', 'Urgency: high',
       'Authorization: vapid t='.$jwt.', k='.$v['public'])));
   curl_exec($ch);
   $http = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
   curl_close($ch);
   return $http;
+}
+
+/* Só os serviços de aviso dos navegadores (Chrome/Edge/Firefox/Safari):
+   o endereço vem do navegador, e sem esta lista o servidor poderia ser
+   usado para mandar pedidos a qualquer lugar. */
+function sgi_push_host_ok($ep){
+  $h = strtolower((string)parse_url($ep, PHP_URL_HOST));
+  if($h === '' || parse_url($ep, PHP_URL_SCHEME) !== 'https' || parse_url($ep, PHP_URL_PORT)) return false;
+  foreach(array('fcm.googleapis.com', 'android.googleapis.com', 'updates.push.services.mozilla.com', 'web.push.apple.com') as $ok) if($h === $ok) return true;
+  return (bool)preg_match('/(^|\.)notify\.windows\.com$|(^|\.)push\.apple\.com$|(^|\.)push\.services\.mozilla\.com$/', $h);
 }
 
 /* Corpo cifrado (RFC 8291/8188, aes128gcm, um registro só). */

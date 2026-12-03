@@ -668,14 +668,36 @@ function sgi_usuario_publico($u){
   return array('id'=>(int)$u['id'], 'name'=>$u['name'], 'username'=>$u['username'], 'email'=>$u['email']);
 }
 
-/* Sem bloqueio por senha errada (pedido do usuário em 01/12/2026). Cada
-   erro só demora meio segundo para responder, o que já atrasa quem tenta
-   adivinhar senhas sem incomodar quem errou a própria. */
-function sgi_login_travado(SgiDb $db, $ip){ }
-function sgi_login_ok(SgiDb $db, $ip){ $db->q("DELETE FROM sgi_login_falhas WHERE ip=?", array($ip)); }
+/* Nenhuma conta é trancada por senha errada (pedido do usuário em
+   01/12/2026). O limite é por computador: 30 erros em 15 minutos e aquele
+   endereço espera, o que barra robô chutando senha sem atrapalhar quem
+   errou a própria. Um acerto não zera a conta (senão o robô entraria na
+   conta dele para zerar). */
+define('SGI_LOGIN_LIMITE', 30);
+function sgi_login_travado(SgiDb $db, $ip){
+  if($ip === '') return;
+  $n = (int)$db->valor("SELECT COUNT(*) FROM sgi_login_falhas WHERE ip=? AND quando>?", array($ip, date('Y-m-d H:i:s', time() - 900)));
+  if($n >= SGI_LOGIN_LIMITE) sgi_erro('Muitas tentativas erradas deste computador. Aguarde 15 minutos e tente de novo.');
+}
+function sgi_login_ok(SgiDb $db, $ip){ }
 function sgi_login_falhou(SgiDb $db, $ip, $msg){
+  if($ip !== ''){
+    $db->q("INSERT INTO sgi_login_falhas (ip, quando) VALUES (?, ?)", array($ip, sgi_agora()));
+    if(mt_rand(1, 50) === 1) $db->q("DELETE FROM sgi_login_falhas WHERE quando<?", array(date('Y-m-d H:i:s', time() - 86400)));
+  }
   if(!defined('SGI_TESTE')) usleep(500000);
   sgi_erro($msg);
+}
+/* IP de quem está pedindo. Atrás do proxy do EasyPanel o REMOTE_ADDR é o
+   do proxy; aí vale o último endereço do X-Forwarded-For (o que o proxy viu). */
+function sgi_ip_cliente(){
+  $r = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+  $xff = (string)($_SERVER['HTTP_X_FORWARDED_FOR'] ?? '');
+  if($xff !== '' && filter_var($r, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false){
+    $l = array_map('trim', explode(',', $xff)); $u = end($l);
+    if(filter_var($u, FILTER_VALIDATE_IP)) $r = $u;
+  }
+  return substr($r, 0, 45);
 }
 /* Acha a conta pelo e-mail ou pelo usuário. No usuário não importam
    maiúsculas, acentos nem espaço × ponto: "Andre Felipe", "andre felipe"
@@ -705,6 +727,8 @@ function sgi_usuario_igual(SgiDb $db, $login, $menos_id){
 function sgi_login(SgiDb $db, $b, $ip){
   sgi_login_travado($db, $ip);
   $u = sgi_achar_login($db, $b['login'] ?? '');
+  if($u && $u['senha_hash'] === '' && !empty($u['senha_token']))
+    sgi_login_falhou($db, $ip, 'Seu acesso ainda não foi ativado. Abra o e-mail de boas-vindas do SGI e clique em "Criar minha senha" (ou use "Esqueci minha senha").');
   if(!$u || $u['senha_hash'] === '' || !password_verify((string)($b['senha'] ?? ''), $u['senha_hash']))
     sgi_login_falhou($db, $ip, 'Usuário, e-mail ou senha incorretos.');
   sgi_login_ok($db, $ip);
@@ -836,6 +860,36 @@ function sgi_email_conf_enviar(SgiDb $db, $uid){
   list($ok, $erro) = sgi_mandar_email($u['email'], 'Confirme seu e-mail no SGI Redentor', $texto, $html);
   return array($ok, $ok ? 'Enviamos o link de confirmação para '.$u['email'].'.' : 'Não foi possível enviar o e-mail: '.$erro);
 }
+/* Boas-vindas: quem tem e-mail não recebe a senha 12345678. Recebe um
+   e-mail individual com o link para criar a própria senha (vale 7 dias);
+   até lá a conta não entra com senha nenhuma. Sem e-mail, ou se o envio
+   falhar, continua a senha de primeiro acesso. Devolve [enviou, mensagem]. */
+define('SGI_BOAS_VINDAS_DIAS', 7);
+function sgi_boas_vindas(SgiDb $db, $uid){
+  $u = $db->linha("SELECT * FROM sgi_usuarios WHERE id=?", array((int)$uid));
+  if(!$u || !$u['email'] || !(int)$u['ativo']) return array(false, null);
+  $tk = bin2hex(random_bytes(24));
+  /* sgi_redefinir_conta aceita o link por 1 hora a partir de senha_token_em:
+     guardar a data no futuro estende para 7 dias. */
+  $venc = date('Y-m-d H:i:s', time() + SGI_BOAS_VINDAS_DIAS * 86400 - 3600);
+  $db->q("UPDATE sgi_usuarios SET senha_hash='', trocar_senha=1, senha_em=NULL, senha_token=?, senha_token_em=? WHERE id=?",
+    array(hash('sha256', $tk), $venc, (int)$u['id']));
+  if(function_exists('sgi_app_revogar')) sgi_app_revogar($db, (int)$u['id']);
+  $link = sgi_url_base().'/apps/sgi.html?redefinir='.$tk;
+  $nome = $u['name'] ?: $u['username'];
+  $texto = "Olá, $nome. Seja bem-vindo(a) ao SGI Redentor!\n\nSeu usuário: {$u['username']} (você também entra pelo e-mail).\nPara entrar, crie a sua senha no link abaixo:\n$link\n\nO link vale por ".SGI_BOAS_VINDAS_DIAS." dias e só pode ser usado uma vez.";
+  $html = sgi_email_molde($nome, 'Seja bem-vindo(a) ao SGI Redentor! Seu usuário é '.$u['username'].' (você também entra pelo e-mail). Para começar, clique no botão e crie a sua senha.',
+    'Criar minha senha', $link, 'O link vale por '.SGI_BOAS_VINDAS_DIAS.' dias e só pode ser usado uma vez. Se você não esperava este e-mail, ignore.');
+  list($ok, $erro) = sgi_mandar_email($u['email'], 'Bem-vindo(a) ao SGI Redentor: crie sua senha', $texto, $html);
+  if(!$ok){
+    $db->q("UPDATE sgi_usuarios SET senha_hash=?, senha_token=NULL, senha_token_em=NULL WHERE id=?", array(password_hash(SGI_SENHA_INICIAL, PASSWORD_DEFAULT), (int)$u['id']));
+    return array(false, 'Não foi possível enviar o e-mail de boas-vindas ('.$erro.'). Por enquanto a pessoa entra com 12345678.');
+  }
+  return array(true, 'E-mail de boas-vindas enviado para '.$u['email'].': a pessoa cria a senha pelo link.');
+}
+/* Ainda não criou a própria senha (nunca entrou ou foi resetada). */
+function sgi_conta_pendente($u){ return $u && (int)$u['trocar_senha'] === 1 && $u['senha_em'] === null; }
+
 /* Molde dos e-mails do SGI: logo, saudação, um botão e o link por extenso. */
 function sgi_email_molde($nome, $intro, $botao, $link, $rodape, $lista = '', $extra = ''){
   $h = function($x){ return htmlspecialchars($x, ENT_QUOTES, 'UTF-8'); };
@@ -867,7 +921,8 @@ define('SGI_ESQUECI_MSG', 'Se o usuário tiver e-mail cadastrado, enviamos um li
 function sgi_esqueci_senha(SgiDb $db, $b){
   $u = sgi_achar_login($db, $b['login'] ?? '');
   if(!$u || !$u['email']) return array('msg'=>SGI_ESQUECI_MSG);
-  if($u['senha_token_em'] && strtotime($u['senha_token_em']) > time() - 60) return array('msg'=>SGI_ESQUECI_MSG);
+  $tkEm = $u['senha_token_em'] ? strtotime($u['senha_token_em']) : 0;
+  if($tkEm > time() - 60 && $tkEm <= time() + 60) return array('msg'=>SGI_ESQUECI_MSG);
   $tk = bin2hex(random_bytes(24));
   $db->q("UPDATE sgi_usuarios SET senha_token=?, senha_token_em=? WHERE id=?", array(hash('sha256', $tk), sgi_agora(), (int)$u['id']));
   $link = sgi_url_base().'/apps/sgi.html?redefinir='.$tk;
@@ -883,7 +938,7 @@ function sgi_redefinir_conta(SgiDb $db, $tk){
   $tk = preg_replace('/[^a-f0-9]/', '', (string)$tk);
   $u = strlen($tk) === 48 ? $db->linha("SELECT * FROM sgi_usuarios WHERE senha_token=? AND ativo=1", array(hash('sha256', $tk))) : null;
   if(!$u) sgi_erro('Este link não vale mais: já foi usado ou foi trocado por um mais novo. Peça outro em "Esqueci minha senha".');
-  if(strtotime((string)$u['senha_token_em']) < time() - 3600) sgi_erro('Este link venceu (vale 1 hora). Peça outro em "Esqueci minha senha".');
+  if(strtotime((string)$u['senha_token_em']) < time() - 3600) sgi_erro('Este link venceu. Peça outro em "Esqueci minha senha".');
   return $u;
 }
 function sgi_redefinir_info(SgiDb $db, $b){
@@ -897,6 +952,7 @@ function sgi_redefinir_senha(SgiDb $db, $b){
   if($s === SGI_SENHA_INICIAL) sgi_erro('Escolha uma senha diferente da senha de primeiro acesso.');
   $db->q("UPDATE sgi_usuarios SET senha_hash=?, senha_em=?, trocar_senha=0, senha_token=NULL, senha_token_em=NULL".($u['email_ok'] ? '' : ', email_ok=?')." WHERE id=?",
     $u['email_ok'] ? array(password_hash($s, PASSWORD_DEFAULT), sgi_agora(), (int)$u['id']) : array(password_hash($s, PASSWORD_DEFAULT), sgi_agora(), sgi_agora(), (int)$u['id']));
+  if(function_exists('sgi_app_revogar')) sgi_app_revogar($db, (int)$u['id']);
   return array('uid'=>(int)$u['id'], 'user'=>sgi_usuario_publico($u));
 }
 
@@ -940,11 +996,14 @@ function sgi_eu(SgiDb $db, $uid){
 
   $todas = array_map('intval', array_column(
     $db->q("SELECT id FROM sgi_empresas WHERE ativo=1 ORDER BY ordem, nome"), 'id'));
-  if($papel === 'gestor') $emp = $todas;
-  else {
-    $lista = $a && $a['empresas'] ? json_decode($a['empresas'], true) : array();
-    $emp = array_values(array_intersect($todas, array_map('intval', (array)$lista)));
-  }
+  /* Todas as empresas: administrador, gestor antigo (sem nível) e quem
+     cuida de usuários/níveis. Um nível com "acesso total" num módulo
+     (ex.: nc.total) vira gestor, mas fica nas empresas marcadas para ele;
+     sem nenhuma marcada, continua vendo todas, como antes. */
+  $lista = $a && $a['empresas'] ? array_map('intval', (array)json_decode($a['empresas'], true)) : array();
+  $geral = $u['role'] === 'admin' || !$nivel || in_array('geral.niveis', $perms, true) || in_array('geral.usuarios', $perms, true);
+  if($papel === 'gestor' && ($geral || !$lista)) $emp = $todas;
+  else $emp = array_values(array_intersect($todas, $lista));
   $cfg = sgi_cfg($db); $off = array();
   foreach(array_keys(sgi_modulos_lista()) as $m) if(($cfg['mod_'.$m] ?? '1') === '0') $off[] = $m;
   return array('id'=>(int)$u['id'], 'nome'=>$u['name'] ?: $u['username'], 'mods_off'=>$off,
@@ -1514,6 +1573,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     $s = (string)($b['nova'] ?? '');
     sgi_senha_valida($s, (string)($b['nova2'] ?? ''));
     $db->q("UPDATE sgi_usuarios SET senha_hash=?, senha_em=? WHERE id=?", array(password_hash($s, PASSWORD_DEFAULT), sgi_agora(), (int)$me['id']));
+    sgi_app_revogar($db, (int)$me['id']);
     return array();
   }
 
@@ -2297,6 +2357,8 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       if((int)$d['aprovador_id'] !== $me['id'] && empty($me['admin_hub'])) sgi_erro('Só o aprovador definido no documento aprova esta revisão.');
     } else sgi_exige($me, 'gestor');
     $aprovar = !empty($b['aprovar']);
+    if($aprovar && (int)$v['enviado_por'] === (int)$me['id'] && $me['papel'] !== 'gestor' && empty($me['admin_hub']))
+      sgi_erro('Quem enviou a revisão não pode aprovar a própria revisão. Peça para outra pessoa ser o aprovador.');
     $parecer = sgi_txt($b, 'parecer', 2000, !$aprovar, 'motivo da reprovação');
     $db->inicio();
     try {
@@ -2726,14 +2788,18 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     $dados = array('name'=>$nome, 'username'=>$login, 'email'=>$email !== '' ? $email : null, 'role'=>$admin ? 'admin' : 'user', 'ativo'=>1);
     $emailNovo = $email !== '' && (!$atual || mb_strtolower((string)$atual['email'], 'UTF-8') !== $email);
     if($emailNovo) $dados += array('email_ok'=>null, 'email_token'=>null);
+    $voltou = $atual && !(int)$atual['ativo'];
     if($atual){
-      if(!(int)$atual['ativo']){ $dados['senha_hash'] = password_hash(SGI_SENHA_INICIAL, PASSWORD_DEFAULT); $dados['trocar_senha'] = 1; $dados['senha_em'] = null; }
+      if($voltou){ $dados['senha_hash'] = password_hash(SGI_SENHA_INICIAL, PASSWORD_DEFAULT); $dados['trocar_senha'] = 1; $dados['senha_em'] = null; }
       $db->atualizar('sgi_usuarios', $dados, $id);
     } else {
       $id = $db->inserir('sgi_usuarios', $dados + array('senha_hash'=>password_hash(SGI_SENHA_INICIAL, PASSWORD_DEFAULT), 'trocar_senha'=>1, 'telefone'=>'', 'criado_em'=>sgi_agora()));
     }
-    $conf = $emailNovo ? sgi_email_conf_enviar($db, $id) : null;
-    return array('id'=>$id, 'trocar'=>(bool)(int)$db->valor("SELECT trocar_senha FROM sgi_usuarios WHERE id=?", array($id)), 'email_conf'=>$conf ? $conf[1] : null);
+    /* Boas-vindas: conta nova, reativada, ou que ganhou e-mail e ainda não criou a senha. */
+    $bv = array(false, null);
+    if($email !== '' && (!$atual || $voltou || ($emailNovo && sgi_conta_pendente($atual)))) $bv = sgi_boas_vindas($db, $id);
+    $conf = $emailNovo && !$bv[0] ? sgi_email_conf_enviar($db, $id) : null;
+    return array('id'=>$id, 'trocar'=>(bool)(int)$db->valor("SELECT trocar_senha FROM sgi_usuarios WHERE id=?", array($id)), 'email_conf'=>$conf ? $conf[1] : null, 'boas_vindas'=>$bv[1]);
   }
 
   /* "Resetar senha": volta para a de primeiro acesso (12345678) e a pessoa
@@ -2746,9 +2812,12 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     if(!$u) sgi_erro('Usuário não encontrado.');
     if($id === (int)$me['id']) sgi_erro('Para a sua própria senha, use "Trocar minha senha".');
     if($u['role'] === 'admin' && empty($me['admin_hub'])) sgi_erro('Só um administrador do SGI pede nova senha para outro administrador.');
-    if(!empty($b['troca'])) $db->q("UPDATE sgi_usuarios SET trocar_senha=1 WHERE id=?", array($id));
-    else $db->q("UPDATE sgi_usuarios SET senha_hash=?, senha_em=NULL, trocar_senha=1 WHERE id=?", array(password_hash(SGI_SENHA_INICIAL, PASSWORD_DEFAULT), $id));
-    return array();
+    if(!empty($b['troca'])){ $db->q("UPDATE sgi_usuarios SET trocar_senha=1 WHERE id=?", array($id)); return array(); }
+    /* Resetar: com e-mail, vai o link para criar a senha; sem e-mail, volta para 12345678. */
+    $bv = sgi_boas_vindas($db, $id);
+    if(!$bv[0] && $bv[1] === null) $db->q("UPDATE sgi_usuarios SET senha_hash=?, senha_em=NULL, trocar_senha=1, senha_token=NULL, senha_token_em=NULL WHERE id=?", array(password_hash(SGI_SENHA_INICIAL, PASSWORD_DEFAULT), $id));
+    sgi_app_revogar($db, $id);
+    return array('por_email'=>$bv[0], 'msg'=>$bv[1]);
   }
 
 
@@ -2914,9 +2983,14 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
         'nivel_id'=>$nivel_id ?: null, 'superior_id'=>$sup ?: null, 'atualizado_em'=>sgi_agora()));
       $db->fim();
     } catch(Exception $e){ $db->desfaz(); throw $e; }
+    /* Boas-vindas: conta nova sem senha digitada pelo gestor, ou conta que
+       ganhou e-mail e ainda não criou a senha. */
+    $bv = array(false, null);
+    if($ativo && $email !== '' && $s1 === '' && (!$atual || ($emailNovo && sgi_conta_pendente($atual)))) $bv = sgi_boas_vindas($db, $id);
     $u = $db->linha("SELECT username, trocar_senha FROM sgi_usuarios WHERE id=?", array($id));
-    $conf = $emailNovo && $ativo ? sgi_email_conf_enviar($db, $id) : null;
-    return array('id'=>$id, 'usuario'=>$u['username'], 'provisoria'=>(bool)(int)$u['trocar_senha'] && $s1 === '' && !$atual, 'email_conf'=>$conf ? $conf[1] : null);
+    $conf = $emailNovo && $ativo && !$bv[0] ? sgi_email_conf_enviar($db, $id) : null;
+    return array('id'=>$id, 'usuario'=>$u['username'], 'provisoria'=>(bool)(int)$u['trocar_senha'] && $s1 === '' && !$atual && !$bv[0],
+      'email_conf'=>$conf ? $conf[1] : null, 'boas_vindas'=>$bv[1]);
   }
 
   case 'acesso_salvar': {
@@ -3558,7 +3632,7 @@ if(!defined('SGI_TESTE')){
   register_shutdown_function(function() use ($json){
     $e = error_get_last();
     if($e && in_array($e['type'], array(E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR)))
-      $json(array('ok'=>false, 'erro'=>'PHP: '.$e['message'].' (linha '.$e['line'].')'));
+      { error_log('[sgi] fatal: '.$e['message'].' em '.$e['file'].':'.$e['line']); $json(array('ok'=>false, 'erro'=>'Erro interno do SGI. Tente de novo; se continuar, avise o suporte.')); }
   });
 
   /* Servidor local de teste (testes/servidor_local.php) entrega um SQLite. */
@@ -3622,7 +3696,7 @@ if(!defined('SGI_TESTE')){
       if($_SERVER['REQUEST_METHOD'] !== 'POST') $json(array('ok'=>false, 'erro'=>'Use POST.'));
       $j = json_decode(file_get_contents('php://input'), true);
       $corpo = is_array($j) ? $j : array();
-      if($acao === 'app_entrar') $json(array('ok'=>true) + sgi_app_entrar($db, $corpo, substr((string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45)));
+      if($acao === 'app_entrar') $json(array('ok'=>true) + sgi_app_entrar($db, $corpo, sgi_ip_cliente()));
       $chave = (string)($_SERVER['HTTP_X_SGI_APP'] ?? '');
       if($acao === 'app_sair'){ sgi_app_sair($db, $chave); $json(array('ok'=>true)); }
       if(!sgi_app_pode($acao)) $json(array('ok'=>false, 'erro'=>'O app não faz isso.'));
@@ -3633,7 +3707,7 @@ if(!defined('SGI_TESTE')){
     }
 
     if(session_status() !== PHP_SESSION_ACTIVE){
-      $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
+      $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
       session_set_cookie_params(array('lifetime'=>0,'path'=>'/','httponly'=>true,'secure'=>$secure,'samesite'=>'Lax'));
       session_start();
     }
@@ -3650,7 +3724,7 @@ if(!defined('SGI_TESTE')){
       if($acao !== 'sessao' && $_SERVER['REQUEST_METHOD'] !== 'POST') $json(array('ok'=>false, 'erro'=>'Use POST.'));
       $j = json_decode(file_get_contents('php://input'), true);
       $corpo = is_array($j) ? $j : $_POST;
-      $ip = substr((string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45);
+      $ip = sgi_ip_cliente();
       if($acao === 'sessao') $json(array('ok'=>true, 'user'=>sgi_sessao_usuario($db, (int)($_SESSION['sgi_uid'] ?? 0))));
       if($acao === 'sair'){ unset($_SESSION['sgi_uid']); $json(array('ok'=>true)); }
       if($acao === 'esqueci_senha'){ if(!defined('SGI_TESTE')) usleep(300000); $json(array('ok'=>true) + sgi_esqueci_senha($db, $corpo)); }
@@ -3713,6 +3787,6 @@ if(!defined('SGI_TESTE')){
     $json(array('ok'=>false, 'erro'=>$e->getMessage()));
   } catch(Throwable $e){
     error_log('[sgi] '.$e->getMessage().' em '.$e->getFile().':'.$e->getLine());
-    $json(array('ok'=>false, 'erro'=>'Erro interno do SGI: '.$e->getMessage()));
+    $json(array('ok'=>false, 'erro'=>'Erro interno do SGI. Tente de novo; se continuar, avise o suporte (horário: '.date('d/m H:i').').'));
   }
 }

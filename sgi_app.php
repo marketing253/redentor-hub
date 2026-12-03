@@ -64,6 +64,10 @@ function sgi_app_usuario(SgiDb $db, $chave){
 
 function sgi_app_pode($acao){ return in_array($acao, explode(',', SGI_APP_ACOES), true); }
 
+/* Senha trocada ou resetada: os apps de PC daquela pessoa precisam entrar de novo. */
+function sgi_app_revogar(SgiDb $db, $uid){
+  try { $db->q("DELETE FROM sgi_app_chaves WHERE usuario_id=?", array((int)$uid)); } catch(Throwable $e){}
+}
 function sgi_app_sair(SgiDb $db, $chave){
   try { $db->q("DELETE FROM sgi_app_chaves WHERE hash=?", array(hash('sha256', (string)$chave))); } catch(Throwable $e){}
 }
