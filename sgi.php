@@ -710,13 +710,37 @@ function sgi_smtp(){
     'usuario'=>getenv('SGI_SMTP_USUARIO') ?: 'naoresponder@redentorhub.com.br', 'senha'=>(string)getenv('SGI_SMTP_SENHA'), 'nome'=>'SGI Redentor');
 }
 function sgi_mandar_email($para, $assunto, $texto, $html, $diag = false){
-  if(defined('SGI_TESTE')){ $GLOBALS['sgi_emails'][] = array('para'=>$para, 'assunto'=>$assunto, 'texto'=>$texto); return array(true, $diag ? 'teste' : ''); }
+  if(defined('SGI_TESTE')){ $GLOBALS['sgi_emails'][] = array('para'=>$para, 'assunto'=>$assunto, 'texto'=>$texto, 'html'=>$html); return array(true, $diag ? 'teste' : ''); }
   $s = sgi_smtp();
   if($s['senha'] === '') return array(false, 'O envio de e-mail ainda não foi configurado (falta a senha SGI_SMTP_SENHA no servidor).');
-  require_once __DIR__.'/auxilio/email.php';
-  $r = enviaEmail(array('smtp'=>$s), $para, $assunto, $texto, $html, $diag);
-  if(!$r[0]) error_log('[sgi] e-mail para '.$para.' falhou: '.strtok($r[1], "\n"));
-  return $r;
+  /* PHPMailer do Auxílio, chamado direto para poder embutir a logo
+     (cid:logo): imagem embutida aparece sem o "baixar imagens" do Outlook. */
+  require_once __DIR__.'/auxilio/lib/Exception.php';
+  require_once __DIR__.'/auxilio/lib/PHPMailer.php';
+  require_once __DIR__.'/auxilio/lib/SMTP.php';
+  $m = new \PHPMailer\PHPMailer\PHPMailer(true); $trilha = '';
+  try {
+    $m->isSMTP();
+    if($diag){ $m->SMTPDebug = 2; $m->Debugoutput = function($x) use (&$trilha){ $trilha .= trim($x)."\n"; }; }
+    $m->Host = $s['host']; $m->Port = $s['porta']; $m->SMTPAuth = true;
+    $m->Username = $s['usuario']; $m->Password = $s['senha'];
+    $m->SMTPSecure = $s['porta'] === 587 ? 'tls' : 'ssl';
+    $m->CharSet = 'UTF-8'; $m->Timeout = 20;
+    $dom = substr(strrchr($s['usuario'], '@'), 1);
+    if($dom) $m->Hostname = $dom;
+    $m->setFrom($s['usuario'], $s['nome']);
+    $m->addAddress($para);
+    $m->Subject = $assunto;
+    $m->isHTML(true); $m->Body = $html; $m->AltBody = $texto;
+    $logo = __DIR__.'/img/redentor@2x.png';
+    if(strpos($html, 'cid:logo') !== false && is_file($logo)) $m->addEmbeddedImage($logo, 'logo', 'redentor.png', 'base64', 'image/png');
+    $m->send();
+    return array(true, $diag ? $trilha : '');
+  } catch(\Throwable $e){
+    $msg = $m->ErrorInfo ?: $e->getMessage();
+    error_log('[sgi] e-mail para '.$para.' falhou: '.$msg);
+    return array(false, $diag ? $msg."\n\n--- conversa com o servidor ---\n".$trilha : $msg);
+  }
 }
 /* Conversa com o servidor de e-mail sem nada que revele a senha:
    depois do AUTH, o que o sistema manda vira [oculto]. */
@@ -752,7 +776,11 @@ function sgi_email_conf_enviar(SgiDb $db, $uid){
   $f = 'font-family:Segoe UI,Arial,sans-serif;';
   $html = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f6f9" style="background:#f4f6f9"><tr><td align="center" style="padding:24px 12px">'.
     '<table role="presentation" width="520" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:520px;max-width:100%;background:#ffffff;border:1px solid #dde3ea">'.
-    '<tr><td bgcolor="#3B4192" style="background:#3B4192;border-bottom:3px solid #D9A93F;padding:16px 24px;'.$f.'font-size:16px;font-weight:bold;color:#ffffff">SGI Redentor</td></tr>'.
+    '<tr><td bgcolor="#ffffff" style="background:#ffffff;padding:18px 24px 14px">'.
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>'.
+      '<td valign="middle"><img src="cid:logo" width="94" height="56" alt="Redentor" style="display:block;border:0;width:94px;height:56px"></td>'.
+      '<td valign="middle" align="right" style="'.$f.'font-size:13px;font-weight:bold;color:#3B4192;letter-spacing:.5px">SGI Redentor</td></tr></table></td></tr>'.
+    '<tr><td height="4" bgcolor="#3B4192" style="background:#3B4192;height:4px;line-height:4px;font-size:0;border-bottom:3px solid #D9A93F">&nbsp;</td></tr>'.
     '<tr><td style="padding:24px;'.$f.'font-size:15px;line-height:22px;color:#1f2937">'.
       '<p style="margin:0 0 12px">Olá, '.$h($nome).'.</p>'.
       '<p style="margin:0 0 22px">Clique no botão para confirmar que este e-mail é seu.</p>'.
