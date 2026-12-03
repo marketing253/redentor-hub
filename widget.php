@@ -161,26 +161,12 @@ function cfg_valor($db, $chave, $padrao = ''){
 }
 
 function buscar($url, $cabecalhos = array(), $segundos = 8){
-  if(function_exists('curl_init')){
-    $ch = curl_init($url);
-    curl_setopt_array($ch, array(
-      CURLOPT_RETURNTRANSFER => 1, CURLOPT_TIMEOUT => $segundos,
-      CURLOPT_SSL_VERIFYPEER => 1, CURLOPT_HTTPHEADER => $cabecalhos,
-      /* Mesmo motivo do comum.php: agente desconhecido leva 403 em vários
-         veículos. */
-      CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
-        . 'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36'));
-    $r = curl_exec($ch);
-    $ok = curl_getinfo($ch, CURLINFO_HTTP_CODE) < 400;
-    curl_close($ch);
-    return $ok ? $r : null;
-  }
-  $ctx = stream_context_create(array('http' => array(
-    'timeout' => $segundos, 'ignore_errors' => true,
-    'header' => implode("\r\n", $cabecalhos))));
-  $r = @file_get_contents($url, false, $ctx);
-  return $r ?: null;
+  /* O feed pode vir na URL (?feed=), de quem chamar: só endereço público,
+     conferido também em cada redirecionamento (tvi_http_publico, comum.php). */
+  if(!function_exists('tvi_http_publico')) return null;
+  return tvi_http_publico($url, array('headers' => $cabecalhos, 'timeout' => $segundos, 'max_bytes' => 5 * 1024 * 1024));
 }
+
 
 /* Busca com cache: devolve o dado novo, ou o velho se a fonte falhar. */
 function com_cache($db, $chave, $ttl, $buscador){

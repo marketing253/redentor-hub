@@ -11,14 +11,22 @@ if(!function_exists('mb_strtolower')){ function mb_strtolower($s,$e=null){ retur
 /* ============================================================
    LEMBRETE DIÁRIO DA AGENDA — Redentor Hub
    Agende no cron da Hostinger (ex.: 07:00, seg-sáb):
-   curl -s "https://SEU-SITE/lembrete.php?k=Rdt2026cron7k9QpX" > /dev/null
+   curl -s "https://SEU-SITE/lembrete.php?k=CHAVE_lembrete_backup" > /dev/null
    Envia via n8n (webhook configurado no Hub) os compromissos
    de HOJE para cada pessoa cadastrada em Contatos do WhatsApp.
    ============================================================ */
-define('CHAVE_CRON', 'Rdt2026cron7k9QpX');
 
 header('Content-Type: text/plain; charset=utf-8');
-if(!isset($_GET['k']) || $_GET['k'] !== CHAVE_CRON){ http_response_code(403); die('Acesso negado.'); }
+/* Chave de cron em cron_secrets.php ('lembrete_backup'), nunca no código. Pela linha de
+   comando (cron do servidor) não precisa de chave; pela URL precisa, e
+   chave vazia nunca vale. */
+$__cronsec = @include __DIR__.'/cron_secrets.php';
+$__cronsec = is_array($__cronsec) ? $__cronsec : array();
+$CHAVE_CRON = (string)($__cronsec['lembrete_backup'] ?? '');
+if(php_sapi_name() !== 'cli'){
+  $__k = isset($_GET['k']) ? (string)$_GET['k'] : '';
+  if($CHAVE_CRON === '' || !hash_equals($CHAVE_CRON, $__k)){ http_response_code(403); header('Content-Type: text/plain; charset=utf-8'); die('Acesso negado.'); }
+}
 
 require __DIR__.'/db_config.php';
 $mysqli = portal_db();

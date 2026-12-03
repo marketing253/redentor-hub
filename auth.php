@@ -10,20 +10,25 @@ date_default_timezone_set('America/Sao_Paulo');
 error_reporting(E_ALL); ini_set('display_errors','0');
 set_exception_handler(function($e){
   if(!headers_sent()) header('Content-Type: application/json; charset=utf-8');
-  echo json_encode(array('ok'=>false,'error'=>'PHP exception: '.$e->getMessage().' (linha '.$e->getLine().')')); exit;
+  /* O detalhe vai só para o log: na tela ele mostraria caminho, SQL e linha. */
+  error_log('[auth] '.$e->getMessage().' ('.basename($e->getFile()).':'.$e->getLine().')');
+  echo json_encode(array('ok'=>false,'error'=>'Erro interno. Tente de novo em instantes.')); exit;
 });
 register_shutdown_function(function(){
   $er=error_get_last();
   if($er && in_array($er['type'], array(E_ERROR,E_PARSE,E_CORE_ERROR,E_COMPILE_ERROR))){
     if(!headers_sent()) header('Content-Type: application/json; charset=utf-8');
-    echo json_encode(array('ok'=>false,'error'=>'PHP fatal: '.$er['message'].' ('.basename($er['file']).':'.$er['line'].')'));
+    error_log('[auth] fatal: '.$er['message'].' ('.basename($er['file']).':'.$er['line'].')');
+    echo json_encode(array('ok'=>false,'error'=>'Erro interno. Tente de novo em instantes.'));
   }
 });
 
 require __DIR__.'/db_config.php';
 // Cookie de sessao protegido (httponly, samesite, secure em https)
 if(session_status() !== PHP_SESSION_ACTIVE){
-  $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
+  /* Atrás do proxy do EasyPanel o PHP não vê o https: vem no X-Forwarded-Proto. */
+  $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+         || strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
   if(PHP_VERSION_ID >= 70300){
     session_set_cookie_params(array('lifetime'=>0,'path'=>'/','httponly'=>true,'secure'=>$secure,'samesite'=>'Lax'));
   } else {
@@ -385,7 +390,15 @@ if($action === 'login'){
   $st = $mysqli->prepare("SELECT * FROM portal_usuarios WHERE username=? LIMIT 1");
   $st->bind_param('s', $u); $st->execute();
   $row = $st->get_result()->fetch_assoc();
-  if(!$row){ registrar_falha($mysqli, $u); fail('Usuário não encontrado.'); }
+  /* Usuário que não existe recebe a mesma resposta de quem existe: sem senha,
+     pede a senha; com senha, "usuário ou senha incorretos". Assim a tela de
+     entrada não serve para descobrir quais usuários existem. */
+  if(!$row){
+    registrar_falha($mysqli, $u);
+    if($p === '') out(array('ok'=>true, 'need_pass'=>true, 'name'=>''));
+    usleep(300000);
+    fail('Usuário ou senha incorretos.');
+  }
 
   /* Ja tem autenticador: entra so com o codigo (sem senha).
      Se a pessoa escolheu digitar a senha ("Entrar com senha"), ela é
@@ -393,17 +406,25 @@ if($action === 'login'){
   if(!empty($row['totp_secret'])){
     if($p !== '' && !password_verify($p, $row['senha_hash'])){
       registrar_falha($mysqli, $u);
-      fail('Senha incorreta.');
+      fail('Usuário ou senha incorretos.');
+    }
+    /* Entrar só com o código continua valendo, mas com limite por usuário
+       gravado no banco (não por sessão): 5 códigos errados por esse caminho
+       travam o caminho sem senha por 15 min. Com a senha, segue normal. */
+    if($p === ''){
+      $mins2 = bloqueio_restante($mysqli, '2fa:'.$u);
+      if($mins2 > 0) fail("Muitos códigos errados. Entre com a senha ou tente em $mins2 min.");
     }
     $_SESSION['pre2fa_uid'] = intval($row['id']);
+    $_SESSION['pre2fa_sem_senha'] = ($p === '') ? $u : '';
     unset($_SESSION['enroll_uid'], $_SESSION['enroll_secret'], $_SESSION['enroll_backup'], $_SESSION['uid']);
     limpar_falha($mysqli, $u);
     out(array('ok'=>true, 'need2fa'=>true, 'name'=>$row['name']));
   }
 
   /* Primeiro acesso (sem autenticador): a senha e exigida UMA vez, para cadastrar o app com seguranca */
-  if($p === ''){ out(array('ok'=>true, 'need_pass'=>true, 'name'=>$row['name'])); }
-  if(!password_verify($p, $row['senha_hash'])){ registrar_falha($mysqli, $u); fail('Senha incorreta.'); }
+  if($p === ''){ out(array('ok'=>true, 'need_pass'=>true, 'name'=>'')); }
+  if(!password_verify($p, $row['senha_hash'])){ registrar_falha($mysqli, $u); fail('Usuário ou senha incorretos.'); }
   limpar_falha($mysqli, $u);
 
   if(empty($row['totp_secret'])){
@@ -442,6 +463,7 @@ if($action === 'login_2fa'){
     $bj = json_encode($_SESSION['enroll_backup']);
     $st = $mysqli->prepare("UPDATE portal_usuarios SET totp_secret=?, totp_backup=? WHERE id=?");
     $st->bind_param('ssi', $secret, $bj, $uid); $st->execute();
+    session_regenerate_id(true);
     $_SESSION['uid'] = $uid;
     unset($_SESSION['enroll_uid'], $_SESSION['enroll_secret'], $_SESSION['enroll_backup']);
     $urow = fetchUserById($mysqli,$uid); logar_acesso($mysqli,$urow);
@@ -452,12 +474,27 @@ if($action === 'login_2fa'){
     $uid = intval($_SESSION['pre2fa_uid']);
     $row = fetchUserById($mysqli, $uid);
     if(!$row) fail('Sessão expirada. Entre novamente.');
+    $semSenha = (string)($_SESSION['pre2fa_sem_senha'] ?? '');
+    if($semSenha !== ''){
+      $mins2 = bloqueio_restante($mysqli, '2fa:'.$semSenha);
+      if($mins2 > 0){
+        unset($_SESSION['pre2fa_uid'], $_SESSION['pre2fa_sem_senha'], $_SESSION['fa_tries']);
+        fail("Muitos códigos errados. Entre com a senha ou tente em $mins2 min.");
+      }
+    }
     $ok = totp_verify($row['totp_secret'], $code);
     if(!$ok) $ok = consumeBackup($mysqli, $row, $code);
-    if(!$ok){ $_SESSION['fa_tries']++; fail('Código inválido.'); }
+    if(!$ok){
+      $_SESSION['fa_tries']++;
+      if($semSenha !== '') registrar_falha($mysqli, '2fa:'.$semSenha);
+      usleep(300000);
+      fail('Código inválido.');
+    }
+    if($semSenha !== '') limpar_falha($mysqli, '2fa:'.$semSenha);
     $_SESSION['fa_tries']=0;
+    session_regenerate_id(true);
     $_SESSION['uid'] = $uid;
-    unset($_SESSION['pre2fa_uid']);
+    unset($_SESSION['pre2fa_uid'], $_SESSION['pre2fa_sem_senha']);
     logar_acesso($mysqli,$row);
     out(array('ok'=>true, 'user'=>userObj($row)));
   }

@@ -60,7 +60,10 @@ function portal_db(){
     $detalhe = 'Falha ao conectar ao banco ['.$m->connect_errno.']: '.$m->connect_error
              .' | host='.$host.' user='.$user.' db='.$name
              .' | config.php '.(file_exists($cfg)?'encontrado':'NAO encontrado');
-    echo json_encode(array('ok'=>false, 'error'=>$detalhe, 'erro'=>$detalhe));
+    /* Host, usuário e nome do banco vão só para o log, não para o navegador. */
+    error_log('[db_config] '.$detalhe);
+    $publico = 'Sem conexão com o banco de dados. Tente de novo em instantes.';
+    echo json_encode(array('ok'=>false, 'error'=>$publico, 'erro'=>$publico));
     exit;
   }
   $m->set_charset('utf8mb4');

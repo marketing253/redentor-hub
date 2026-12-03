@@ -52,10 +52,14 @@ if (!$valido) {
   /* tvi_http devolve o corpo bruto — serve para binário sem mudança.
      O Referer ajuda: alguns veículos servem a imagem só quando o pedido
      parece vir da própria página deles. */
-  $bin = function_exists('tvi_http')
-    ? tvi_http($url, array('timeout' => 12,
+  /* Só endereço público (tvi_http_publico, comum.php), até 8 MB, e só
+     resposta que o servidor declara como imagem. */
+  $res = function_exists('tvi_http_publico')
+    ? tvi_http_publico($url, array('timeout' => 12, 'detalhe' => true, 'max_bytes' => 8 * 1024 * 1024,
         'headers' => array('Referer: ' . $esquema_ref)))
     : null;
+  $bin = ($res && $res['codigo'] >= 200 && $res['codigo'] < 300 && preg_match('#^image/#i', (string)$res['tipo']))
+    ? $res['corpo'] : null;
 
   if ($bin === null || $bin === '') {
     /* Falhou agora: se houver cópia velha, ela serve. Uma imagem de ontem

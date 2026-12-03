@@ -219,6 +219,14 @@ function souAdmin(mysqli $db): ?array {
 }
 
 /* ---------- modo cron ---------- */
+/* Pela URL (?cron=1) só com a chave de cron_secrets.php ('backup_hub', ou a
+   'lembrete_backup'): sem isso qualquer um disparava backup e a limpeza dos antigos. */
+if (!$CLI && isset($_GET['cron'])) {
+    $sec = @include __DIR__ . '/cron_secrets.php';
+    $sec = is_array($sec) ? $sec : [];
+    $chave = (string)($sec['backup_hub'] ?? ($sec['lembrete_backup'] ?? ''));
+    if ($chave === '' || !hash_equals($chave, (string)($_GET['k'] ?? ''))) { http_response_code(403); exit("Acesso negado.\n"); }
+}
 if ($CLI || isset($_GET['cron'])) {
     $ag = agendamento($db);
     $forcar = in_array('--agora', $argv ?? [], true) || isset($_GET['agora']);

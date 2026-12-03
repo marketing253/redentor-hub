@@ -81,7 +81,10 @@ if(!tokenOk($mysqli, $__u, $__t)) fail('Sessão inválida. Faça logout e login 
 
 if($action === 'subscribe'){
   $sub = isset($body['subscription']) ? $body['subscription'] : null;
-  $user = isset($body['username']) ? trim($body['username']) : '';
+  /* Sempre em nome de quem provou a sessão (token): antes valia o username do
+     corpo, e dava para assinar o próprio navegador como outra pessoa e passar a
+     receber os avisos dela. */
+  $user = $__u;
   if(!$sub || !$user || empty($sub['endpoint'])) fail('Dados incompletos.');
   $ep = $sub['endpoint'];
   $p256dh = isset($sub['keys']['p256dh']) ? $sub['keys']['p256dh'] : '';
@@ -98,11 +101,16 @@ if($action === 'subscribe'){
 if($action === 'send'){
   $user = isset($body['username']) ? trim($body['username']) : '';
   if(!$user) fail('Username obrigatório.');
+  /* Aviso de pessoa para pessoa (chat, convite) continua, mas o link só pode
+     ser deste site (caminho começando com uma barra) e os textos têm limite:
+     um aviso não pode levar para um site de fora. */
+  $urlAviso = isset($body['url']) ? (string)$body['url'] : '/';
+  if(!preg_match('#^/(?![/\])#', $urlAviso)) $urlAviso = '/';
   $payload = json_encode(array(
-    'title' => isset($body['title'])?$body['title']:'Redentor Hub',
-    'body'  => isset($body['body'])?$body['body']:'Nova notificação',
-    'tag'   => isset($body['tag'])?$body['tag']:'hub-'.time(),
-    'url'   => isset($body['url'])?$body['url']:'/',
+    'title' => mb_substr(isset($body['title'])?(string)$body['title']:'Redentor Hub', 0, 80, 'UTF-8'),
+    'body'  => mb_substr(isset($body['body'])?(string)$body['body']:'Nova notificação', 0, 300, 'UTF-8'),
+    'tag'   => mb_substr(isset($body['tag'])?(string)$body['tag']:'hub-'.time(), 0, 60, 'UTF-8'),
+    'url'   => $urlAviso,
     'icon'  => '/icon-192.png'
   ), JSON_UNESCAPED_UNICODE);
   $st = $mysqli->prepare("SELECT endpoint, p256dh, auth_key FROM portal_push_subs WHERE username=?");

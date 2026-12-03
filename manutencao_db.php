@@ -75,6 +75,9 @@ if ($a === 'diagnostico') {
 }
 
 if ($a === 'padronizar') {
+    /* Altera tabelas: só por POST. Por GET, um link de outro site clicado por um
+       admin logado bastava para disparar (o cookie vai junto com SameSite=Lax). */
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') out(['ok' => false, 'erro' => 'Use POST.']);
     /* Segurança: tira um backup antes de mexer na estrutura. */
     $backup = 'não gerado';
     try {

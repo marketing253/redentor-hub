@@ -16,7 +16,7 @@ $SALAS = array(
 );
 $k = isset($_GET['k']) ? $_GET['k'] : '';
 $sala = isset($_GET['sala']) ? strtolower(trim($_GET['sala'])) : '';
-if(!hash_equals($CHAVE, $k) || !isset($SALAS[$sala])){ http_response_code(403); die('Acesso negado.'); }
+if($CHAVE === '' || !hash_equals($CHAVE, $k) || !isset($SALAS[$sala])){ http_response_code(403); die('Acesso negado.'); }
 
 if(isset($_GET['json'])){
   header('Content-Type: application/json; charset=utf-8');

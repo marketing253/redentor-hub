@@ -40,6 +40,102 @@ if(!function_exists('tvi_limpar')){
   }
 }
 
+/* ── Só endereço público ──────────────────────────────────────
+   Quem busca um endereço que vem de fora (imagem de notícia, feed, planilha)
+   não pode virar porta para a rede interna da VPS: banco, n8n, painel do
+   EasyPanel. Olhar só o texto do host não basta (nome de serviço Docker, IP
+   em decimal, DNS que aponta para 10.x, redirecionamento). Aqui o host é
+   resolvido e TODOS os IPs precisam ser públicos; o IP conferido é o que o
+   cURL usa (CURLOPT_RESOLVE), para o DNS não trocar entre a checagem e a
+   conexão. */
+if(!function_exists('tvi_ip_publico')){
+  function tvi_ip_publico($host){
+    $host = trim((string)$host, '[] ');
+    if($host === '') return null;
+    if(filter_var($host, FILTER_VALIDATE_IP)){
+      $ips = array($host);
+    } else {
+      /* Nome sem ponto é serviço da rede Docker (mysql, n8n...): nunca. */
+      if(!preg_match('/^[a-z0-9.-]+$/i', $host) || strpos($host, '.') === false) return null;
+      $ips = array();
+      $v4 = @gethostbynamel($host);
+      if($v4) $ips = $v4;
+      $v6 = function_exists('dns_get_record') ? @dns_get_record($host, DNS_AAAA) : false;
+      if($v6) foreach($v6 as $x) if(!empty($x['ipv6'])) $ips[] = $x['ipv6'];
+    }
+    if(!$ips) return null;
+    foreach($ips as $ip){
+      if(!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) return null;
+      if(filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)){
+        $n = ip2long($ip);
+        /* 100.64.0.0/10 (rede de operadora) e 192.0.0.0/24 ficam de fora dos filtros do PHP. */
+        if(($n & 0xFFC00000) === (ip2long('100.64.0.0') & 0xFFC00000)) return null;
+        if(($n & 0xFFFFFF00) === ip2long('192.0.0.0')) return null;
+      } else {
+        $l = strtolower($ip);
+        if(strpos($l, '::ffff:') === 0 || preg_match('/^(fc|fd|fe8|fe9|fea|feb)/', $l)) return null;
+      }
+    }
+    return $ips[0];
+  }
+}
+
+/* Busca com cURL só em endereço público, sem seguir redirecionamento sozinho:
+   segue até 3 vezes conferindo cada destino. 'max_bytes' corta resposta grande. */
+if(!function_exists('tvi_http_publico')){
+  function tvi_http_publico($url, $opcoes = array()){
+    $seg    = isset($opcoes['timeout']) ? (int)$opcoes['timeout'] : 10;
+    $cab    = isset($opcoes['headers']) ? (array)$opcoes['headers'] : array();
+    $agente = isset($opcoes['agent']) ? $opcoes['agent']
+      : 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+      . '(KHTML, like Gecko) Chrome/122.0 Safari/537.36 TVIndoorRedentor/1.0';
+    $seguir = !isset($opcoes['follow']) || $opcoes['follow'];
+    $max    = isset($opcoes['max_bytes']) ? (int)$opcoes['max_bytes'] : 20 * 1024 * 1024;
+    $falha  = function($erro, $codigo = 0) use ($opcoes){
+      return !empty($opcoes['detalhe']) ? array('corpo' => '', 'codigo' => $codigo, 'erro' => $erro, 'tipo' => '') : null;
+    };
+    if(!function_exists('curl_init')) return $falha('sem cURL');
+    for($salto = 0; $salto <= 3; $salto++){
+      $p = parse_url($url);
+      $esq = strtolower(isset($p['scheme']) ? $p['scheme'] : '');
+      if(!$p || empty($p['host']) || ($esq !== 'http' && $esq !== 'https')) return $falha('endereço inválido');
+      $ip = tvi_ip_publico($p['host']);
+      if(!$ip) return $falha('endereço não permitido (rede interna)');
+      $porta = isset($p['port']) ? (int)$p['port'] : ($esq === 'https' ? 443 : 80);
+      $corpo = ''; $grande = false;
+      $ch = curl_init($url);
+      $o = array(
+        CURLOPT_TIMEOUT        => $seg,
+        CURLOPT_CONNECTTIMEOUT => min(8, $seg),
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_SSL_VERIFYPEER => 1,
+        CURLOPT_HTTPHEADER     => $cab,
+        CURLOPT_USERAGENT      => $agente,
+        CURLOPT_WRITEFUNCTION  => function($c, $d) use (&$corpo, &$grande, $max){
+          $corpo .= $d;
+          if(strlen($corpo) > $max){ $grande = true; return 0; }
+          return strlen($d);
+        },
+      );
+      if(defined('CURLOPT_PROTOCOLS')) $o[CURLOPT_PROTOCOLS] = CURLPROTO_HTTP | CURLPROTO_HTTPS;
+      if(!filter_var(trim($p['host'], '[]'), FILTER_VALIDATE_IP))
+        $o[CURLOPT_RESOLVE] = array($p['host'].':'.$porta.':'.(strpos($ip, ':') !== false ? '['.$ip.']' : $ip));
+      curl_setopt_array($ch, $o);
+      curl_exec($ch);
+      $codigo = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+      $tipo   = (string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
+      $prox   = (string)curl_getinfo($ch, CURLINFO_REDIRECT_URL);
+      $erro   = curl_error($ch);
+      curl_close($ch);
+      if($grande) return $falha('resposta grande demais', $codigo);
+      if($seguir && $codigo >= 300 && $codigo < 400 && $prox !== ''){ $url = $prox; continue; }
+      if(!empty($opcoes['detalhe'])) return array('corpo' => $corpo, 'codigo' => $codigo, 'erro' => $grande ? 'grande' : (string)$erro, 'tipo' => $tipo);
+      return ($codigo && $codigo < 400) ? $corpo : null;
+    }
+    return $falha('redirecionamentos demais');
+  }
+}
+
 /* ── Busca HTTP ───────────────────────────────────────────────
    Uma implementação, com plano B para servidor sem cURL. Antes eram
    quatro blocos quase iguais espalhados, cada um com um tempo limite
@@ -60,28 +156,14 @@ if(!function_exists('tvi_http')){
       . '(KHTML, like Gecko) Chrome/122.0 Safari/537.36 TVIndoorRedentor/1.0';
     $seguir = !isset($opcoes['follow']) || $opcoes['follow'];
 
-    if(function_exists('curl_init')){
-      $ch = curl_init($url);
-      curl_setopt_array($ch, array(
-        CURLOPT_RETURNTRANSFER => 1,
-        CURLOPT_TIMEOUT        => $seg,
-        CURLOPT_CONNECTTIMEOUT => min(8, $seg),
-        CURLOPT_FOLLOWLOCATION => $seguir,
-        CURLOPT_MAXREDIRS      => 4,
-        CURLOPT_SSL_VERIFYPEER => 1,
-        CURLOPT_HTTPHEADER     => $cab,
-        CURLOPT_USERAGENT      => $agente,
-      ));
-      $corpo  = curl_exec($ch);
-      $codigo = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-      $erro   = curl_error($ch);
-      curl_close($ch);
-
-      if(!empty($opcoes['detalhe'])){
-        return array('corpo' => $corpo, 'codigo' => $codigo, 'erro' => $erro);
-      }
-      return ($codigo && $codigo < 400) ? $corpo : null;
+    /* Toda busca daqui vai para a internet aberta: só endereço público. */
+    if(function_exists('curl_init')) return tvi_http_publico($url, $opcoes);
+    $hostFora = parse_url((string)$url, PHP_URL_HOST);
+    if(!$hostFora || !tvi_ip_publico($hostFora)){
+      return !empty($opcoes['detalhe']) ? array('corpo' => '', 'codigo' => 0, 'erro' => 'endereço não permitido') : null;
     }
+    /* Sem cURL: o stream do PHP não segue redirecionamento (o destino não seria conferido). */
+    $seguir = false;
 
     $ctx = stream_context_create(array('http' => array(
       'timeout'        => $seg,

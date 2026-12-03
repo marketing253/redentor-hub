@@ -39,7 +39,7 @@ $db->set_charset('utf8mb4');
 function esc($s){ global $db; return $db->real_escape_string($s); }
 
 if($action === 'ping'){
-  out(array('ok'=>true,'msg'=>'chat.php respondendo','php'=>PHP_VERSION,'recebido'=>$body));
+  out(array('ok'=>true,'msg'=>'chat.php respondendo'));   /* sem versão do PHP nem eco do pedido */
 }
 
 function tokenOk($db,$u,$t){

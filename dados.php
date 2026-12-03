@@ -63,10 +63,42 @@ function audit($mysqli,$tipo,$detalhe){
   $st->bind_param('issss',$uid,$un,$tipo,$detalhe,$ip); $st->execute();
 }
 
+/* ---------- Quem pode ler/gravar cada chave ----------
+   O portal guarda tudo em chaves (portal_dados). Antes, qualquer logado lia e
+   gravava qualquer uma, inclusive a configuração do portal e o endereço do
+   n8n, que o servidor chama (n8n_send): bastava trocá-lo para receber as
+   agendas e telefones de todos.
+   - Configuração do portal (tela Configurações, que já é só de admin): só
+     admin grava.
+   - Preferência pessoal (tema_<usuário>, fav_user_<usuário>): só a própria pessoa.
+   - n8n_webhook_url: só admin lê.
+   As agendas (agenda_<usuário>) continuam abertas de propósito: os convites
+   de reunião gravam na agenda de quem foi convidado (index.html, agendaAdd). */
+function eu_dados($mysqli){
+  static $c = null;
+  if($c !== null) return $c;
+  $r = $mysqli->query("SELECT username, role FROM portal_usuarios WHERE id=".intval($_SESSION['uid'])." LIMIT 1");
+  $u = $r ? $r->fetch_assoc() : null;
+  $c = array('username' => $u ? strtolower((string)$u['username']) : '', 'admin' => $u && $u['role'] === 'admin');
+  return $c;
+}
+function chave_so_admin_grava($k){
+  return in_array($k, array('portal_aviso','portal_cfg','portal_nome','portal_logo','cards_custom_v1','cards_overrides_v1',
+    'cards_pastas_v1','fontes_dados_v1','n8n_webhook_url','whats_contatos_v1'), true);
+}
+function chave_de_outro($k, $eu){
+  foreach(array('tema_', 'fav_user_') as $pre){
+    if(strpos($k, $pre) === 0) return strtolower(substr($k, strlen($pre))) !== $eu['username'];
+  }
+  return false;
+}
+
 /* ---------- LER um conjunto de dados ---------- */
 if($action === 'get'){
   $key = isset($_GET['key']) ? $_GET['key'] : '';
   if($key === '') fail('Chave nao informada.');
+  $eu = eu_dados($mysqli);
+  if(!$eu['admin'] && ($key === 'n8n_webhook_url' || chave_de_outro($key, $eu))) fail('Sem permissão para esta chave.');
   $stmt = $mysqli->prepare("SELECT valor FROM portal_dados WHERE chave=? LIMIT 1");
   $stmt->bind_param('s', $key);
   $stmt->execute();
@@ -80,6 +112,11 @@ if($action === 'set'){
   $key = isset($body['key'])   ? $body['key']   : '';
   $val = isset($body['value']) ? $body['value'] : '';
   if($key === '') fail('Chave nao informada.');
+  $eu = eu_dados($mysqli);
+  if(!$eu['admin'] && (chave_so_admin_grava($key) || chave_de_outro($key, $eu))){
+    audit($mysqli, 'Bloqueado (dados)', 'Tentou gravar '.$key);
+    fail('Somente administradores podem alterar isto.');
+  }
   /* Agendamento de salas: gravação restrita ao setor de Treinamento (flag salas_editar) ou admin */
   if($key === 'salas_agendamentos_v1'){
     $rme = $mysqli->query("SELECT role, perms_json FROM portal_usuarios WHERE id=".intval($_SESSION['uid'])." LIMIT 1");
@@ -131,6 +168,7 @@ if($action === 'set'){
 
 /* ---------- LISTAR (diagnóstico) ---------- */
 if($action === 'list'){
+  if(!eu_dados($mysqli)['admin']) fail('Apenas administradores.');
   $res = $mysqli->query("SELECT chave, LENGTH(valor) AS tam, atualizado_em FROM portal_dados ORDER BY chave");
   $items = array();
   while($row = $res->fetch_assoc()){

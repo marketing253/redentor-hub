@@ -3,13 +3,21 @@ date_default_timezone_set('America/Sao_Paulo');
 /* ============================================================
    BACKUP AUTOMÁTICO DIÁRIO — Redentor Hub
    Agende no cron da Hostinger (1x por dia):
-   curl -s "https://SEU-SITE/backup_auto.php?k=Rdt2026cron7k9QpX" > /dev/null
+   curl -s "https://SEU-SITE/backup_auto.php?k=CHAVE_lembrete_backup" > /dev/null
    Mantém os últimos 14 backups em /backups/.
    ============================================================ */
-define('CHAVE_CRON', 'Rdt2026cron7k9QpX');
 
 header('Content-Type: text/plain; charset=utf-8');
-if(!isset($_GET['k']) || $_GET['k'] !== CHAVE_CRON){ http_response_code(403); die('Acesso negado.'); }
+/* Chave de cron em cron_secrets.php ('lembrete_backup'), nunca no código. Pela linha de
+   comando (cron do servidor) não precisa de chave; pela URL precisa, e
+   chave vazia nunca vale. */
+$__cronsec = @include __DIR__.'/cron_secrets.php';
+$__cronsec = is_array($__cronsec) ? $__cronsec : array();
+$CHAVE_CRON = (string)($__cronsec['lembrete_backup'] ?? '');
+if(php_sapi_name() !== 'cli'){
+  $__k = isset($_GET['k']) ? (string)$_GET['k'] : '';
+  if($CHAVE_CRON === '' || !hash_equals($CHAVE_CRON, $__k)){ http_response_code(403); header('Content-Type: text/plain; charset=utf-8'); die('Acesso negado.'); }
+}
 
 require __DIR__.'/db_config.php';
 $mysqli = portal_db();

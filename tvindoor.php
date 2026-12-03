@@ -772,32 +772,6 @@ function ip_cliente(){
    A proteção é outra: o código só vale enquanto ninguém o vinculou, e
    quem vincula precisa estar logado no painel. */
 
-/* Diagnóstico do vínculo. Público como o parear, e sem dado sensível:
-   mostra apenas se o aparelho foi encontrado e o que falta para ele
-   receber o endereço. Sem isso, descobrir por que uma TV não vira exige
-   abrir o phpMyAdmin. */
-if($acao === 'parear_diag'){
-  $lista = array();
-  $r = $db->query("SELECT a.aparelho, a.codigo, a.tv_id, a.modelo,
-                          t.nome tv_nome, t.codigo_curto, t.ativo
-                   FROM tvi_aparelhos a LEFT JOIN tvi_tvs t ON t.id = a.tv_id
-                   ORDER BY a.visto_em DESC LIMIT 10");
-  while($r && $x = $r->fetch_assoc()){
-    $lista[] = array(
-      'aparelho' => substr($x['aparelho'], 0, 12).'…',
-      'modelo'   => $x['modelo'],
-      'codigo'   => $x['codigo'],
-      'tv_id'    => $x['tv_id'],
-      'tv_nome'  => $x['tv_nome'],
-      'codigo_curto' => $x['codigo_curto'],
-      'tv_ativo' => $x['ativo'],
-      'vai_abrir' => (!empty($x['tv_id']) && !empty($x['codigo_curto']))
-                     ? tvi_base_url().'/t.php?c='.$x['codigo_curto']
-                     : 'NAO — falta '.(empty($x['tv_id']) ? 'vincular' : 'codigo_curto na TV'),
-    );
-  }
-  out(array('ok'=>true,'base_url'=>tvi_base_url(),'aparelhos'=>$lista));
-}
 
 /* Leitura de configuração. Ficavam definidas depois do primeiro uso —
    e como o PHP executa o arquivo de cima para baixo, a ação app_estado
@@ -1779,6 +1753,65 @@ if(session_status() !== PHP_SESSION_ACTIVE){
   session_start();
 }
 if(empty($_SESSION['uid'])) fail('Sessão expirada. Entre novamente.');
+
+/* Quem pode o quê no painel.
+   - Agenda e lembretes da contabilidade: regra própria (pode_agenda), como antes.
+   - O resto do painel: segue o card do Hub. Administrador sempre; os demais,
+     a não ser que o administrador tenha desligado o TV Indoor para a pessoa.
+   - Ações que mexem nas TVs em si (app instalado nas caixas, mensagem urgente,
+     comandos, token, webhook, apagar mídia, limpar banco): só administrador.
+     Antes bastava estar logado no Hub. */
+function tvi_eu_perms($db){
+  static $c = null;
+  if($c !== null) return $c;
+  $uid = (int)$_SESSION['uid'];
+  $r = $db->query("SELECT role, perms_json FROM portal_usuarios WHERE id=$uid LIMIT 1");
+  $u = ($r && $r->num_rows) ? $r->fetch_assoc() : null;
+  $p = ($u && !empty($u['perms_json'])) ? json_decode($u['perms_json'], true) : array();
+  $c = array('existe' => (bool)$u, 'admin' => $u && $u['role'] === 'admin', 'perms' => is_array($p) ? $p : array());
+  return $c;
+}
+$__eu = tvi_eu_perms($db);
+if(!$__eu['existe']) fail('Sessão expirada. Entre novamente.');
+$__acoesAgenda = array('agenda','agenda_config','agenda_excluir','agenda_salvar','calendario','lembrete_excluir',
+  'lembrete_feito','lembrete_salvar','lembretes','lembretes_email_cfg','lembretes_email_teste');
+$__acoesAdmin = array('app_config','app_forcar','app_publicar','app_reinicio','app_upload','urgente','urgente_encerrar',
+  'webhook_chave','webhook_estado','midia_excluir','banco_limpar','banco_peso','seguranca_zerar','recarregar_todas',
+  'tv_comando','tv_excluir','tv_token','tv_lote','aparelho_excluir','parear_vincular','parear_soltar','parear_diag',
+  'limpar_fantasmas','sessao_liberar','config_salvar','ext_salvar','alerta_email','convite_salvar');
+if(!in_array($acao, $__acoesAgenda, true) && !$__eu['admin']
+   && array_key_exists('tvindoor', $__eu['perms']) && $__eu['perms']['tvindoor'] !== true)
+  fail('Sem acesso ao TV Indoor.');
+if(in_array($acao, $__acoesAdmin, true) && !$__eu['admin'])
+  fail('Só um administrador do Hub pode fazer isso no TV Indoor.');
+
+/* Diagnóstico do vínculo. Era público, mas mostra os códigos curtos das TVs
+   (que viram o token da TV pelo t.php): agora só administrador, depois do portão.
+   mostra apenas se o aparelho foi encontrado e o que falta para ele
+   receber o endereço. Sem isso, descobrir por que uma TV não vira exige
+   abrir o phpMyAdmin. */
+if($acao === 'parear_diag'){
+  $lista = array();
+  $r = $db->query("SELECT a.aparelho, a.codigo, a.tv_id, a.modelo,
+                          t.nome tv_nome, t.codigo_curto, t.ativo
+                   FROM tvi_aparelhos a LEFT JOIN tvi_tvs t ON t.id = a.tv_id
+                   ORDER BY a.visto_em DESC LIMIT 10");
+  while($r && $x = $r->fetch_assoc()){
+    $lista[] = array(
+      'aparelho' => substr($x['aparelho'], 0, 12).'…',
+      'modelo'   => $x['modelo'],
+      'codigo'   => $x['codigo'],
+      'tv_id'    => $x['tv_id'],
+      'tv_nome'  => $x['tv_nome'],
+      'codigo_curto' => $x['codigo_curto'],
+      'tv_ativo' => $x['ativo'],
+      'vai_abrir' => (!empty($x['tv_id']) && !empty($x['codigo_curto']))
+                     ? tvi_base_url().'/t.php?c='.$x['codigo_curto']
+                     : 'NAO — falta '.(empty($x['tv_id']) ? 'vincular' : 'codigo_curto na TV'),
+    );
+  }
+  out(array('ok'=>true,'base_url'=>tvi_base_url(),'aparelhos'=>$lista));
+}
 $usuario = isset($_SESSION['username']) ? $_SESSION['username'] : 'usuario';
 
 /* Diagnóstico de fonte de notícias. Agora depois do portão: é ferramenta

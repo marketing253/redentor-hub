@@ -21,6 +21,7 @@ register_shutdown_function(function(){
 try {
 
 require __DIR__.'/db_config.php';
+require_once __DIR__.'/comum.php';
 function jfail($m){ header('Content-Type: application/json; charset=utf-8'); echo json_encode(array('ok'=>false,'error'=>$m), JSON_UNESCAPED_UNICODE); exit; }
 
 $sistema = isset($_GET['sistema']) ? preg_replace('/[^a-z0-9_\-]/','', strtolower($_GET['sistema'])) : '';
@@ -61,16 +62,11 @@ if(!$refresh && file_exists($cacheFile) && (time()-filemtime($cacheFile)) < 300)
   $csv = file_get_contents($cacheFile);
 }
 if($csv === null){
-  $ch = curl_init($url);
-  curl_setopt_array($ch, array(
-    CURLOPT_RETURNTRANSFER=>true, CURLOPT_FOLLOWLOCATION=>true, CURLOPT_MAXREDIRS=>5,
-    CURLOPT_TIMEOUT=>20, CURLOPT_SSL_VERIFYPEER=>true,
-    CURLOPT_USERAGENT=>'RedentorHub/1.0'
-  ));
-  $csv = curl_exec($ch);
-  $http = intval(curl_getinfo($ch, CURLINFO_HTTP_CODE));
-  $err = curl_error($ch);
-  curl_close($ch);
+  /* Só endereço público, conferido a cada redirecionamento (comum.php). */
+  $rp = tvi_http_publico($url, array('timeout' => 20, 'detalhe' => true, 'agent' => 'RedentorHub/1.0', 'max_bytes' => 10 * 1024 * 1024));
+  $csv = $rp['corpo'] !== '' ? $rp['corpo'] : false;
+  $http = intval($rp['codigo']);
+  $err = $rp['erro'];
   if($csv === false || $http < 200 || $http >= 300){
     /* se falhou mas há cache velho, serve o velho */
     if(file_exists($cacheFile)){ $csv = file_get_contents($cacheFile); }

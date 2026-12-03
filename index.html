@@ -3058,7 +3058,7 @@ async function dbPadronizar(){
   var bt=document.getElementById('dbPadBtn'), msg=document.getElementById('dbMsg');
   bt.disabled=true; bt.textContent='Convertendo…'; msg.textContent='Fazendo backup antes de mexer…';
   try{
-    var r=await fetch('manutencao_db.php?a=padronizar',{cache:'no-store'});
+    var r=await fetch('manutencao_db.php?a=padronizar',{method:'POST',cache:'no-store'});
     var j=await r.json();
     if(!j.ok && (!j.convertidas||!j.convertidas.length)) throw new Error((j.erros&&j.erros[0])||j.erro||'falhou');
     portalToast('\uD83D\uDD27 '+(j.convertidas||[]).length+' tabela(s) padronizada(s).');
