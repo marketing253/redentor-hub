@@ -46,6 +46,7 @@ class SgiErro extends Exception {}
 function sgi_erro($m){ throw new SgiErro($m); }
 require_once __DIR__.'/sgi_extras.php';
 require_once __DIR__.'/sgi_chat.php';
+require_once __DIR__.'/sgi_app.php';
 
 /* ══════════════ BANCO ══════════════ */
 
@@ -3557,11 +3558,15 @@ if(!defined('SGI_TESTE')){
       $json(array('ok'=>false, 'erro'=>'PHP: '.$e['message'].' (linha '.$e['line'].')'));
   });
 
-  require __DIR__.'/db_config.php';
-  $cx = portal_db();
-  if(!$cx) $json(array('ok'=>false, 'erro'=>'Sem conexão com o banco.'));
-  $cx->set_charset('utf8mb4');
-  $db = new SgiDb($cx);
+  /* Servidor local de teste (testes/servidor_local.php) entrega um SQLite. */
+  if(isset($GLOBALS['sgi_dev_pdo'])) $db = new SgiDb($GLOBALS['sgi_dev_pdo']);
+  else {
+    require __DIR__.'/db_config.php';
+    $cx = portal_db();
+    if(!$cx) $json(array('ok'=>false, 'erro'=>'Sem conexão com o banco.'));
+    $cx->set_charset('utf8mb4');
+    $db = new SgiDb($cx);
+  }
 
   try {
     sgi_estrutura($db);
@@ -3599,6 +3604,20 @@ if(!defined('SGI_TESTE')){
       $veio = (string)($_GET['chave'] ?? ($_SERVER['HTTP_X_CRON_CHAVE'] ?? ''));
       if($chave === '' || !hash_equals($chave, $veio)){ http_response_code(403); $json(array('ok'=>false, 'erro'=>'Chave inválida.')); }
       $json(array('ok'=>true) + sgi_avisos_rodar($db));
+    }
+
+    /* App de avisos do PC (sgi_app.php): chave própria no cabeçalho, sem cookie. */
+    if($acao === 'app_entrar' || $acao === 'app_sair' || isset($_SERVER['HTTP_X_SGI_APP'])){
+      if($_SERVER['REQUEST_METHOD'] !== 'POST') $json(array('ok'=>false, 'erro'=>'Use POST.'));
+      $j = json_decode(file_get_contents('php://input'), true);
+      $corpo = is_array($j) ? $j : array();
+      if($acao === 'app_entrar') $json(array('ok'=>true) + sgi_app_entrar($db, $corpo, substr((string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45)));
+      $chave = (string)($_SERVER['HTTP_X_SGI_APP'] ?? '');
+      if($acao === 'app_sair'){ sgi_app_sair($db, $chave); $json(array('ok'=>true)); }
+      if(!sgi_app_pode($acao)) $json(array('ok'=>false, 'erro'=>'O app não faz isso.'));
+      $uid = sgi_app_usuario($db, $chave);
+      if(!$uid){ http_response_code(401); $json(array('ok'=>false, 'erro'=>'Entre novamente no app.', 'sessao'=>false)); }
+      $json(array('ok'=>true) + sgi_executar($db, $uid, $acao, $corpo, array()));
     }
 
     if(session_status() !== PHP_SESSION_ACTIVE){
