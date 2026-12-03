@@ -877,9 +877,27 @@ function sgi_boas_vindas(SgiDb $db, $uid){
   if(function_exists('sgi_app_revogar')) sgi_app_revogar($db, (int)$u['id']);
   $link = sgi_url_base().'/apps/sgi.html?redefinir='.$tk;
   $nome = $u['name'] ?: $u['username'];
-  $texto = "Olá, $nome. Seja bem-vindo(a) ao SGI Redentor!\n\nSeu usuário: {$u['username']} (você também entra pelo e-mail).\nPara entrar, crie a sua senha no link abaixo:\n$link\n\nO link vale por ".SGI_BOAS_VINDAS_DIAS." dias e só pode ser usado uma vez.";
-  $html = sgi_email_molde($nome, 'Seja bem-vindo(a) ao SGI Redentor! Seu usuário é '.$u['username'].' (você também entra pelo e-mail). Para começar, clique no botão e crie a sua senha.',
-    'Criar minha senha', $link, 'O link vale por '.SGI_BOAS_VINDAS_DIAS.' dias e só pode ser usado uma vez. Se você não esperava este e-mail, ignore.');
+  $site = sgi_url_base().'/apps/sgi.html';
+  $texto = "Olá, $nome. Seja bem-vindo(a) ao SGI Redentor!\n\n"
+    ."Seu login: {$u['username']} (ou o seu e-mail)\n"
+    ."Sua senha: crie no link aqui abaixo\n$link\n\n"
+    ."No link, escolha uma senha com pelo menos 6 caracteres, digite de novo e clique em Salvar senha.\n"
+    ."Nas próximas vezes, entre em $site com o seu login e a senha que você criou.\n"
+    ."Esqueceu a senha? Na tela de entrada, clique em \"Esqueci minha senha\".\n\n"
+    ."O link vale por ".SGI_BOAS_VINDAS_DIAS." dias e só pode ser usado uma vez.";
+  $h = function($x){ return htmlspecialchars($x, ENT_QUOTES, 'UTF-8'); };
+  $f = 'font-family:Segoe UI,Arial,sans-serif;';
+  $lista = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>'
+    .'<td bgcolor="#f4f6f9" style="background:#f4f6f9;border-left:4px solid #D9A93F;padding:14px 16px;'.$f.'font-size:15px;line-height:24px;color:#1f2937">'
+    .'Seu login: <b style="font-size:17px;color:#3B4192">'.$h($u['username']).'</b><br>'
+    .'<span style="font-size:13px;color:#6b7280">(você também pode entrar com o seu e-mail)</span><br>'
+    .'Sua senha: <b>crie no botão aqui abaixo</b> &#8595;</td></tr></table>';
+  $extra = '<p style="margin:18px 0 0;'.$f.'font-size:14px;line-height:21px;color:#1f2937">'
+    .'No botão, escolha uma senha com pelo menos 6 caracteres, digite de novo e clique em <b>Salvar senha</b>. Pronto, você já entra.<br><br>'
+    .'Nas próximas vezes, entre em <a href="'.$h($site).'" style="color:#3B4192">'.$h(preg_replace('#^https?://#', '', $site)).'</a> com o seu login e a senha que você criou. '
+    .'Esqueceu a senha? Na tela de entrada, clique em <b>Esqueci minha senha</b>.</p>';
+  $html = sgi_email_molde($nome, 'Seja bem-vindo(a) ao SGI Redentor! Estes são os seus dados de acesso:',
+    'Criar minha senha', $link, 'O link vale por '.SGI_BOAS_VINDAS_DIAS.' dias e só pode ser usado uma vez. Se você não esperava este e-mail, ignore.', $lista, $extra);
   list($ok, $erro) = sgi_mandar_email($u['email'], 'Bem-vindo(a) ao SGI Redentor: crie sua senha', $texto, $html);
   if(!$ok){
     $db->q("UPDATE sgi_usuarios SET senha_hash=?, senha_token=NULL, senha_token_em=NULL WHERE id=?", array(password_hash(SGI_SENHA_INICIAL, PASSWORD_DEFAULT), (int)$u['id']));
