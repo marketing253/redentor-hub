@@ -1022,6 +1022,31 @@ sgi_esqueci_senha($db, array('login'=>$rus));
 confere('conta inativa não recebe link', count($GLOBALS['sgi_emails']) === $n0);
 $db->q("UPDATE sgi_usuarios SET ativo=1 WHERE id=?", array($rid));
 
+echo "App de avisos do PC (chave)\n";
+$db->q("UPDATE sgi_usuarios SET senha_hash=?, trocar_senha=0, ativo=1 WHERE id=2", array(password_hash('ana.app9', PASSWORD_DEFAULT)));
+$er = function($f){ try { $f(); return null; } catch(SgiErro $e){ return $e->getMessage(); } };
+confere('app com senha errada não ganha chave', $er(function() use ($db){ sgi_app_entrar($db, array('login'=>'ana', 'senha'=>'errada'), '1'); }) !== null);
+$ap = sgi_app_entrar($db, array('login'=>'ana', 'senha'=>'ana.app9', 'aparelho'=>'PC-TESTE'), '1');
+confere('app ganha chave de 64 letras', preg_match('/^[0-9a-f]{64}$/', $ap['chave']) && (int)$ap['user']['id'] === 2);
+confere('no banco fica só o hash da chave', $db->valor("SELECT hash FROM sgi_app_chaves WHERE usuario_id=2") === hash('sha256', $ap['chave'])
+  && $db->valor("SELECT aparelho FROM sgi_app_chaves WHERE usuario_id=2") === 'PC-TESTE');
+confere('chave leva ao dono', sgi_app_usuario($db, $ap['chave']) === 2);
+confere('chave errada não vale', sgi_app_usuario($db, str_repeat('a', 64)) === 0 && sgi_app_usuario($db, 'x') === 0);
+confere('app só lê o painel', sgi_app_pode('painel') && !sgi_app_pode('doc_excluir') && !sgi_app_pode('usuario_salvar'));
+$pa = api(sgi_app_usuario($db, $ap['chave']), 'painel');
+confere('painel pela chave traz as pendências do sino', isset($pa['minhas']['aprovar'], $pa['minhas']['ciencia'], $pa['minhas']['registros']));
+$db->q("UPDATE sgi_usuarios SET ativo=0 WHERE id=2");
+confere('conta desativada perde a chave', sgi_app_usuario($db, $ap['chave']) === 0);
+$db->q("UPDATE sgi_usuarios SET ativo=1 WHERE id=2");
+$db->q("UPDATE sgi_app_chaves SET usado_em=? WHERE usuario_id=2", array(date('Y-m-d H:i:s', time() - 61 * 86400)));
+confere('chave parada há mais de 60 dias venceu', sgi_app_usuario($db, $ap['chave']) === 0 && !(int)$db->valor("SELECT COUNT(*) FROM sgi_app_chaves WHERE usuario_id=2"));
+$ap = sgi_app_entrar($db, array('login'=>'ana', 'senha'=>'ana.app9'), '1');
+sgi_app_sair($db, $ap['chave']);
+confere('sair apaga a chave', sgi_app_usuario($db, $ap['chave']) === 0);
+$db->q("UPDATE sgi_usuarios SET trocar_senha=1 WHERE id=2");
+confere('com senha provisória o app manda criar a senha no navegador', strpos((string)$er(function() use ($db){ sgi_app_entrar($db, array('login'=>'ana', 'senha'=>'ana.app9'), '1'); }), 'navegador') !== false);
+$db->q("UPDATE sgi_usuarios SET trocar_senha=0 WHERE id=2");
+
 echo "Avisos por e-mail: Documentos\n";
 $db->q("UPDATE sgi_usuarios SET email_ok=NULL");
 $db->q("UPDATE sgi_usuarios SET email='nove@x.com', email_ok=? WHERE id=9", array(sgi_agora()));

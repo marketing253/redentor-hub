@@ -31,3 +31,6 @@ Thumbs.db
 
 # Testes rodam na máquina de quem desenvolve, não no servidor.
 testes/
+
+# App de avisos do PC (código em sgi-avisos/): não roda no servidor.
+sgi-avisos/

@@ -1,0 +1,55 @@
+# SGI Avisos (app para PC)
+
+App da bandeja do Windows que avisa, com notificação do Windows, as pendências do
+SGI Redentor: documentos para elaborar, dar consenso, aprovar ou dar ciência,
+convites de reunião da Agenda, auditorias, calibrações e demais registros, ações
+e RNCs. São as mesmas pendências do sino do painel.
+
+## Como usar
+
+1. Rode `Instalar-SGI-Avisos-1.0.0.exe`. Não precisa de administrador nem de instalar
+   mais nada: usa o .NET Framework 4, que já vem no Windows 10 e 11.
+2. Entre com o mesmo usuário (ou e-mail) e senha do SGI.
+3. O ícone do sino fica perto do relógio (às vezes dentro da setinha `^`). O número
+   mostra quantas pendências você tem; fica vermelho quando alguma venceu.
+
+- Consulta o SGI a cada minuto. Cada pendência nova vira uma notificação; clicar
+  na notificação (ou dar dois cliques no ícone) abre o SGI no navegador.
+- Ao ligar o PC, mostra um resumo do que está com você.
+- Botão direito no ícone: lista das pendências, Verificar agora, Iniciar com o
+  Windows, Sair da conta, Fechar.
+- Desinstalar: Configurações > Aplicativos > SGI Avisos.
+
+## Como funciona
+
+- O app não guarda a senha. Ao entrar, o `sgi.php` (ação `app_entrar`) devolve uma
+  **chave do app**. Ela fica no PC protegida pelo Windows (só o mesmo usuário do
+  Windows consegue abrir) e no banco fica só o hash (tabela `sgi_app_chaves`, criada
+  sozinha). Código em `sgi_app.php`.
+- Com a chave, o app só consegue ler o painel (`painel` e `eu`). Ela deixa de valer
+  depois de 60 dias sem uso, se a conta for desativada ou em "Sair da conta".
+- Arquivos no PC: programa em `%LOCALAPPDATA%\Programs\SGI Avisos`, configuração e
+  registro dos avisos (`avisos.log`) em `%APPDATA%\SGI Avisos`.
+
+## Gerar o instalador
+
+```powershell
+powershell -ExecutionPolicy Bypass -File sgi-avisos\build.ps1
+```
+
+Sai em `sgi-avisos\dist\`. Para mudar a versão, troque `Versao` em `SgiAvisos.cs` e
+`AssemblyVersion` em `Setup.cs` (o build confere se são iguais).
+
+Instalação sem perguntas: `Instalar-SGI-Avisos-1.0.0.exe /s`. Outro servidor (testes):
+`--servidor=http://127.0.0.1:8090`.
+
+## Testar no PC, sem o servidor
+
+```powershell
+php testes/servidor_local.php semente      # banco SQLite de teste
+php -S 127.0.0.1:8090 testes/servidor_local.php
+php testes/servidor_local.php nova         # cria uma reunião nova: o app avisa
+```
+
+Usuários de teste: `maria` / `maria.local1` e `admin` / `admin.local1`.
+O PHP precisa das extensões `pdo_sqlite`, `mbstring` e `fileinfo`.

@@ -34,3 +34,7 @@ app/*.apk
 .DS_Store
 Thumbs.db
 *.log
+
+# Saída do build do app de avisos do PC.
+sgi-avisos/obj/
+sgi-avisos/dist/
