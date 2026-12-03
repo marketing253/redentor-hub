@@ -4002,7 +4002,7 @@ function campoReg(prefixo, k, c, v){
   var id = prefixo+k, lab = '<span>'+esc(c[0])+'</span>';
   if(c[1] === 'longo') return '<label class="campo" style="grid-column:1/-1">'+lab+'<textarea id="'+id+'">'+esc(v)+'</textarea></label>';
   if(c[1] === 'escolha' || c[1] === 'escala') return '<label class="campo">'+lab+'<select id="'+id+'">'+opcoes(opsDe(c[2]), v == null ? '' : v, 'Escolha…')+'</select></label>';
-  if(c[1] === 'numero') return '<label class="campo">'+lab+'<input type="number" step="any" min="0" id="'+id+'" value="'+esc(v)+'"></label>';
+  if(c[1] === 'numero') return '<label class="campo">'+lab+'<input type="number" step="any" min="0" id="'+id+'" value="'+esc(v == null && c[2] != null ? c[2] : v)+'"></label>';
   if(c[1] === 'data') return '<label class="campo">'+lab+'<input type="date" id="'+id+'" value="'+esc(v)+'"></label>';
   if(c[1] === 'hora') return '<label class="campo">'+lab+'<input type="time" id="'+id+'" value="'+esc(v)+'"></label>';
   if(c[1] === 'pessoas') return '<div class="campo" style="grid-column:1/-1"><span>'+esc(c[0])+' <small class="mudo">(a reunião entra na agenda de cada um)</small></span>'+caixaPessoas(id, v || [])+'</div>';
@@ -4052,7 +4052,7 @@ function formReg(mod, r){
       executar(b, api('reg_salvar', {id:r.id || 0, modulo:mod, empresa_id:val('rgEmp'), titulo:val('rgTit'), responsavel_id:val('rgResp'),
         processo:val('rgProc'), data_ref:val('rgData'), dados:lerCampos('rgC_', def.campos),
         repetir:$('rgRep') ? val('rgRep') : '', repetir_ate:$('rgRepAte') ? val('rgRepAte') : ''}), function(x){
-          fecharModal(); avisar(x.numero ? 'Cadastrado como '+x.numero+(x.repetidos ? ' e mais '+x.repetidos+' data'+(x.repetidos > 1 ? 's' : '') : '')+'.' : 'Salvo.'); atualizaReg(mod); abrirReg(x.id); });
+          fecharModal(); avisar(x.numero ? 'Cadastrado como '+x.numero+(x.repetidos ? ' e mais '+x.repetidos+' data'+(x.repetidos > 1 ? 's' : '') : '')+(x.modulo && x.modulo !== mod ? ', no módulo '+S.mods[x.modulo].titulo : '')+'.' : 'Salvo.'); atualizaReg(mod); abrirReg(x.id); });
     }}]);
   $('modalF').querySelector('.modal').style.maxWidth = '760px';
   ligarBuscas(); ligarNovaSala();
@@ -4070,6 +4070,8 @@ function desenharReg(res){
     '<span class="placa">'+esc(r.numero)+'</span><h2>'+esc(r.titulo)+'</h2><div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">'+
     seloReg(mod, r.status)+seloSit(r.situacao)+(def.matriz ? seloNivel(r.nivel, r.nota) : '')+(def.nota && r.nota != null ? '<span class="selo s-rascunho">nota '+numBR(r.nota, 1)+'</span>' : '')+'</div>';
   var h = '', bt = '';
+  var realizar = mod === 'aud' && (r.status === 'planejada' || r.status === 'execucao') && (+r.responsavel_id === +S.eu.id || podeReg(mod, 'status'));
+  if(realizar) bt += '<button class="btn sm pri" id="rgRealizar">Realizar auditoria</button>';
   if(podeReg(mod, 'status')) (def.fluxo[r.status] || []).forEach(function(s){ bt += '<button class="btn sm" data-para="'+s+'">'+esc(def.status[s])+'</button>'; });
   if(podeReg(mod, 'cadastrar')) bt += '<button class="btn sm" id="rgEdit">Editar dados</button>';
   if(podeReg(mod, 'excluir')) bt += '<button class="btn sm perigo" id="rgExc">Excluir</button>';
@@ -4081,8 +4083,8 @@ function desenharReg(res){
   h += '<div class="cartao"><h3>'+esc(it.titulo)+' <small>'+res.itens.length+'</small></h3>'+
     (podeReg(mod, 'itens') ? '<button class="btn sm pri" id="rgItem" style="margin-bottom:12px">'+esc(it.botao)+'</button>' : '')+
     (res.itens.length ? res.itens.map(function(i){
-      var cls = i.dados.classe ? it.campos.classe[2][i.dados.classe] : '';
-      return '<div class="reg-it"><div class="l1"><b class="num">'+dt(i.data)+'</b>'+(cls ? '<span class="selo s-'+(/^nc/.test(i.dados.classe) ? 'vencida' : i.dados.classe === 'conforme' ? 'concluida' : 'pendente')+'">'+esc(cls)+'</span>' : '')+
+      var cls = i.tipo === 'realizacao' ? '' : i.dados.classe ? it.campos.classe[2][i.dados.classe] : '';
+      return '<div class="reg-it"><div class="l1"><b class="num">'+dt(i.data)+'</b>'+(i.tipo === 'realizacao' ? '<span class="selo s-concluida">Auditoria realizada</span>' : '')+(cls ? '<span class="selo s-'+(/^nc/.test(i.dados.classe) ? 'vencida' : i.dados.classe === 'conforme' ? 'concluida' : 'pendente')+'">'+esc(cls)+'</span>' : '')+
         (i.nota != null ? (def.matriz ? seloNivel(nivelDe(+i.nota), i.nota) : '<span class="selo s-rascunho">nota '+numBR(i.nota, 1)+'</span>') : '')+
         (i.dados.resultado ? '<span class="selo s-'+(i.dados.resultado === 'aprovado' ? 'concluida' : 'vencida')+'">'+(i.dados.resultado === 'aprovado' ? 'Aprovado' : 'Reprovado')+'</span>' : '')+
         '<span class="mudo peq" style="margin-left:auto">'+esc(i.usuario)+'</span></div>'+
@@ -4091,7 +4093,7 @@ function desenharReg(res){
           return '<dt>'+esc(it.campos[k][0])+'</dt><dd>'+esc(rotOp(it.campos[k], i.dados[k]))+'</dd>'; }).join('')+'</dl>'+
         (i.anexos || []).map(function(a){ return '<a class="anexo" target="_blank" rel="noopener" href="'+API+'?action=baixar&tipo=anexo&id='+a.id+'">'+IC('file')+' '+esc(a.nome_original)+' <span class="mudo">'+kb(a.bytes)+'</span></a>'; }).join('')+
         (i.oc ? '<div class="peq" style="margin-top:6px">Ocorrência <a href="#" onclick="abrirOc('+i.oc_id+');return false"><b>'+esc(i.oc.numero)+'</b></a> · '+esc(S.L.status[i.oc.status] || i.oc.status)+'</div>'
-          : (it.abre_oc && podeReg(mod, 'abrir_oc') && pode('nc.nova') && i.dados.classe !== 'conforme' ? '<button class="btn sm" style="margin-top:6px" data-oc="'+i.id+'">Abrir ocorrência</button>' : ''))+'</div>';
+          : (it.abre_oc && i.tipo !== 'realizacao' && podeReg(mod, 'abrir_oc') && pode('nc.nova') && i.dados.classe !== 'conforme' ? '<button class="btn sm" style="margin-top:6px" data-oc="'+i.id+'">Abrir ocorrência</button>' : ''))+'</div>';
     }).join('') : '<div class="mudo">Nada registrado ainda.</div>')+'</div>';
   h += '<div class="cartao"><h3>Histórico</h3><div class="hist">'+res.historico.map(function(x){ return '<div class="h"><b>'+esc(x.usuario)+'</b> <span class="mudo">'+dth(x.em)+'</span><div class="texto">'+esc(x.texto)+'</div></div>'; }).join('')+'</div></div>';
   $('gavCorpo').innerHTML = h;
@@ -4111,6 +4113,21 @@ function desenharReg(res){
     };
   });
   if($('rgEdit')) $('rgEdit').onclick = function(){ formReg(mod, r); };
+  if($('rgRealizar')) $('rgRealizar').onclick = function(){
+    modal('Realizar auditoria · '+r.numero,
+      '<label class="campo"><span>Data em que foi auditada</span><input type="date" id="raData" value="'+esc(r.data_ref && r.data_ref <= S.hoje ? r.data_ref : S.hoje)+'" max="'+esc(S.hoje)+'"></label>'+
+      '<label class="campo"><span>Evidência / resumo do que foi auditado</span><textarea id="raTxt"></textarea></label>'+
+      '<label class="campo"><span>Anexo (opcional)</span><input type="file" id="raArq" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx"></label>'+
+      '<p class="mudo peq" style="margin:0">Ao salvar, a auditoria fica Concluída e sai das pendências.</p>',
+      [{t:'Cancelar', fn:fecharModal}, {t:'Salvar', cls:'pri', fn:function(b){
+        var arq = $('raArq').files[0], corpo = {id:r.id, data:val('raData'), texto:val('raTxt')};
+        if(arq){
+          if(arq.size > 25*1048576){ avisar('Arquivo acima de 25 MB.', true); return; }
+          var fd = new FormData(); Object.keys(corpo).forEach(function(k){ fd.append(k, corpo[k]); }); fd.append('arquivo', arq); corpo = fd;
+        }
+        executar(b, api('reg_aud_realizar', corpo), function(){ fecharModal(); avisar('Auditoria realizada.'); abrirReg(r.id); atualizaReg(mod); if(typeof sinoAtualizar === 'function') sinoAtualizar(); });
+      }}]);
+  };
   if($('rgExc')) $('rgExc').onclick = function(){
     modal('Excluir '+r.numero, '<p style="margin-top:0">Apaga o registro e tudo o que foi lançado nele. Não dá para desfazer.</p><label class="campo"><span>Para confirmar, digite '+esc(r.numero)+'</span><input type="text" id="rgConf" autocomplete="off"></label>',
       [{t:'Cancelar', fn:fecharModal}, {t:'Excluir', cls:'perigo', fn:function(bb){ executar(bb, api('reg_excluir', {id:r.id, confirmar:val('rgConf')}), function(){ fecharModal(); fecharGaveta(); avisar('Excluído.'); atualizaReg(mod); }); }}]);
@@ -4129,7 +4146,7 @@ function formItemReg(r, depois){
     Object.keys(it.campos).map(function(k){ return campoReg('riC_', k, it.campos[k], ini[k]); }).join('')+'</div>'+
     (it.notas ? '<p class="mudo peq" style="margin:0 0 12px">Notas de 0 a 10. A nota final é a média: 7 ou mais sugere homologar, de 5 a 7 homologar com restrição, abaixo de 5 bloquear.</p>' : '')+
     '<label class="campo"><span>'+esc(it.texto)+'</span><textarea id="riTxt"></textarea></label>'+
-    (it.anexo ? '<label class="campo"><span>Certificado (opcional)</span><input type="file" id="riArq" accept=".pdf,.jpg,.jpeg,.png"></label>' : ''),
+    (it.anexo ? '<label class="campo"><span>'+esc(typeof it.anexo === 'string' ? it.anexo : 'Certificado (opcional)')+'</span><input type="file" id="riArq" accept=".pdf,.jpg,.jpeg,.png"></label>' : ''),
     [{t:'Cancelar', fn:fecharModal}, {t:'Salvar', cls:'pri', fn:function(b){
       var dados = lerCampos('riC_', it.campos), arq = $('riArq') && $('riArq').files[0];
       var corpo;

@@ -941,6 +941,35 @@ confere('reunião passada não vira pendência', count($avisosAgd(3, 'Reunião q
 api(2, 'reg_salvar', array('modulo'=>'aud', 'empresa_id'=>$A, 'titulo'=>'Auditoria do almoxarifado', 'data_ref'=>date('Y-m-d', strtotime('-2 days')), 'responsavel_id'=>3));
 confere('demais módulos continuam com pendência vencida', count(array_filter(api(3, 'painel', array())['minhas']['registros'], function($x){ return $x['titulo'] === 'Auditoria do almoxarifado'; })) === 1);
 
+echo "Auditoria marcada pela Agenda e realizada pelo responsável\n";
+$minhasAud = function($uid, $tit){ return array_values(array_filter(api($uid, 'painel', array())['minhas']['registros'], function($x) use ($tit){ return $x['titulo'] === $tit; })); };
+$pa = api(2, 'reg_salvar', array('modulo'=>'agd', 'empresa_id'=>$A, 'titulo'=>'Auditoria da garagem', 'data_ref'=>$anoA.'-03-15', 'responsavel_id'=>3,
+  'dados'=>array('tipo'=>'Auditoria interna', 'hora_ini'=>'08:00', 'local'=>'Garagem', 'pessoas'=>array(3), 'pauta'=>'ISO 9001 item 8.5')));
+$ra = $db->linha("SELECT * FROM sgi_reg WHERE id=?", array($pa['id']));
+$da = json_decode($ra['dados'], true);
+confere('auditoria marcada na Agenda vai para Auditorias', $pa['modulo'] === 'aud' && $ra['modulo'] === 'aud' && strpos($ra['numero'], 'AUD-') === 0 && $ra['status'] === 'planejada');
+confere('pauta, horário e equipe passam para a auditoria', $da['tipo'] === 'Interna' && strpos($da['escopo'], '8.5') !== false && strpos($da['escopo'], 'Garagem') !== false && $da['equipe'] && $da['avisar'] === 15);
+confere('aparece na lista do módulo Auditorias', in_array($pa['id'], array_map('intval', array_column(api(3, 'reg_lista', array('modulo'=>'aud'))['itens'], 'id')), true));
+confere('auditoria pela Agenda não repete', erro(2, 'reg_salvar', array('modulo'=>'agd', 'empresa_id'=>$A, 'titulo'=>'x', 'data_ref'=>$anoA.'-01-01', 'repetir'=>'mensal', 'dados'=>array('tipo'=>'Auditoria externa'))) !== null);
+$db->inserir('sgi_reg', array('modulo'=>'agd', 'numero'=>'AGD-1999-001', 'empresa_id'=>$A, 'titulo'=>'Auditoria antiga na agenda', 'responsavel_id'=>3, 'status'=>'agendada',
+  'data_ref'=>$anoA.'-05-05', 'dados'=>json_encode(array('tipo'=>'Auditoria externa', 'pauta'=>'Certificação'), JSON_UNESCAPED_UNICODE), 'criado_por'=>2, 'criado_em'=>sgi_agora(), 'atualizado_em'=>sgi_agora()));
+$lAud = array_values(array_filter(api(3, 'reg_lista', array('modulo'=>'aud'))['itens'], function($x){ return $x['titulo'] === 'Auditoria antiga na agenda'; }));
+confere('auditoria que já estava na Agenda é movida', count($lAud) === 1 && $lAud[0]['dados']['tipo'] === 'Externa (certificação)' && $lAud[0]['status'] === 'planejada');
+api(2, 'reg_salvar', array('modulo'=>'aud', 'empresa_id'=>$A, 'titulo'=>'Aud aviso 15', 'data_ref'=>date('Y-m-d', strtotime('+20 days')), 'responsavel_id'=>3));
+$a30 = api(2, 'reg_salvar', array('modulo'=>'aud', 'empresa_id'=>$A, 'titulo'=>'Aud aviso 30', 'data_ref'=>date('Y-m-d', strtotime('+20 days')), 'responsavel_id'=>3, 'dados'=>array('avisar'=>'30')));
+api(2, 'reg_salvar', array('modulo'=>'aud', 'empresa_id'=>$A, 'titulo'=>'Aud aviso perto', 'data_ref'=>date('Y-m-d', strtotime('+10 days')), 'responsavel_id'=>3));
+confere('padrão de 15 dias: a 20 dias ainda não avisa', count($minhasAud(3, 'Aud aviso 15')) === 0);
+confere('a 10 dias já avisa', count($minhasAud(3, 'Aud aviso perto')) === 1);
+confere('avisar 30 dias muda o prazo do aviso', count($minhasAud(3, 'Aud aviso 30')) === 1);
+confere('data no futuro barrada ao realizar', erro(3, 'reg_aud_realizar', array('id'=>$a30['id'], 'data'=>date('Y-m-d', strtotime('+1 day')), 'texto'=>'x')) !== null);
+confere('evidência obrigatória ao realizar', erro(3, 'reg_aud_realizar', array('id'=>$a30['id'], 'data'=>date('Y-m-d'))) !== null);
+api(3, 'reg_aud_realizar', array('id'=>$a30['id'], 'data'=>date('Y-m-d', strtotime('-1 day')), 'texto'=>'Checklist conferido, sem desvios.'));
+$det = api(3, 'reg_detalhe', array('id'=>$a30['id']));
+confere('responsável realiza: concluída com a data informada', $det['registro']['status'] === 'concluida' && $det['registro']['dados']['realizada_em'] === date('Y-m-d', strtotime('-1 day'))
+  && $det['itens'][0]['tipo'] === 'realizacao' && $det['itens'][0]['data'] === date('Y-m-d', strtotime('-1 day')));
+confere('realizada sai das pendências', count($minhasAud(3, 'Aud aviso 30')) === 0);
+confere('não realiza duas vezes', erro(3, 'reg_aud_realizar', array('id'=>$a30['id'], 'data'=>date('Y-m-d'), 'texto'=>'x')) !== null);
+
 echo "Observações do indicador\n";
 $cObs = date('Y-m', strtotime('first day of last month'));
 $o1 = api(3, 'ind_obs_salvar', array('indicador'=>$ip, 'competencia'=>$cObs, 'empresa_id'=>$A, 'texto'=>'7 atendimentos, 1 condução inadequada.'));

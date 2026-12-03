@@ -74,6 +74,7 @@ function sgi_mods_def(){
       'data_ref'=>'Data prevista', 'resp'=>'Auditor líder',
       'campos'=>array(
         'tipo'=>array('Tipo', 'escolha', array('Interna', 'Externa (certificação)', 'De fornecedor', 'De processo')),
+        'avisar'=>array('Avisar quantos dias antes', 'numero', 15),
         'normas'=>array('Normas', 'texto'),
         'equipe'=>array('Equipe de auditores', 'texto'),
         'auditados'=>array('Auditados', 'texto'),
@@ -86,7 +87,7 @@ function sgi_mods_def(){
             'observacao'=>'Observação', 'oportunidade'=>'Oportunidade de melhoria', 'conforme'=>'Conforme')),
           'requisito'=>array('Requisito / item da norma', 'texto'),
           'evidencia'=>array('Evidência', 'longo')),
-        'texto'=>'Descrição', 'abre_oc'=>true)),
+        'texto'=>'Descrição', 'data'=>'Data da constatação', 'anexo'=>'Anexo (opcional)', 'abre_oc'=>true)),
 
     'cal' => array('titulo'=>'Calibração', 'singular'=>'instrumento', 'prefixo'=>'INS',
       'sub'=>'Instrumentos de medição, calibrações e vencimentos',
@@ -233,8 +234,43 @@ function sgi_reg_situacao($r, $def){
   if($r['modulo'] === 'aud' && $r['status'] !== 'planejada') return null;
   if($r['modulo'] === 'agd' && $r['status'] !== 'agendada') return null;
   if($r['data_ref'] < $hoje) return 'vencido';
-  if($r['data_ref'] <= date('Y-m-d', strtotime('+30 days'))) return 'vencendo';
+  if($r['data_ref'] <= date('Y-m-d', strtotime('+'.sgi_reg_aviso_dias($r).' days'))) return 'vencendo';
   return 'em_dia';
+}
+/* Quantos dias antes da data o registro entra nas pendências (e no aviso
+   diário). Auditoria: o campo "Avisar quantos dias antes" (padrão 15). */
+function sgi_reg_aviso_dias($r){
+  if(($r['modulo'] ?? '') !== 'aud') return 30;
+  $d = is_array($r['dados'] ?? null) ? $r['dados'] : (json_decode((string)($r['dados'] ?? ''), true) ?: array());
+  return isset($d['avisar']) && $d['avisar'] !== '' ? max(0, min(365, (int)$d['avisar'])) : 15;
+}
+/* Agenda → Auditorias: o que foi marcado na Agenda com o tipo "Auditoria"
+   vira registro do módulo Auditorias (é lá que o responsável realiza). */
+function sgi_agd_para_aud(SgiDb $db, $d){
+  $n = sgi_nomes($db);
+  $equipe = array();
+  foreach((array)($d['pessoas'] ?? array()) as $u) if(isset($n[(int)$u])) $equipe[] = $n[(int)$u];
+  if(!empty($d['participantes'])) $equipe[] = $d['participantes'];
+  $hi = $d['hora_ini'] ?? ''; $hf = $d['hora_fim'] ?? ''; $lo = $d['local'] ?? '';
+  $quando = trim(($hi ? 'Horário: '.$hi.($hf ? ' às '.$hf : '') : '').($lo ? ($hi ? ' · ' : '').'Local: '.$lo : ''));
+  $escopo = trim((string)($d['pauta'] ?? '')."\n".$quando);
+  return array('tipo'=>stripos((string)($d['tipo'] ?? ''), 'extern') !== false ? 'Externa (certificação)' : 'Interna', 'avisar'=>15,
+    'normas'=>null, 'equipe'=>$equipe ? mb_substr(implode(', ', $equipe), 0, 300, 'UTF-8') : null, 'auditados'=>null,
+    'escopo'=>$escopo !== '' ? mb_substr($escopo, 0, 4000, 'UTF-8') : null, 'conclusao'=>null);
+}
+/* Move as auditorias que já estavam na Agenda (sem ata registrada). */
+function sgi_agd_mover_auditorias(SgiDb $db){
+  $st = array('agendada'=>'planejada', 'adiada'=>'planejada', 'realizada'=>'concluida', 'cancelada'=>'cancelada');
+  $def = sgi_reg_def('aud');
+  foreach($db->q("SELECT * FROM sgi_reg WHERE modulo='agd' AND dados LIKE ?", array('%"tipo":"Auditoria%')) as $r){
+    if($db->valor("SELECT id FROM sgi_reg_itens WHERE reg_id=? LIMIT 1", array((int)$r['id']))) continue;
+    $d = json_decode($r['dados'] ?: '{}', true) ?: array();
+    if(stripos((string)($d['tipo'] ?? ''), 'Auditoria') !== 0) continue;
+    $num = sgi_reg_numero($db, $def);
+    $db->atualizar('sgi_reg', array('modulo'=>'aud', 'numero'=>$num, 'status'=>$st[$r['status']] ?? 'planejada',
+      'dados'=>json_encode(sgi_agd_para_aud($db, $d), JSON_UNESCAPED_UNICODE), 'atualizado_em'=>sgi_agora()), $r['id']);
+    sgi_hist($db, 'reg', $r['id'], null, 'Cadastrada na Agenda como '.$r['numero'].' e movida para Auditorias como '.$num.'.');
+  }
 }
 
 function sgi_reg_def($mod){
@@ -376,6 +412,7 @@ function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
     $mod = (string)($b['modulo'] ?? ''); $def = sgi_reg_def($mod);
     sgi_exige_modulo($me, $mod);
     if(!empty($me['nivel_id']) && !sgi_pode($me, $mod.'._modulo')) sgi_erro('Sem acesso ao módulo.');
+    if($mod === 'aud' || $mod === 'agd') sgi_agd_mover_auditorias($db);
     list($in, $p) = sgi_in($me['empresas']);
     $w = array("modulo=?", "empresa_id IN $in"); array_unshift($p, $mod);
     if(!empty($b['empresa'])){ $w[] = 'empresa_id=?'; $p[] = (int)$b['empresa']; }
@@ -428,6 +465,13 @@ function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
     if(!$emp) sgi_erro('Escolha a empresa.');
     sgi_empresa_ok($me, $emp);
     $dados = sgi_reg_limpar($db, $def['campos'], (array)($b['dados'] ?? array()));
+    if(!$id && $mod === 'agd' && stripos((string)$dados['tipo'], 'Auditoria') === 0){
+      if(!empty($b['repetir'])) sgi_erro('Auditoria não se repete: cadastre uma data de cada vez.');
+      $mod = 'aud'; $def = sgi_reg_def('aud');
+      sgi_exige_modulo($me, 'aud'); sgi_reg_perm($me, 'aud', 'cadastrar');
+      $dados = sgi_agd_para_aud($db, $dados);
+    }
+    if($mod === 'aud') $dados['avisar'] = $dados['avisar'] === null ? 15 : (int)min(365, $dados['avisar']);
     $c = array('empresa_id'=>$emp,
       'titulo'=>sgi_txt($b, 'titulo', 200, true, $mod === 'forn' ? 'razão social' : ($mod === 'cal' ? 'nome do instrumento' : 'título')),
       'responsavel_id'=>sgi_usuario_valido($db, $b['responsavel_id'] ?? null),
@@ -478,7 +522,7 @@ function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
       }
       $db->fim();
     } catch(Exception $e){ $db->desfaz(); throw $e; }
-    return array('id'=>$novo, 'numero'=>$primeiro, 'repetidos'=>count($datas));
+    return array('id'=>$novo, 'numero'=>$primeiro, 'repetidos'=>count($datas), 'modulo'=>$mod);
   }
 
   case 'reg_status': {
@@ -500,7 +544,7 @@ function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
     if($r['modulo'] === 'aud' && $r['status'] === 'planejada') sgi_erro('Inicie a auditoria (Em execução) antes de registrar constatações.');
     $dados = sgi_reg_limpar($db, $it['campos'], (array)($b['dados'] ?? array()));
     $texto = sgi_txt($b, 'texto', 4000, $r['modulo'] === 'aud', $it['texto']);
-    $data = sgi_data($b, 'data', !empty($it['data']), $it['data'] ?? 'data') ?: sgi_hoje();
+    $data = sgi_data($b, 'data', !empty($it['data']) && $r['modulo'] !== 'aud', $it['data'] ?? 'data') ?: sgi_hoje();
     if($data > sgi_hoje()) sgi_erro('A data não pode ser no futuro.');
     $nota = null;
     foreach($it['campos'] as $k => $c) if(($c[1] === 'escolha' || $c[1] === 'escala') && $dados[$k] === null && $k !== 'classe') sgi_erro('Preencha: '.$c[0].'.');
@@ -549,6 +593,30 @@ function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
     return array('id'=>$iid, 'nota'=>$nota);
   }
 
+  /* Realizar a auditoria: o auditor líder (ou quem muda a situação) informa a
+     data em que foi auditada, a evidência e o anexo; ela fica Concluída. */
+  case 'reg_aud_realizar': {
+    $r = sgi_reg_carregar($db, $me, $b['id'] ?? 0, 'aud');
+    if((int)$r['responsavel_id'] !== (int)$me['id']) sgi_reg_perm($me, 'aud', 'status');
+    if(!in_array($r['status'], array('planejada','execucao'), true)) sgi_erro('Esta auditoria não está planejada nem em execução.');
+    $data = sgi_data($b, 'data', true, 'data em que foi auditada');
+    if($data > sgi_hoje()) sgi_erro('A data não pode ser no futuro.');
+    $texto = sgi_txt($b, 'texto', 4000, true, 'evidência');
+    $tem = !empty($arquivos['arquivo']) && ($arquivos['arquivo']['error'] ?? 4) !== 4;
+    $f = $tem ? sgi_guardar_arquivo($arquivos['arquivo']) : null;
+    $db->inicio();
+    try {
+      $iid = $db->inserir('sgi_reg_itens', array('reg_id'=>(int)$r['id'], 'tipo'=>'realizacao', 'data'=>$data, 'nota'=>null,
+        'texto'=>$texto, 'dados'=>'{}', 'usuario_id'=>$me['id'], 'em'=>sgi_agora()));
+      if($f) $db->inserir('sgi_anexos', $f + array('ref_tipo'=>'reg_item', 'ref_id'=>$iid, 'enviado_por'=>$me['id'], 'enviado_em'=>sgi_agora()));
+      $rd = json_decode($r['dados'] ?: '{}', true) ?: array(); $rd['realizada_em'] = $data;
+      $db->atualizar('sgi_reg', array('status'=>'concluida', 'dados'=>json_encode($rd, JSON_UNESCAPED_UNICODE), 'atualizado_em'=>sgi_agora()), $r['id']);
+      sgi_hist($db, 'reg', $r['id'], $me, 'Auditoria realizada em '.date('d/m/Y', strtotime($data)).($f ? ', com anexo' : '').'. Situação: Concluída.');
+      $db->fim();
+    } catch(Exception $e){ $db->desfaz(); throw $e; }
+    return array('id'=>$iid);
+  }
+
   /* Abre uma ocorrência (NC ou melhoria) a partir de uma constatação,
      reavaliação ou avaliação, e liga as duas. */
   case 'reg_abrir_oc': {
@@ -579,6 +647,7 @@ function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
      Auditorias, as auditorias com data prevista no ano. */
   case 'reg_agenda': {
     sgi_exige_modulo($me, 'agd');
+    sgi_agd_mover_auditorias($db);
     $ano = (int)($b['ano'] ?? date('Y'));
     if($ano < 2000 || $ano > 2100) sgi_erro('Ano inválido.');
     $ids = $me['empresas'];
@@ -651,14 +720,14 @@ function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
 function sgi_reg_pendencias(SgiDb $db, $me){
   $out = array(); $def = sgi_mods_def();
   list($in, $p) = sgi_in($me['empresas']);
-  $lim = date('Y-m-d', strtotime('+30 days'));
-  foreach($db->q("SELECT id, modulo, numero, titulo, status, data_ref FROM sgi_reg WHERE responsavel_id=? AND empresa_id IN $in
+  $lim = date('Y-m-d', strtotime('+365 days'));
+  foreach($db->q("SELECT id, modulo, numero, titulo, status, data_ref, dados FROM sgi_reg WHERE responsavel_id=? AND empresa_id IN $in
                   AND data_ref IS NOT NULL AND data_ref <= ? ORDER BY data_ref", array_merge(array($me['id']), $p, array($lim))) as $r){
     if(!isset($def[$r['modulo']]) || $r['modulo'] === 'agd') continue;
     if(!empty($me['mods_off']) && in_array($r['modulo'], $me['mods_off'], true)) continue;
     if(!sgi_pode_modulo($me, $r['modulo'])) continue;
     $r['situacao'] = sgi_reg_situacao($r, $def[$r['modulo']]);
-    if(!$r['situacao']) continue;
+    if(!$r['situacao'] || $r['situacao'] === 'em_dia') continue;
     $acao = array('aud'=>'Realizar auditoria', 'cal'=>'Calibrar', 'risco'=>'Reavaliar risco', 'oport'=>'Revisar oportunidade', 'forn'=>'Avaliar fornecedor', 'agd'=>'Reunião')[$r['modulo']];
     $out[] = array('id'=>(int)$r['id'], 'modulo'=>$r['modulo'], 'numero'=>$r['numero'], 'titulo'=>$r['titulo'], 'acao'=>$acao, 'prazo'=>$r['data_ref']);
   }
