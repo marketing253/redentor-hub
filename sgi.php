@@ -36,7 +36,7 @@ date_default_timezone_set('America/Sao_Paulo');
    (testes/sgi_teste.php).
    ============================================================ */
 
-define('SGI_SCHEMA', 25);
+define('SGI_SCHEMA', 26);
 /* Senha de primeiro acesso (e de quando o gestor reseta). Quem entra com
    ela é obrigado a criar a própria senha antes de continuar. */
 define('SGI_SENHA_INICIAL', '12345678');
@@ -520,6 +520,12 @@ function sgi_estrutura(SgiDb $db){
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
   try { $db->ddl("ALTER TABLE sgi_email_fila ADD COLUMN canal VARCHAR(20) NULL"); } catch(Throwable $e){}
   try { $db->ddl("ALTER TABLE sgi_usuarios ADD COLUMN novidade_vista INT NULL"); } catch(Throwable $e){}
+  /* Esquema 26: novidade por módulo e a lista do que já foi feito. */
+  try { $db->ddl("ALTER TABLE sgi_novidades ADD COLUMN modulo VARCHAR(20) NULL"); } catch(Throwable $e){}
+  if($db->valor("SELECT valor FROM sgi_config WHERE chave='novidades_iniciais'") === null){
+    if(!(int)$db->valor("SELECT COUNT(*) FROM sgi_novidades")) sgi_novidades_iniciais($db);
+    $db->q("INSERT INTO sgi_config (chave, valor) VALUES ('novidades_iniciais', '1')");
+  }
   /* Convites da Agenda só para reuniões marcadas daqui para frente
      (não sai e-mail das reuniões que já existiam). */
   if($db->valor("SELECT valor FROM sgi_config WHERE chave='avisos_agd_desde'") === null)
@@ -2954,15 +2960,15 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
   /* ── Novidades do sistema ── */
   case 'novidades_lista': {
     $l = array();
-    foreach($db->q("SELECT n.id, n.titulo, n.texto, n.empresas, n.em, n.emails, u.name por_nome FROM sgi_novidades n
-                    LEFT JOIN sgi_usuarios u ON u.id=n.por ORDER BY n.id DESC LIMIT 60") as $n){
+    foreach($db->q("SELECT n.id, n.titulo, n.texto, n.empresas, n.modulo, n.em, n.emails, u.name por_nome FROM sgi_novidades n
+                    LEFT JOIN sgi_usuarios u ON u.id=n.por ORDER BY n.em DESC, n.id DESC LIMIT 300") as $n){
       if(!sgi_novidade_ve($me, $n)) continue;
-      $n['id'] = (int)$n['id']; $n['emails'] = (int)$n['emails'];
+      $n['id'] = (int)$n['id']; $n['emails'] = (int)$n['emails']; $n['modulo'] = $n['modulo'] ?: 'geral';
       $n['empresas'] = $n['empresas'] ? array_map('intval', (array)json_decode($n['empresas'], true)) : array();
       $l[] = $n;
     }
     return array('novidades'=>$l, 'vista'=>(int)$db->valor("SELECT novidade_vista FROM sgi_usuarios WHERE id=?", array((int)$me['id'])),
-      'pode'=>!empty($me['admin_hub']));
+      'pode'=>!empty($me['admin_hub']), 'modulos'=>sgi_novidade_modulos());
   }
   case 'novidade_vista': {
     $ult = (int)$db->valor("SELECT MAX(id) FROM sgi_novidades");
@@ -2978,7 +2984,9 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     if(mb_strlen($txt, 'UTF-8') > 5000) sgi_erro('Texto: no máximo 5000 caracteres.');
     $validas = array_map('intval', array_column($db->q("SELECT id FROM sgi_empresas"), 'id'));
     $emps = array_values(array_intersect($validas, array_map('intval', (array)($b['empresas'] ?? array()))));
-    $id = $db->inserir('sgi_novidades', array('titulo'=>$tit, 'texto'=>$txt, 'empresas'=>$emps ? json_encode($emps) : null,
+    $mod = (string)($b['modulo'] ?? 'geral');
+    if(!isset(sgi_novidade_modulos()[$mod])) sgi_erro('Escolha o módulo da novidade.');
+    $id = $db->inserir('sgi_novidades', array('titulo'=>$tit, 'texto'=>$txt, 'modulo'=>$mod, 'empresas'=>$emps ? json_encode($emps) : null,
       'por'=>(int)$me['id'], 'em'=>sgi_agora(), 'emails'=>0));
     $n = !empty($b['email']) ? sgi_novidade_emails($db, $id) : 0;
     /* Quem publica já viu. */
@@ -3288,8 +3296,88 @@ function sgi_email_fila_rodar(SgiDb $db, $so = 0, $ja = false){
    Sem empresa marcada: todos veem. Com empresas: só quem tem acesso a
    pelo menos uma delas. O e-mail vai só para quem confirmou o e-mail. */
 function sgi_novidade_ve($me, $n){
+  $mod = (string)($n['modulo'] ?? '');
+  if($mod !== '' && $mod !== 'geral' && empty($me['admin_hub']) && !sgi_pode_modulo($me, $mod)) return false;
   $emps = $n['empresas'] ? array_map('intval', (array)json_decode($n['empresas'], true)) : array();
   return !$emps || !empty($me['admin_hub']) || (bool)array_intersect($emps, (array)$me['empresas']);
+}
+function sgi_novidade_modulos(){ return array('geral'=>'Geral') + sgi_modulos_lista(); }
+
+/* O que já foi feito no SGI até a aba Novidades existir, módulo por módulo.
+   Entra uma vez (tabela vazia); quem já usa o SGI vê só o aviso da aba nova. */
+function sgi_novidades_iniciais(SgiDb $db){
+  $l = array(
+    array('2026-11-26', 'geral', 'SGI Redentor com endereço próprio',
+      "O SGI ganhou endereço e entrada próprios: sgi.redentorhub.com.br.\n\nVocê entra com o seu usuário (ou o seu e-mail) e a senha do SGI. A senha do Hub não vale aqui."),
+    array('2026-11-27', 'geral', 'Barra de módulos no topo',
+      "No alto da tela fica a lista de módulos (Documentos, Indicadores, Não conformidades, Auditorias e os outros).\n\nCada módulo tem a aba Início, com as suas pendências daquele módulo, e a aba Consultas, com tudo o que foi registrado."),
+    array('2026-11-27', 'geral', 'Importação das planilhas do Qualyteam',
+      "Em Configurações > Importar planilhas, o administrador traz do Qualyteam os documentos, os indicadores com os valores de cada mês e as não conformidades.\n\nAssim ninguém precisa redigitar o histórico."),
+    array('2026-11-27', 'geral', 'Níveis de acesso por módulo',
+      "Cada pessoa tem um nível de acesso. O nível diz, módulo por módulo, o que ela pode ver e fazer: registrar, aprovar, excluir, ver pendências dos outros e assim por diante.\n\nQuem cuida dos usuários ajusta em Configurações > Níveis de acesso."),
+    array('2026-11-30', 'geral', 'Início mostra primeiro o que está com você',
+      "A Visão geral abre com \"Com você\": tudo o que depende de você, separado em Vencidos, Até 7 dias, Mais adiante e Sem prazo.\n\nLogo abaixo fica a Situação, com os números gerais. O número só fica colorido quando há atraso."),
+    array('2026-12-01', 'geral', 'Mapa de processos',
+      "Em Visão geral > Mapa de processos aparecem os processos de gestão (em cima), os principais (no meio) e os de apoio (embaixo).\n\nClique num processo para ver a ficha: dono, objetivo, entradas, saídas, recursos, o diagrama anexado e o que está ligado a ele no SGI."),
+    array('2026-12-02', 'geral', 'Sino de pendências',
+      "O sino no alto da tela mostra quantas pendências você tem. Clique nele para ver a lista e ir direto a cada uma.\n\nQuando chega pendência nova, o sino toca um aviso curto. Ao abrir o SGI, aparece um resumo do que está esperando você."),
+    array('2026-12-02', 'geral', 'Espaço no servidor',
+      "Em Configurações > Espaço no servidor dá para ver quanto do disco está em uso, quanto ocupam os arquivos do SGI, as cópias em PDF e o banco de dados."),
+    array('2026-12-03', 'geral', 'Conversas entre colaboradores',
+      "O botão Conversas, no canto de baixo, abre o chat com os colegas que usam o SGI.\n\nO ponto verde mostra quem está online. Os tiques mostram se a mensagem foi entregue e se já foi lida."),
+    array('2026-12-03', 'geral', 'E-mail confirmado e esqueci minha senha',
+      "Ao cadastrar o e-mail, a pessoa recebe um link para confirmar que o e-mail é dela. Só e-mail confirmado recebe os avisos do SGI.\n\nNa tela de entrada, o link \"Esqueci minha senha\" manda um e-mail para criar uma senha nova."),
+    array('2026-12-03', 'geral', 'Avisos no Windows e SGI como aplicativo',
+      "No Chrome ou no Edge, use o ícone de instalar, ao lado do endereço, para o SGI abrir na janela dele, como um programa.\n\nNo menu com o seu nome, clique em \"Avisos no Windows\" e depois em Ativar: as pendências novas aparecem no canto da tela, mesmo com o SGI fechado."),
+    array('2026-12-03', 'geral', 'Primeiro acesso pelo e-mail de boas-vindas',
+      "Quem é cadastrado com e-mail recebe um e-mail de boas-vindas com o usuário dele e um botão para criar a senha. O link vale 7 dias.\n\nQuem não tem e-mail entra com a senha 12345678 e o SGI pede para criar uma senha nova no primeiro acesso."),
+    array('2026-12-03', 'geral', 'Usuário curto para entrar',
+      "Os cadastros novos ganham um usuário curto, só com o primeiro nome (por exemplo: andre). Se o nome já existir, entra o sobrenome (andre.silva).\n\nNo cadastro, o campo \"Usuário para entrar\" se preenche sozinho e pode ser trocado. Também dá para entrar com o e-mail."),
+    array('2026-12-03', 'geral', 'Mais segurança na entrada',
+      "Muitas senhas erradas seguidas do mesmo computador pausam as tentativas por 15 minutos. A conta da pessoa não é trancada.\n\nQuando a senha é trocada ou resetada, o SGI desconecta os aplicativos que estavam abertos com a senha antiga."),
+    array('2026-11-27', 'doc', 'Fluxo do documento: elaboração, consenso e aprovação',
+      "O documento passa por elaboração, consenso e aprovação, e cada pessoa recebe a pendência na vez dela.\n\nO nível de acesso define quem pode consultar, imprimir e baixar cada tipo de documento."),
+    array('2026-12-02', 'doc', 'Cadastro de documento mais simples',
+      "O cadastro do documento pede só o essencial. O número da revisão é livre ao enviar uma revisão nova, e o arquivo da revisão aparece no consenso e na aprovação."),
+    array('2026-12-02', 'doc', 'Word e PowerPoint aparecem na tela',
+      "Arquivos do Word (inclusive o .doc antigo) e do PowerPoint são convertidos em PDF para ver direto na tela, sem baixar.\n\nA consulta mostra só os documentos publicados."),
+    array('2026-12-03', 'doc', 'Avisos de documentos por e-mail',
+      "Quem confirmou o e-mail recebe aviso quando chega um documento para elaborar, avaliar, aprovar ou ler, quando faltam 3 dias para o prazo e quando o prazo passa.\n\nOs avisos da mesma pessoa vão juntos, num e-mail só."),
+    array('2026-11-27', 'ind', 'Gráficos dos indicadores',
+      "Cada indicador mostra o gráfico mês a mês com a meta, com números grandes e fáceis de ler. Os valores aceitam até 6 casas decimais."),
+    array('2026-12-03', 'ind', 'Observações do mês e filtro de período',
+      "Ao lançar o valor do mês, dá para escrever uma observação explicando o resultado.\n\nNo indicador, o filtro de período mostra só os meses que você escolher."),
+    array('2026-11-27', 'nc', 'Detalhe da ocorrência numa janela',
+      "Ao clicar numa não conformidade, reclamação ou melhoria, os detalhes abrem numa janela no centro da tela, sem sair da lista."),
+    array('2026-12-03', 'nc', 'Cadastro da RNC no formato do Qualyteam',
+      "O cadastro da RNC segue o mesmo formato que a equipe já usava no Qualyteam.\n\nNos indicadores, o botão \"Abrir RNC\" cria a não conformidade já com os dados do indicador fora da meta."),
+    array('2026-11-27', 'aud', 'Módulo de Auditorias',
+      "Programa de auditorias, constatações de cada auditoria e não conformidades abertas a partir delas."),
+    array('2026-12-03', 'aud', 'Auditoria marcada na Agenda vai para o módulo',
+      "Quando alguém marca uma auditoria na Agenda, ela aparece também no módulo Auditorias.\n\nO responsável abre a auditoria e clica em \"Realizar auditoria\": informa a data em que foi auditado, a evidência e, se quiser, um anexo."),
+    array('2026-12-03', 'aud', 'Aviso antes da auditoria',
+      "No cadastro da auditoria tem o campo \"Avisar quantos dias antes\" (padrão 15). A partir desse dia, o responsável recebe o aviso todos os dias até realizar.\n\nO Início de Auditorias mostra as próximas auditorias: as suas e, para quem tem permissão, as de todos."),
+    array('2026-11-27', 'cal', 'Módulo de Calibração',
+      "Cadastro dos instrumentos de medição, calibrações feitas e vencimentos. O que está para vencer aparece nas pendências do responsável."),
+    array('2026-11-27', 'risco', 'Módulo de Riscos',
+      "Riscos por processo, com a matriz de probabilidade e impacto e o tratamento de cada risco."),
+    array('2026-11-27', 'oport', 'Módulo de Oportunidades',
+      "Oportunidades de melhoria avaliadas por benefício e viabilidade, e o acompanhamento da implantação."),
+    array('2026-11-27', 'forn', 'Módulo de Fornecedores',
+      "Qualificação, avaliação e bloqueio de fornecedores."),
+    array('2026-12-03', 'agd', 'Agenda com o calendário do ano',
+      "A Agenda mostra as reuniões e auditorias do ano, no modo Ano ou Mês, com as salas de reunião e os participantes escolhidos do cadastro.\n\nA aba Lista mostra todos os compromissos."),
+    array('2026-12-03', 'agd', 'Convite da reunião e Ciente',
+      "Os participantes recebem o convite por e-mail, com o arquivo para pôr no Outlook. Se mudar data, hora ou sala, ou se a reunião for cancelada, chega outro aviso.\n\nNo SGI, o aviso da reunião aparece até a pessoa clicar em Ciente, que fica direto na janela de pendências e no sino."),
+    array('2026-12-03', 'geral', 'Novidades do sistema',
+      "Esta aba reúne tudo o que mudou no SGI, separado por módulo. Ela fica em Visão geral > Novidades e também no menu com o seu nome.\n\nQuando sair uma novidade, ela aparece uma vez ao entrar no SGI. Algumas também chegam por e-mail."),
+  );
+  foreach($l as $x)
+    $db->inserir('sgi_novidades', array('titulo'=>$x[2], 'texto'=>$x[3], 'modulo'=>$x[1], 'empresas'=>null,
+      'por'=>null, 'em'=>$x[0].' 09:00:00', 'emails'=>0));
+  /* Quem já usa o SGI vê só o aviso da aba nova (a última da lista). */
+  $ult = (int)$db->valor("SELECT MAX(id) FROM sgi_novidades");
+  $db->q("UPDATE sgi_usuarios SET novidade_vista=?", array($ult - 1));
 }
 function sgi_novidade_emails(SgiDb $db, $id){
   $n = $db->linha("SELECT * FROM sgi_novidades WHERE id=?", array((int)$id));

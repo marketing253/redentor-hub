@@ -79,6 +79,17 @@ label.campo>span{display:block;font-size:12.5px;font-weight:500;color:var(--txt2
 .barra .busca{flex:1;min-width:180px}
 .barra select{width:auto}
 .chips{display:flex;gap:4px;flex-wrap:wrap}
+/* Novidades do sistema */
+.nov-topo{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px}
+.nov-filtro{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+.nov-filtro .nov-q{opacity:.65;font-weight:400;margin-left:2px}
+.nov-sec h3{display:flex;align-items:center;gap:10px}
+.nov-ic{display:inline-flex;width:30px;height:30px;border-radius:8px;align-items:center;justify-content:center;background:var(--info-bg);color:var(--azul);flex:none}
+.nov-ic svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.nov-item{padding:14px 0 14px 14px;border-left:3px solid var(--ouro-cl);margin:0 0 4px}
+.nov-item + .nov-item{border-top:1px solid var(--borda)}
+.nov-item h4{margin:4px 0 6px;font-size:15px}
+.nov-txt{white-space:pre-wrap;line-height:1.55;font-size:14px}
 .chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--borda2);background:var(--sup);border-radius:8px;padding:6px 12px;cursor:pointer;font-size:13px;font-weight:500;color:var(--txt2);transition:background-color .15s var(--ease),color .15s var(--ease)}
 .chip:hover{color:var(--txt)}
 .chip.on{background:var(--info-bg);border-color:transparent;color:var(--azul)}
@@ -1315,6 +1326,7 @@ var SOLO = true; /* o SGI tem login próprio, mesmo aberto dentro do Hub */
 var ABAS = [
   {k:'painel', t:'Painel', st:'', ic:'<path d="M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z"/>'},
   {k:'processos', t:'Mapa de processos', st:'Processos de gestão, principais e de apoio', ic:'<rect x="3" y="4" width="6" height="5" rx="1"/><rect x="15" y="4" width="6" height="5" rx="1"/><rect x="9" y="15" width="6" height="5" rx="1"/><path d="M9 6.5h6M6 9v3h12V9M12 12v3"/>'},
+  {k:'novidades', t:'Novidades do sistema', st:'O que mudou no SGI, módulo por módulo', ic:'<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>'},
   {k:'nc_inicio', t:'Minhas pendências', st:'O que depende de você em não conformidades', solo:true, ic:'<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>'},
   {k:'doc_inicio', t:'Minhas pendências', st:'Documentos para elaborar, avaliar, aprovar ou ler', solo:true, ic:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>'},
   {k:'ocorrencias', t:'Ocorrências', st:'Não conformidades, reclamações e melhorias', ic:'<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>'},
@@ -1369,7 +1381,7 @@ function irPara(aba){
   if(/^reg_/.test(aba)){ telaReg(aba.slice(4)); return; }
   if(/^(aud|cal|risco|oport|forn)_inicio$/.test(aba)){ telaPendencias(aba.split('_')[0]); return; }
   ({painel:telaPainel, nc_inicio:function(){ telaPendencias('nc'); }, doc_inicio:function(){ telaPendencias('doc'); }, ocorrencias:telaOcorrencias, acoes:telaAcoes, documentos:telaDocumentos,
-    indicadores:telaIndicadores, config:telaConfig, processos:telaProcessos, agenda:telaAgenda})[aba]();
+    indicadores:telaIndicadores, config:telaConfig, processos:telaProcessos, agenda:telaAgenda, novidades:telaNovidades})[aba]();
 }
 function recarregar(){ irPara(S.aba); }
 /* Movimento discreto: quando a tela nova chega (até 3 s depois da troca),
@@ -1417,7 +1429,7 @@ function contarNumeros(raiz){
 
 /* ── Módulos (modo separado): cada um com o seu menu ── */
 var MODULOS = [
-  {k:'geral', t:'Visão geral', abas:[['painel','Início'],['processos','Mapa de processos']]},
+  {k:'geral', t:'Visão geral', abas:[['painel','Início'],['processos','Mapa de processos'],['novidades','Novidades']]},
   {k:'nc', t:'Não conformidades', perm:'nc._modulo', abas:[['nc_inicio','Início'],['ocorrencias','Consultas'],['acoes','Plano de ação']]},
   {k:'doc', t:'Documentos', perm:'doc._modulo', abas:[['doc_inicio','Início'],['documentos','Consultas']]},
   {k:'ind', t:'Indicadores', perm:'ind._modulo', abas:[['indicadores','Indicadores']]},
@@ -1649,40 +1661,62 @@ $('usuPc').onclick = function(){ fecharMenus(); appOferta(true); };
 /* ═════════ Novidades do sistema ═════════
    O administrador publica (pode ir também por e-mail, pela caixa de
    novidades); quem entra vê uma vez as que ainda não tinha visto. */
-$('usuNov').onclick = function(){ fecharMenus(); novidadesTela(); };
+$('usuNov').onclick = function(){ fecharMenus(); irPara('novidades'); };
+function icMod(k){ return (MODULOS.filter(function(m){ return m.k === k; })[0] || MODULOS[0]).ic; }
+/* Uma novidade: data, título e o texto explicado (popup e aba). */
 function novidadeHtml(n, adm){
-  var emps = n.empresas && n.empresas.length ? ' · '+n.empresas.map(function(e){ return esc(empNome(e)); }).join(', ') : '';
-  return '<div class="cartao" style="margin:0 0 10px;padding:14px 16px"><div class="mudo peq">'+dth(n.em)+emps+
+  var emps = n.empresas && n.empresas.length ? ' · só '+n.empresas.map(function(e){ return esc(empNome(e)); }).join(', ') : '';
+  return '<article class="nov-item"><div class="mudo peq">'+dt(n.em)+emps+
       (adm ? ' · '+(n.emails ? 'por e-mail para '+n.emails+' pessoa'+(n.emails > 1 ? 's' : '') : 'sem e-mail')+
         ' · <a href="#" class="novExc" data-id="'+n.id+'">Excluir</a>' : '')+'</div>'+
-    '<h3 style="margin:4px 0 6px">'+esc(n.titulo)+'</h3><div class="texto" style="white-space:pre-wrap">'+esc(n.texto)+'</div></div>';
+    '<h4>'+esc(n.titulo)+'</h4><div class="nov-txt">'+esc(n.texto)+'</div></article>';
 }
-function novidadesTela(){
+/* Aba Novidades: tudo o que mudou no SGI, separado por módulo. */
+function telaNovidades(){
+  var c = $('conteudo'); c.classList.add('carregando');
   api('novidades_lista').then(function(r){
-    var l = r.novidades || [], bts = [{t:'Fechar', fn:fecharModal}];
-    if(r.pode) bts.unshift({t:'+ Nova novidade', cls:'pri', fn:novidadeNova});
-    modal('Novidades do sistema', l.length ? l.map(function(n){ return novidadeHtml(n, r.pode); }).join('')
-      : '<p class="mudo" style="margin:0">Nenhuma novidade publicada ainda.</p>', bts);
-    Array.prototype.forEach.call(document.querySelectorAll('.novExc'), function(a){
-      a.onclick = function(ev){ ev.preventDefault(); if(!confirm('Excluir esta novidade? Ela some para todos.')) return;
-        executar(null, api('novidade_excluir', {id:+a.getAttribute('data-id')}), function(){ avisar('Novidade excluída.'); novidadesTela(); }); };
+    c.classList.remove('carregando');
+    var l = r.novidades || [], M = r.modulos || {};
+    var mods = Object.keys(M).filter(function(k){ return l.some(function(n){ return n.modulo === k; }); });
+    var filtro = mods.indexOf(S.novFiltro) >= 0 ? S.novFiltro : '';
+    var qtd = function(k){ return k ? l.filter(function(n){ return n.modulo === k; }).length : l.length; };
+    var chips = mods.length > 1 ? '<div class="nov-filtro" role="tablist" aria-label="Módulo">'+[''].concat(mods).map(function(k){
+      return '<button type="button" role="tab" class="btn sm'+(filtro === k ? ' pri' : '')+'" aria-selected="'+(filtro === k)+'" data-m="'+k+'">'+
+        esc(k ? M[k] : 'Todos')+' <span class="nov-q">'+qtd(k)+'</span></button>'; }).join('')+'</div>' : '';
+    var secs = (filtro ? [filtro] : mods).map(function(k){
+      var it = l.filter(function(n){ return n.modulo === k; });
+      return '<section class="cartao nov-sec"><h3><span class="nov-ic"><svg viewBox="0 0 24 24">'+icMod(k)+'</svg></span>'+esc(M[k])+
+        ' <small>'+it.length+' novidade'+(it.length > 1 ? 's' : '')+'</small></h3>'+it.map(function(n){ return novidadeHtml(n, r.pode); }).join('')+'</section>';
+    }).join('');
+    c.innerHTML = '<div class="nov-topo"><p class="mudo" style="margin:0">O que mudou no SGI e como usar, módulo por módulo. A mais nova fica em cima.</p>'+
+        (r.pode ? '<button type="button" class="btn pri" id="novNova">+ Nova novidade</button>' : '')+'</div>'+chips+
+      (secs || '<div class="cartao vazio">Nenhuma novidade publicada ainda.</div>');
+    if($('novNova')) $('novNova').onclick = function(){ novidadeNova(M); };
+    Array.prototype.forEach.call(c.querySelectorAll('.nov-filtro button'), function(b){
+      b.onclick = function(){ S.novFiltro = b.getAttribute('data-m'); telaNovidades(); };
     });
-    if(l.length && l[0].id > (r.vista || 0)) api('novidade_vista').catch(function(){});
-  }).catch(falha);
+    Array.prototype.forEach.call(c.querySelectorAll('.novExc'), function(a){
+      a.onclick = function(ev){ ev.preventDefault(); if(!confirm('Excluir esta novidade? Ela some para todos.')) return;
+        executar(null, api('novidade_excluir', {id:+a.getAttribute('data-id')}), function(){ avisar('Novidade excluída.'); telaNovidades(); }); };
+    });
+    if(l.some(function(n){ return n.id > (r.vista || 0); })) api('novidade_vista').catch(function(){});
+  }).catch(function(e){ c.classList.remove('carregando'); c.innerHTML = '<div class="erro-caixa">'+esc(e.message)+'</div>'; });
 }
-function novidadeNova(){
+function novidadeNova(M){
   var emps = S.empresas.filter(function(e){ return +e.ativo; });
-  modal('Nova novidade', '<label class="campo"><span>Título *</span><input type="text" id="nvTit" maxlength="150" placeholder="Ex.: Agora dá para realizar a auditoria pelo SGI"></label>'+
-    '<label class="campo"><span>Texto *</span><textarea id="nvTxt" rows="7" maxlength="5000" placeholder="Conte o que mudou e como usar."></textarea></label>'+
+  modal('Nova novidade', '<label class="campo"><span>Módulo *</span><select id="nvMod">'+Object.keys(M).map(function(k){
+      return '<option value="'+k+'"'+(k === (S.novFiltro || 'geral') ? ' selected' : '')+'>'+esc(M[k])+'</option>'; }).join('')+'</select></label>'+
+    '<label class="campo"><span>Título *</span><input type="text" id="nvTit" maxlength="150" placeholder="Ex.: Agora dá para realizar a auditoria pelo SGI"></label>'+
+    '<label class="campo"><span>Texto *</span><textarea id="nvTxt" rows="7" maxlength="5000" placeholder="Conte o que mudou, onde fica e como usar."></textarea></label>'+
     (emps.length > 1 ? '<div class="campo"><span>Para quem</span><div class="chips">'+emps.map(function(e){
       return '<label class="chip"><input type="checkbox" class="nvEmp" value="'+e.id+'"> '+esc(e.sigla || e.nome)+'</label>'; }).join('')+'</div>'+
       '<p class="mudo peq" style="margin:4px 0 0">Nenhuma marcada: vai para todas as empresas.</p></div>' : '')+
     '<label class="chip" style="margin-top:8px"><input type="checkbox" id="nvMail" checked> Mandar também por e-mail</label>'+
-    '<p class="mudo peq" style="margin:4px 0 0">O e-mail sai pela caixa de novidades, aos poucos, para quem confirmou o e-mail no SGI.</p>',
-    [{t:'Voltar', fn:novidadesTela}, {t:'Publicar', cls:'pri', fn:function(b){
-      executar(b, api('novidade_salvar', {titulo:val('nvTit'), texto:$('nvTxt').value.trim(), email:$('nvMail').checked ? 1 : 0,
+    '<p class="mudo peq" style="margin:4px 0 0">O e-mail sai pela caixa de novidades, aos poucos, para quem confirmou o e-mail no SGI e tem acesso ao módulo.</p>',
+    [{t:'Cancelar', fn:fecharModal}, {t:'Publicar', cls:'pri', fn:function(b){
+      executar(b, api('novidade_salvar', {modulo:$('nvMod').value, titulo:val('nvTit'), texto:$('nvTxt').value.trim(), email:$('nvMail').checked ? 1 : 0,
         empresas:Array.prototype.filter.call(document.querySelectorAll('.nvEmp'), function(x){ return x.checked; }).map(function(x){ return +x.value; })}),
-        function(r){ avisar(r.emails ? 'Novidade publicada. '+r.emails+' e-mail'+(r.emails > 1 ? 's' : '')+' na fila de envio.' : 'Novidade publicada.'); novidadesTela(); });
+        function(r){ fecharModal(); avisar(r.emails ? 'Novidade publicada. '+r.emails+' e-mail'+(r.emails > 1 ? 's' : '')+' na fila de envio.' : 'Novidade publicada.'); irPara('novidades'); });
     }}]);
 }
 /* Ao entrar: mostra uma vez as novidades que a pessoa ainda não viu (até 3). */
@@ -1696,7 +1730,7 @@ function novidadesChecar(){
       if($('modalF').classList.contains('on')){ if(++tenta < 200) setTimeout(mostrar, 1500); return; }
       if(document.body.classList.contains('fora')) return;
       modal(novas.length > 1 ? 'Novidades no SGI' : 'Novidade no SGI', novas.map(function(n){ return novidadeHtml(n); }).join(''),
-        [{t:'Ver todas', fn:novidadesTela}, {t:'Entendi', cls:'pri', fn:fecharModal}]);
+        [{t:'Ver todas', fn:function(){ fecharModal(); irPara('novidades'); }}, {t:'Entendi', cls:'pri', fn:fecharModal}]);
       api('novidade_vista').catch(function(){});
     })();
   }).catch(function(){});
@@ -3640,7 +3674,7 @@ function desenharFila(tentar){
       var b = this; b.disabled = true; b.textContent = 'Testando…';
       api('email_teste', {caixas:1}).then(function(t){
         $('cfTesteRes').innerHTML = '<p class="peq" style="margin:10px 0 0">Teste mandado para <b>'+esc(t.para)+'</b>:</p><ul class="peq" style="margin:4px 0 0">'+
-          t.caixas.map(function(x){ return '<li>'+esc(x.caixa)+': '+(x.ok ? '<b style="color:var(--bom)">enviou</b>' : '<b style="color:var(--ruim)">falhou</b> <span class="mudo">'+esc(x.erro)+'</span>')+'</li>'; }).join('')+
+          t.caixas.map(function(x){ return '<li>'+esc(x.caixa)+': '+(x.ok ? '<b style="color:var(--ok)">enviou</b>' : '<b style="color:var(--ruim)">falhou</b> <span class="mudo">'+esc(x.erro)+'</span>')+'</li>'; }).join('')+
           '</ul><p class="mudo peq" style="margin:4px 0 0">Confira se chegou uma mensagem de cada caixa (olhe também o spam).</p>';
       }).catch(function(e){ $('cfTesteRes').innerHTML = '<div class="erro-caixa">'+esc(e.message)+'</div>'; })
         .then(function(){ b.disabled = false; b.textContent = 'Testar de novo'; });

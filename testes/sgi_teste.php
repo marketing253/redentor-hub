@@ -1344,10 +1344,25 @@ confere('e-mail da novidade escapa o texto e tem o título', strpos($fn3['html']
 sgi_email_fila_rodar($db);
 confere('a fila manda a novidade', (int)$db->valor("SELECT COUNT(*) FROM sgi_email_fila WHERE canal='novidades' AND status='enviado'") === $nv['emails']);
 $l3 = api(3, 'novidades_lista');
-confere('quem ainda não viu tem novidade nova', count($l3['novidades']) === 1 && $l3['novidades'][0]['id'] > $l3['vista'] && !$l3['pode']);
+confere('quem ainda não viu tem novidade nova', $l3['novidades'][0]['id'] === $nv['id'] && $nv['id'] > $l3['vista'] && !$l3['pode']);
+confere('novidade sem módulo fica em Geral', $l3['novidades'][0]['modulo'] === 'geral' && isset($l3['modulos']['aud']));
 api(3, 'novidade_vista');
 $l3 = api(3, 'novidades_lista');
-confere('depois de ver, não conta mais como nova', $l3['vista'] >= $l3['novidades'][0]['id']);
+confere('depois de ver, não conta mais como nova', $l3['vista'] >= $nv['id']);
+/* Lista do que já foi feito, separada por módulo. */
+$ini = $db->q("SELECT modulo, COUNT(*) n FROM sgi_novidades WHERE por IS NULL GROUP BY modulo");
+$iniM = array_column($ini, 'n', 'modulo');
+confere('aba já vem com o que foi feito, em cada módulo', array_sum($iniM) >= 25 && !empty($iniM['geral']) && !empty($iniM['doc']) && !empty($iniM['aud']) && !empty($iniM['agd']));
+confere('lista inicial entra uma vez só', (function() use ($db){ $n = (int)$db->valor("SELECT COUNT(*) FROM sgi_novidades"); sgi_estrutura($db); return (int)$db->valor("SELECT COUNT(*) FROM sgi_novidades") === $n; })());
+confere('módulo inválido é barrado', erro(1, 'novidade_salvar', array('titulo'=>'Xyz', 'texto'=>'x', 'modulo'=>'nada')) !== null);
+$nvA = api(1, 'novidade_salvar', array('titulo'=>'Só de auditoria', 'texto'=>'x', 'modulo'=>'aud'));
+$db->q("UPDATE sgi_novidades SET modulo='aud' WHERE id=?", array($nvA['id']));
+$vemAud = function($uid) use ($nvA){ return (bool)array_filter(api($uid, 'novidades_lista')['novidades'], function($n) use ($nvA){ return $n['id'] === $nvA['id']; }); };
+$semAud = null;
+foreach(array(2, 3, 4, 5, 7, 8, 9, 10) as $u_) { try { $m_ = sgi_eu($db, $u_); } catch(Throwable $e){ continue; } if($m_['papel'] && !sgi_pode_modulo($m_, 'aud')){ $semAud = $u_; break; } }
+if($semAud) confere('novidade de módulo que a pessoa não tem não aparece', !$vemAud($semAud));
+confere('administrador vê a novidade do módulo', $vemAud(1));
+api(1, 'novidade_excluir', array('id'=>$nvA['id']));
 confere('quem publicou já viu', api(1, 'novidades_lista')['vista'] >= $nv['id']);
 $emp3 = sgi_eu($db, 3)['empresas']; $fora = array_values(array_diff(array($A, $B), $emp3));
 if($fora){
