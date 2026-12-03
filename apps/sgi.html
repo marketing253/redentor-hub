@@ -607,6 +607,20 @@ html[data-tema="escuro"] .mod-btn{color:var(--info)}
 .esp-barra{height:10px;border-radius:5px;background:var(--sup2);overflow:hidden;margin-bottom:6px;max-width:520px}
 .esp-barra i{display:block;height:100%;border-radius:5px;background:var(--ok)}
 .esp-barra.alerta i{background:var(--alerta)} .esp-barra.ruim i{background:var(--ruim)}
+.per-barra{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:14px}
+.per-barra label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--txt3)}
+.per-barra select,.per-barra input{height:36px;width:auto}
+.per-barra input[type=month]{width:150px}
+.per-barra .ate{align-self:center;padding-top:18px;color:var(--txt3);font-size:13px}
+.oc-sec{display:flex;align-items:center;gap:10px;margin:4px 0 14px;font-size:13px;font-weight:600;color:var(--txt3)}
+.oc-sec::after{content:'';flex:1;height:1px;background:var(--borda)}
+.oc-sec-ck{cursor:pointer;margin-top:10px}
+.oc-sec-ck input{width:auto;height:auto;margin:0}
+.oc-class{display:flex;flex-wrap:wrap;gap:8px 20px;padding:6px 0}
+.oc-class label{display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer}
+.oc-class input{width:auto;height:auto;margin:0}
+.oc-class small{color:var(--txt3);font-size:12px}
+.obr{color:var(--ruim);font-weight:600}
 .sino{position:relative}
 .sino-btn{position:relative;width:38px;height:36px;display:flex;align-items:center;justify-content:center;border:none;background:none;border-radius:8px;cursor:pointer;color:var(--txt2)}
 .sino-btn:hover{background:var(--sup2)}
@@ -1627,32 +1641,24 @@ function novaOcorrencia(tipo, pre){ formOcorrencia(pre || {tipo:tipo || ''}, nul
 function formOcorrencia(o, depois){
   var editar = !!o.id, tipo = o.tipo || '';
   var emps = minhasEmpresas().map(function(e){ return [e.id, e.nome]; });
-  var empAtual = o.empresa_id || S.empresa || (emps.length === 1 ? emps[0][0] : '');
+  if(!o.empresa_id) o.empresa_id = S.empresa || (emps.length === 1 ? emps[0][0] : '');
+  if(!o.data_fato) o.data_fato = S.hoje;
   var h = '';
   if(!editar){
     h += '<label class="campo"><span>O que você quer registrar?</span><select id="fTipo">'+opcoes(paresObj(S.L.tipos_ocorrencia), tipo, 'Escolha…')+'</select></label>';
   }
-  h += '<div class="grade"><label class="campo"><span>Empresa</span><select id="fEmp"'+(editar && S.eu.papel !== 'gestor' ? ' disabled' : '')+'>'+opcoes(emps, empAtual, emps.length > 1 ? 'Escolha…' : undefined)+'</select></label>'+
-    '<label class="campo"><span>Data do fato</span><input type="date" id="fData" max="'+S.hoje+'" value="'+esc(o.data_fato || S.hoje)+'"></label></div>'+
-    '<label class="campo"><span>Título</span><input type="text" id="fTit" maxlength="200" value="'+esc(o.titulo)+'" placeholder="Resumo em uma linha"></label>'+
-    '<label class="campo"><span>Descrição</span><textarea id="fDesc" placeholder="O que aconteceu, onde, quem estava envolvido, qual o impacto">'+esc(o.descricao)+'</textarea></label>'+
-    '<div id="fRec"></div>'+
-    '<div class="grade"><label class="campo"><span>Origem</span><select id="fOrig">'+opcoes(S.L.origens, o.origem, '—')+'</select></label>'+
-    '<label class="campo"><span>Norma / sistema</span><select id="fNorma">'+opcoes(paresObj(S.L.normas), o.norma, '—')+'</select></label>'+
-    '<label class="campo"><span>Gravidade</span><select id="fGrav">'+opcoes(paresObj(S.L.gravidades), o.gravidade || 'media')+'</select></label>'+
-    '<label class="campo"><span>Processo / setor</span><input type="text" id="fProc" maxlength="80" value="'+esc(o.processo)+'" placeholder="Operação, Manutenção, RH…"></label>'+
-    '<label class="campo"><span>Local</span><input type="text" id="fLocal" maxlength="120" value="'+esc(o.local)+'" placeholder="Garagem, terminal, ponto…"></label></div>'+
-    '<label class="campo"><span>Ação imediata (contenção)</span><textarea id="fImed" style="min-height:56px" placeholder="O que já foi feito para conter o problema">'+esc(o.acao_imediata)+'</textarea></label>'+
-    (nivel() >= 2 ? '<div class="grade"><label class="campo"><span>Responsável pelo tratamento</span><select id="fResp"></select></label>'+
-      '<label class="campo"><span>Prazo para tratar</span><input type="date" id="fPrazo" value="'+esc(o.prazo)+'"></label></div>' : '');
+  h += '<div id="fCorpo"></div>';
   modal(editar ? 'Editar '+o.numero : 'Registrar ocorrência', h, [
     {t:'Cancelar', fn:fecharModal},
     {t:editar ? 'Salvar' : 'Registrar', cls:'pri', fn:function(b){
-      var d = { id:o.id || 0, tipo:editar ? o.tipo : val('fTipo'), empresa_id:val('fEmp'), data_fato:val('fData'), titulo:val('fTit'),
-        descricao:val('fDesc'), origem:val('fOrig'), norma:val('fNorma'), gravidade:val('fGrav'), processo:val('fProc'),
-        local:val('fLocal'), acao_imediata:val('fImed'), responsavel_id:val('fResp'), prazo:val('fPrazo') };
-      ['canal','linha','veiculo','reclamante','contato','protocolo_externo'].forEach(function(k){ if($('fr_'+k)) d[k] = val('fr_'+k); });
+      var t = tipoAtual(), d = juntar();
+      d.id = o.id || 0; d.tipo = t;
       if(!editar && !d.tipo){ avisar('Escolha o que você quer registrar.', true); return; }
+      if(t === 'nc'){
+        var falta = [['titulo', 'a ocorrência'], ['data_fato', 'a data de ocorrência'], ['processo', 'o processo'], ['origem', 'a origem']]
+          .filter(function(x){ return !d[x[0]]; }).map(function(x){ return x[1]; });
+        if(falta.length){ avisar('Preencha '+falta.join(', ')+'.', true); return; }
+      }
       if(b.getAttribute('data-ignorar')) d.ignorar_parecido = 1;
       executar(b, api('oc_salvar', d), function(r){
         if(avisoParecido(r, b, 'Registrar mesmo assim', function(x){ return '<span class="placa">'+esc(x.numero)+'</span> '+esc(x.titulo)+' · '+esc(S.L.status[x.status] || x.status); })) return;
@@ -1661,24 +1667,95 @@ function formOcorrencia(o, depois){
       });
     }}
   ]);
-  function camposTipo(){
-    var t = editar ? o.tipo : val('fTipo');
-    $('fRec').innerHTML = t === 'reclamacao' ? '<div class="grade">'+
-      '<label class="campo"><span>Canal</span><select id="fr_canal">'+opcoes(S.L.canais, o.canal, '—')+'</select></label>'+
-      '<label class="campo"><span>Protocolo externo</span><input type="text" id="fr_protocolo_externo" maxlength="40" value="'+esc(o.protocolo_externo)+'" placeholder="Nº do 156, URBS…"></label>'+
-      '<label class="campo"><span>Linha</span><input type="text" id="fr_linha" maxlength="40" value="'+esc(o.linha)+'"></label>'+
-      '<label class="campo"><span>Veículo (prefixo)</span><input type="text" id="fr_veiculo" maxlength="20" value="'+esc(o.veiculo)+'"></label>'+
-      '<label class="campo"><span>Reclamante</span><input type="text" id="fr_reclamante" maxlength="120" value="'+esc(o.reclamante)+'" placeholder="Opcional"></label>'+
-      '<label class="campo"><span>Contato para resposta</span><input type="text" id="fr_contato" maxlength="120" value="'+esc(o.contato)+'" placeholder="Telefone ou e-mail (opcional)"></label></div>' : '';
-    if(t === 'reclamacao' && !o.origem && $('fOrig')) $('fOrig').value = 'Reclamação de cliente';
+  function tipoAtual(){ return editar ? o.tipo : val('fTipo'); }
+  /* Lê o que está na tela (para gravar ou para não perder ao trocar o tipo). */
+  function juntar(){
+    var d = { empresa_id:val('fEmp'), data_fato:val('fData'), titulo:val('fTit'), descricao:val('fDesc'), origem:val('fOrig'),
+      norma:val('fNorma'), gravidade:val('fGrav'), processo:val('fProc'), local:val('fLocal') };
+    var disp = !$('fDisp') || $('fDisp').checked;
+    d.acao_imediata = disp ? val('fImed') : ''; d.responsavel_id = disp && $('fResp') ? val('fResp') : ''; d.prazo = disp && $('fPrazo') ? val('fPrazo') : '';
+    if($('fReq')){ d.requisito = val('fReq'); d.indicador_ccq = val('fCcq');
+      var c = document.querySelector('input[name=fClass]:checked'); d.classificacao = c ? c.value : ''; }
+    ['canal','linha','veiculo','reclamante','contato','protocolo_externo'].forEach(function(k){ if($('fr_'+k)) d[k] = val('fr_'+k); });
+    return d;
+  }
+  function campoResp(){
+    return nivel() >= 2 ? '<div class="grade"><label class="campo"><span>Responsável pelo tratamento</span><select id="fResp"></select></label>'+
+      '<label class="campo"><span>Prazo para tratar</span><input type="date" id="fPrazo" value="'+esc(o.prazo)+'"></label></div>' : '';
+  }
+  function campoEmp(){
+    return '<label class="campo"><span>Empresa</span><select id="fEmp"'+(editar && S.eu.papel !== 'gestor' ? ' disabled' : '')+'>'+opcoes(emps, o.empresa_id, emps.length > 1 ? 'Escolha…' : undefined)+'</select></label>';
+  }
+  function desenhar(){
+    var t = tipoAtual(), h = '';
+    if(t === 'nc'){
+      /* Igual ao cadastro do Qualyteam: identificação e, marcando, as
+         disposições iniciais (contenção, responsável e prazo). */
+      var procs = (S.processos || []).filter(function(p){ return +p.ativo || p.nome === o.processo; }).map(function(p){ return [p.nome, p.nome]; });
+      var cl = o.classificacao || 'real';
+      var disp = !!(o.acao_imediata || o.responsavel_id || o.prazo);
+      h += '<div class="oc-sec">Identificação</div>'+
+        '<div class="campo"><span>Tipo <b class="obr">*</b></span><div class="oc-class">'+
+        [['real', 'Real', 'já ocorrida'], ['potencial', 'Potencial', 'pode ocorrer'], ['melhoria', 'Oportunidade de melhoria', ''], ['planejamento', 'Planejamento anual', '']].map(function(x){
+          return '<label><input type="radio" name="fClass" value="'+x[0]+'"'+(cl === x[0] ? ' checked' : '')+'> '+x[1]+(x[2] ? ' <small>('+x[2]+')</small>' : '')+'</label>'; }).join('')+'</div></div>'+
+        '<label class="campo"><span>Ocorrência <b class="obr">*</b></span><input type="text" id="fTit" maxlength="200" value="'+esc(o.titulo)+'" placeholder="Resumo em uma linha"></label>'+
+        '<div class="grade"><label class="campo"><span>Requisito</span><input type="text" id="fReq" maxlength="200" value="'+esc(o.requisito)+'" placeholder="Item da norma, lei ou procedimento"></label>'+
+        '<label class="campo"><span>Indicador CCQ</span><select id="fCcq"><option value="">Selecione</option>'+(o.indicador_ccq ? '<option selected>'+esc(o.indicador_ccq)+'</option>' : '')+'</select></label></div>'+
+        '<label class="campo"><span>Descrição</span><textarea id="fDesc" placeholder="O que aconteceu, onde, quem estava envolvido, qual o impacto">'+esc(o.descricao)+'</textarea></label>'+
+        '<div class="grade"><label class="campo"><span>Data de ocorrência <b class="obr">*</b></span><input type="date" id="fData" max="'+S.hoje+'" value="'+esc(o.data_fato)+'"></label>'+
+        '<label class="campo"><span>Processo <b class="obr">*</b></span><select id="fProc">'+opcoes(procs, o.processo, 'Selecione')+'</select></label>'+
+        '<label class="campo"><span>Origem <b class="obr">*</b></span><select id="fOrig">'+opcoes(S.L.origens, o.origem, 'Selecione')+'</select></label>'+campoEmp()+
+        '<label class="campo"><span>Norma / sistema</span><select id="fNorma">'+opcoes(paresObj(S.L.normas), o.norma, '—')+'</select></label>'+
+        '<label class="campo"><span>Gravidade</span><select id="fGrav">'+opcoes(paresObj(S.L.gravidades), o.gravidade || 'media')+'</select></label>'+
+        '<label class="campo"><span>Local</span><input type="text" id="fLocal" maxlength="120" value="'+esc(o.local)+'" placeholder="Garagem, terminal, ponto…"></label></div>'+
+        '<label class="oc-sec oc-sec-ck"><input type="checkbox" id="fDisp"'+(disp ? ' checked' : '')+'> Disposições iniciais</label>'+
+        '<div id="fDispBox"'+(disp ? '' : ' hidden')+'><label class="campo"><span>Ação imediata (contenção)</span><textarea id="fImed" style="min-height:56px" placeholder="O que já foi feito para conter o problema">'+esc(o.acao_imediata)+'</textarea></label>'+campoResp()+'</div>';
+    } else {
+      h += '<div class="grade">'+campoEmp()+
+        '<label class="campo"><span>Data do fato</span><input type="date" id="fData" max="'+S.hoje+'" value="'+esc(o.data_fato)+'"></label></div>'+
+        '<label class="campo"><span>Título</span><input type="text" id="fTit" maxlength="200" value="'+esc(o.titulo)+'" placeholder="Resumo em uma linha"></label>'+
+        '<label class="campo"><span>Descrição</span><textarea id="fDesc" placeholder="O que aconteceu, onde, quem estava envolvido, qual o impacto">'+esc(o.descricao)+'</textarea></label>'+
+        (t === 'reclamacao' ? '<div class="grade">'+
+          '<label class="campo"><span>Canal</span><select id="fr_canal">'+opcoes(S.L.canais, o.canal, '—')+'</select></label>'+
+          '<label class="campo"><span>Protocolo externo</span><input type="text" id="fr_protocolo_externo" maxlength="40" value="'+esc(o.protocolo_externo)+'" placeholder="Nº do 156, URBS…"></label>'+
+          '<label class="campo"><span>Linha</span><input type="text" id="fr_linha" maxlength="40" value="'+esc(o.linha)+'"></label>'+
+          '<label class="campo"><span>Veículo (prefixo)</span><input type="text" id="fr_veiculo" maxlength="20" value="'+esc(o.veiculo)+'"></label>'+
+          '<label class="campo"><span>Reclamante</span><input type="text" id="fr_reclamante" maxlength="120" value="'+esc(o.reclamante)+'" placeholder="Opcional"></label>'+
+          '<label class="campo"><span>Contato para resposta</span><input type="text" id="fr_contato" maxlength="120" value="'+esc(o.contato)+'" placeholder="Telefone ou e-mail (opcional)"></label></div>' : '')+
+        '<div class="grade"><label class="campo"><span>Origem</span><select id="fOrig">'+opcoes(S.L.origens, o.origem || (t === 'reclamacao' ? 'Reclamação de cliente' : ''), '—')+'</select></label>'+
+        '<label class="campo"><span>Norma / sistema</span><select id="fNorma">'+opcoes(paresObj(S.L.normas), o.norma, '—')+'</select></label>'+
+        '<label class="campo"><span>Gravidade</span><select id="fGrav">'+opcoes(paresObj(S.L.gravidades), o.gravidade || 'media')+'</select></label>'+
+        '<label class="campo"><span>Processo / setor</span><input type="text" id="fProc" maxlength="80" value="'+esc(o.processo)+'" placeholder="Operação, Manutenção, RH…"></label>'+
+        '<label class="campo"><span>Local</span><input type="text" id="fLocal" maxlength="120" value="'+esc(o.local)+'" placeholder="Garagem, terminal, ponto…"></label></div>'+
+        '<label class="campo"><span>Ação imediata (contenção)</span><textarea id="fImed" style="min-height:56px" placeholder="O que já foi feito para conter o problema">'+esc(o.acao_imediata)+'</textarea></label>'+
+        campoResp();
+    }
+    $('fCorpo').innerHTML = h;
+    $('fEmp').onchange = function(){ o.empresa_id = val('fEmp'); resp(); };
+    if($('fDisp')) $('fDisp').onchange = function(){ $('fDispBox').hidden = !this.checked; if(this.checked && $('fImed')) $('fImed').focus(); };
+    if($('fCcq')) indicadoresCcq(o.indicador_ccq);
+    resp();
   }
   function resp(){
     if(!$('fResp')) return;
     $('fResp').innerHTML = opcoes(usuariosDaEmpresa(val('fEmp')), o.responsavel_id, '— definir depois —');
   }
-  if($('fTipo')) $('fTipo').onchange = camposTipo;
-  $('fEmp').onchange = resp;
-  camposTipo(); resp();
+  if($('fTipo')) $('fTipo').onchange = function(){
+    /* Trocar o tipo não apaga o que já foi digitado. */
+    if($('fTit')){ var d = juntar(); for(var k in d) if(d[k] !== undefined) o[k] = d[k]; }
+    desenhar();
+  };
+  desenhar();
+}
+/* Lista do "Indicador CCQ": os indicadores ativos do SGI. */
+function indicadoresCcq(atual){
+  var pinta = function(nomes){
+    if(!$('fCcq')) return;
+    if(atual && nomes.indexOf(atual) < 0) nomes = [atual].concat(nomes);
+    $('fCcq').innerHTML = '<option value="">Selecione</option>'+nomes.map(function(n){ return '<option'+(n === atual ? ' selected' : '')+'>'+esc(n)+'</option>'; }).join('');
+  };
+  if(S.indNomes) return pinta(S.indNomes);
+  api('ind_lista', {}).then(function(r){ S.indNomes = r.indicadores.map(function(i){ return i.nome; }); pinta(S.indNomes); }).catch(function(){});
 }
 
 var PASSOS = { nc:['aberta','analise','acao','verificacao','encerrada'], outro:['aberta','acao','encerrada'] };
@@ -1720,7 +1797,8 @@ function desenharOc(r){
   h += '<div class="botoes" style="margin-bottom:16px">'+bt+'</div>';
 
   /* Dados */
-  var dados = [['Descrição', o.descricao], ['Origem', o.origem], ['Data do fato', dt(o.data_fato)], ['Processo', o.processo], ['Local', o.local],
+  var dados = [['Tipo', nc && o.classificacao ? (S.L.classificacoes_nc || {})[o.classificacao] : ''], ['Descrição', o.descricao],
+    ['Requisito', o.requisito], ['Indicador CCQ', o.indicador_ccq], ['Origem', o.origem], ['Data do fato', dt(o.data_fato)], ['Processo', o.processo], ['Local', o.local],
     ['Responsável', o.responsavel], ['Prazo', o.prazo ? dt(o.prazo) + (vencido(o.prazo) && !fechada ? ' (vencido)' : '') : ''],
     ['Ação imediata', o.acao_imediata], ['Aberta por', (o.aberta_por_nome || '') + ' em ' + dth(o.criado_em)]];
   if(rec) dados.splice(1, 0, ['Canal', o.canal], ['Protocolo', o.protocolo_externo], ['Linha', o.linha], ['Veículo', o.veiculo], ['Reclamante', o.reclamante], ['Contato', o.contato]);
@@ -2647,17 +2725,26 @@ function numCurto(v, casas){
   if(a >= 1e4) return numBR(v / 1e3, a >= 1e5 ? 0 : 1) + ' mil';
   return numBR(v, casas);
 }
-function grafInd(i, serie, W, H, grande){
+/* Rótulo do mês no eixo: com mais de um ano no gráfico, leva o ano junto. */
+function mesEixo(meses, k, grande){
+  var c = meses[k], m = +c.slice(5, 7);
+  if(!grande) return MES1[m - 1];
+  var nome = mesNome(c).split('/')[0];
+  return meses[0].slice(0, 4) !== meses[meses.length - 1].slice(0, 4) ? nome + '/' + c.slice(2, 4) : nome.charAt(0).toUpperCase() + nome.slice(1);
+}
+function grafInd(i, serie, W, H, grande, meses, quando){
+  meses = meses || IND.meses; quando = quando || 'em ' + IND.ano;
+  var N = serie.length || 1;
   var pl = grande ? 56 : 8, pr = grande ? 16 : 8, pt = grande ? 36 : 12, pb = 24;
   var vs = serie.filter(function(v){ return v !== null; }), meta = i.meta !== null && i.meta !== undefined ? +i.meta : null;
   var todos = vs.concat(meta !== null ? [meta] : []);
-  if(!vs.length) return '<div class="graf-vazio">Nenhum valor lançado em ' + IND.ano + '</div>';
+  if(!vs.length) return '<div class="graf-vazio">Nenhum valor lançado ' + esc(quando) + '</div>';
   var mn = Math.min.apply(null, todos), mx = Math.max.apply(null, todos);
   var folga = (mx - mn) * 0.18 || Math.abs(mx) * 0.1 || 1; mn -= folga; mx += folga;
   if(mn < 0 && Math.min.apply(null, todos) >= 0) mn = 0;
-  var x = function(k){ return pl + (W - pl - pr) * (k + 0.5) / 12; };
+  var x = function(k){ return pl + (W - pl - pr) * (k + 0.5) / N; };
   var y = function(v){ return pt + (H - pt - pb) * (1 - (v - mn) / (mx - mn)); };
-  var s = '<svg class="graf" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(i.nome) + ' em ' + IND.ano + '">';
+  var s = '<svg class="graf" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(i.nome) + ' ' + esc(quando) + '">';
   var linhasG = grande ? 4 : 2;
   for(var g = 0; g <= linhasG; g++){
     var gv = mn + (mx - mn) * g / linhasG, gy = y(gv);
@@ -2679,11 +2766,11 @@ function grafInd(i, serie, W, H, grande){
   serie.forEach(function(v, k){
     if(v === null) return;
     var cls = classeMeta(i, v) === 'fora' ? 'g-pt fora' : 'g-pt';
-    s += '<circle class="' + cls + '" style="animation-delay:' + (0.15 + k * 0.06).toFixed(2) + 's" cx="' + x(k) + '" cy="' + y(v) + '" r="' + (ult && ult.k === k ? (grande ? 5 : 4) : (grande ? 4 : 3)) + '"><title>' + mesNome(IND.meses[k]) + ': ' + numBR(v, +i.casas) + ' ' + esc(i.unidade || '') + '</title></circle>';
+    s += '<circle class="' + cls + '" style="animation-delay:' + (0.15 + k * 0.06).toFixed(2) + 's" cx="' + x(k) + '" cy="' + y(v) + '" r="' + (ult && ult.k === k ? (grande ? 5 : 4) : (grande ? 4 : 3)) + '"><title>' + mesNome(meses[k]) + ': ' + numBR(v, +i.casas) + ' ' + esc(i.unidade || '') + '</title></circle>';
     if(grande){
       /* Rótulo acima do ponto quando ele é um pico, abaixo quando é um vale:
          assim o texto nunca fica em cima da linha nem do rótulo do vizinho. */
-      var ant = k > 0 ? serie[k - 1] : null, prox = k < 11 ? serie[k + 1] : null;
+      var ant = k > 0 ? serie[k - 1] : null, prox = k < N - 1 ? serie[k + 1] : null;
       var viz = [ant, prox].filter(function(z){ return z !== null; });
       var vale = viz.length && viz.every(function(z){ return z > v; }) || (viz.length === 2 && (ant > v) !== (prox > v) && Math.max(ant, prox) - v > v - Math.min(ant, prox));
       var ly = vale ? y(v) + 18 : y(v) - 10;
@@ -2692,7 +2779,11 @@ function grafInd(i, serie, W, H, grande){
       s += '<text class="g-val" style="animation-delay:' + (0.2 + k * 0.06).toFixed(2) + 's" x="' + x(k) + '" y="' + ly + '" text-anchor="middle">' + numCurto(v, +i.casas) + '</text>';
     }
   });
-  MES1.forEach(function(m, k){ s += '<text class="g-mes' + (ult && ult.k === k ? ' on' : '') + '" x="' + x(k) + '" y="' + (H - 6) + '" text-anchor="middle">' + (grande ? mesNome(IND.meses[k]).split('/')[0] : m) + '</text>'; });
+  /* Muitos meses: mostra um rótulo a cada tantos para não encavalar. */
+  var passo = Math.max(1, Math.ceil(N / (grande ? 12 : 12)));
+  meses.forEach(function(c, k){
+    if(k % passo) return;
+    s += '<text class="g-mes' + (ult && ult.k === k ? ' on' : '') + '" x="' + x(k) + '" y="' + (H - 6) + '" text-anchor="middle">' + mesEixo(meses, k, grande) + '</text>'; });
   return s + '</svg>';
 }
 function seloMeta(st){ return st ? '<span class="selo s-' + (st === 'fora' ? 'vencida' : 'concluida') + '">' + (st === 'fora' ? 'Fora da meta' : 'Na meta') + '</span>' : ''; }
@@ -2703,28 +2794,82 @@ function cartaoInd(i){
     '<div class="ind-num">' + (u ? numBR(u.v, +i.casas) : '—') + '<small>' + (u ? esc(i.unidade || '') + ' em ' + mesNome(IND.meses[u.k]) : 'sem lançamento') + '</small></div>' +
     grafInd(i, d.serie, 320, 112, false) + '</div>';
 }
+/* Ficha do indicador. Abre no ano escolhido na tela e tem filtro de
+   período: últimos 3, 6 ou 12 meses, ou de um mês até outro (pode passar
+   de um ano para o outro). */
+var PER = {modo:'ano', de:'', ate:''};
+function compMais(c, n){ var a = +c.slice(0, 4), m = +c.slice(5, 7) - 1 + n; a += Math.floor(m / 12); m = ((m % 12) + 12) % 12; return a + '-' + (m < 9 ? '0' : '') + (m + 1); }
+function listaMeses(de, ate){ var l = []; for(var c = de; c <= ate && l.length < 61; c = compMais(c, 1)) l.push(c); return l; }
+function periodoDoModo(modo){
+  var hoje = S.hoje.slice(0, 7);
+  if(modo === 'ano') return {de:IND.ano + '-01', ate:IND.ano + '-12'};
+  if(modo === 'u3' || modo === 'u6' || modo === 'u12'){ var n = +modo.slice(1); return {de:compMais(hoje, 1 - n), ate:hoje}; }
+  return {de:PER.de || IND.ano + '-01', ate:PER.ate || hoje};
+}
+function textoPeriodo(meses){
+  if(PER.modo === 'ano') return 'em ' + IND.ano;
+  return 'de ' + mesNome(meses[0]) + ' a ' + mesNome(meses[meses.length - 1]);
+}
 function abrirInd(id){
-  var d = IND.porId[id], i = d.i, u = ultimoValor(d.serie);
+  var d = IND.porId[id], i = d.i;
+  if(PER.modo !== 'pers'){ var p0 = periodoDoModo(PER.modo); PER.de = p0.de; PER.ate = p0.ate; }
+  $('gavTopo').innerHTML = '<div class="mudo peq">Indicador' + (S.empresa ? ' · ' + esc(empNome(S.empresa)) : (minhasEmpresas().length > 1 ? ' · média das empresas' : '')) + '</div><h2>' + esc(i.nome) + '</h2>';
+  $('gavCorpo').innerHTML = '<div class="per-barra">' +
+      '<label>Período<select id="perModo">' + opcoes([['ano', 'Ano de ' + IND.ano], ['u3', 'Últimos 3 meses'], ['u6', 'Últimos 6 meses'], ['u12', 'Últimos 12 meses'], ['pers', 'Personalizado']], PER.modo) + '</select></label>' +
+      '<label>De<input type="month" id="perDe" value="' + PER.de + '"></label><span class="ate">até</span>' +
+      '<label>Até<input type="month" id="perAte" value="' + PER.ate + '"></label>' +
+      '<button class="btn pri" id="perOk" style="height:36px">OK</button></div><div id="indCorpo"></div>';
+  gavAtual = {tipo:'ind', id:id};
+  abrirGaveta();
+  $('perModo').onchange = function(){
+    PER.modo = this.value;
+    if(PER.modo === 'pers'){ $('perDe').focus(); return; }
+    var p = periodoDoModo(PER.modo); $('perDe').value = p.de; $('perAte').value = p.ate; buscar();
+  };
+  var pers = function(){ PER.modo = 'pers'; $('perModo').value = 'pers'; };
+  $('perDe').oninput = pers; $('perAte').oninput = pers;
+  $('perOk').onclick = function(){ buscar(); };
+  /* O ano da tela já está carregado; outro período vem do servidor. */
+  if(PER.modo === 'ano') desenharIndCorpo(i, IND.meses, d.serie, d.n);
+  else buscar();
+  function buscar(){
+    var de = $('perDe').value, ate = $('perAte').value;
+    if(!de || !ate){ avisar('Escolha o mês de início e o de fim.', true); return; }
+    if(de > ate){ avisar('O início está depois do fim.', true); return; }
+    if(listaMeses(de, ate).length > 60){ avisar('Escolha um período de até 5 anos.', true); return; }
+    PER.de = de; PER.ate = ate;
+    if(PER.modo === 'ano' && de === IND.ano + '-01' && ate === IND.ano + '-12'){ desenharIndCorpo(i, IND.meses, d.serie, d.n); return; }
+    $('indCorpo').innerHTML = '<div class="vazio">Carregando…</div>';
+    api('ind_lista', {de:de, ate:ate, empresa:S.empresa, indicador:id}).then(function(r){
+      if(!gavAtual || gavAtual.tipo !== 'ind' || gavAtual.id !== id) return;
+      var mapa = {};
+      r.valores.forEach(function(v){ if(+v.indicador_id === +id) (mapa[v.competencia] = mapa[v.competencia] || []).push(+v.valor); });
+      var meses = listaMeses(de, ate);
+      desenharIndCorpo(i, meses,
+        meses.map(function(mm){ var l = mapa[mm]; return l ? l.reduce(function(a, b){ return a + b; }, 0) / l.length : null; }),
+        meses.map(function(mm){ return (mapa[mm] || []).length; }));
+    }).catch(function(e){ $('indCorpo').innerHTML = '<div class="erro-caixa">' + esc(e.message) + '</div>'; });
+  }
+}
+function desenharIndCorpo(i, meses, serie, n){
+  var u = ultimoValor(serie), quando = textoPeriodo(meses);
   var dentro = 0, lanc = 0, soma = 0;
-  d.serie.forEach(function(v){ if(v !== null){ lanc++; soma += v; if(classeMeta(i, v) !== 'fora') dentro++; } });
+  serie.forEach(function(v){ if(v !== null){ lanc++; soma += v; if(classeMeta(i, v) !== 'fora') dentro++; } });
   var media = lanc ? soma / lanc : null;
-  $('gavTopo').innerHTML = '<div class="mudo peq">Indicador · ' + IND.ano + (S.empresa ? ' · ' + esc(empNome(S.empresa)) : (minhasEmpresas().length > 1 ? ' · média das empresas' : '')) + '</div><h2>' + esc(i.nome) + '</h2>';
-  $('gavCorpo').innerHTML =
+  $('indCorpo').innerHTML =
     '<div class="kpis faixa" style="grid-template-columns:repeat(3,minmax(0,1fr))">' +
-      '<div class="kpi" style="cursor:default"><div class="r">Último valor</div><div class="v">' + (u ? numBR(u.v, +i.casas) : '—') + '</div><div class="d">' + (u ? mesNome(IND.meses[u.k]) : 'sem lançamento') + '</div></div>' +
-      '<div class="kpi" style="cursor:default"><div class="r">Média do ano</div><div class="v">' + (media !== null ? numBR(media, +i.casas) : '—') + '</div><div class="d">' + lanc + ' mês(es) lançado(s)</div></div>' +
+      '<div class="kpi" style="cursor:default"><div class="r">Último valor</div><div class="v">' + (u ? numBR(u.v, +i.casas) : '—') + '</div><div class="d">' + (u ? mesNome(meses[u.k]) : 'sem lançamento') + '</div></div>' +
+      '<div class="kpi" style="cursor:default"><div class="r">Média ' + (PER.modo === 'ano' ? 'do ano' : 'do período') + '</div><div class="v">' + (media !== null ? numBR(media, +i.casas) : '—') + '</div><div class="d">' + lanc + ' mês(es) lançado(s)</div></div>' +
       '<div class="kpi" style="cursor:default"><div class="r">Meses na meta</div><div class="v">' + dentro + '<span class="mudo" style="font-size:18px"> / ' + lanc + '</span></div><div class="d">' + metaTxt(i) + ' ' + esc(i.unidade || '') + '</div></div></div>' +
-    '<div class="cartao" style="padding:16px 12px 8px">' + grafInd(i, d.serie, 680, 260, true) + '</div>' +
+    '<div class="cartao" style="padding:16px 12px 8px">' + grafInd(i, serie, 680, 260, true, meses, quando) + '</div>' +
     (i.descricao ? '<div class="cartao"><h3>Como se calcula</h3><div class="texto">' + esc(i.descricao) + '</div></div>' : '') +
     (lanc ? '<div class="tab-wrap"><table><thead><tr><th>Mês</th><th>Valor</th><th>Situação</th></tr></thead><tbody>' +
-      IND.meses.map(function(mm, k){ var v = d.serie[k]; if(v === null) return '';
-        return '<tr><td class="num">' + mesNome(mm) + '</td><td class="num"><b>' + numBR(v, +i.casas) + '</b> <span class="mudo">' + esc(i.unidade || '') + '</span>' + (d.n[k] > 1 ? ' <span class="mudo peq">média de ' + d.n[k] + '</span>' : '') + '</td>' +
+      meses.map(function(mm, k){ var v = serie[k]; if(v === null) return '';
+        return '<tr><td class="num">' + mesNome(mm) + '</td><td class="num"><b>' + numBR(v, +i.casas) + '</b> <span class="mudo">' + esc(i.unidade || '') + '</span>' + (n[k] > 1 ? ' <span class="mudo peq">média de ' + n[k] + '</span>' : '') + '</td>' +
           '<td>' + (seloMeta(classeMeta(i, v)) || '<span class="mudo">—</span>') + '</td></tr>'; }).join('') +
     '</tbody></table></div>' : '') +
     (nivel() >= 2 && u && classeMeta(i, u.v) === 'fora' ? '<div class="botoes" style="margin-top:16px"><button class="btn pri" id="indRnc">Abrir RNC deste resultado</button></div>' : '');
-  if($('indRnc')) $('indRnc').onclick = function(){ fecharGaveta(); rncDeIndicador({n:i.nome, e:S.empresa || (minhasEmpresas()[0] || {}).id, v:numBR(u.v, +i.casas), m:numBR(i.meta, +i.casas), c:IND.meses[u.k], u:i.unidade || ''}); };
-  gavAtual = {tipo:'ind', id:id};
-  abrirGaveta();
+  if($('indRnc')) $('indRnc').onclick = function(){ fecharGaveta(); rncDeIndicador({n:i.nome, e:S.empresa || (minhasEmpresas()[0] || {}).id, v:numBR(u.v, +i.casas), m:numBR(i.meta, +i.casas), c:meses[u.k], u:i.unidade || ''}); };
 }
 function classeMeta(i, v){ if(i.meta === null) return ''; return (i.sentido === 'menor' ? v <= +i.meta : v >= +i.meta) ? 'dentro' : 'fora'; }
 

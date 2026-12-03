@@ -837,6 +837,28 @@ $esp = api(2, 'armazenamento');
 confere('gestor vê o espaço do disco e dos arquivos', $esp['total'] > 0 && $esp['livre'] > 0 && $esp['arquivos'] >= 0 && $esp['n_arquivos'] > 0);
 confere('leitor não vê o espaço do servidor', erro(4, 'armazenamento') !== null);
 
+echo "Cadastro da RNC como no Qualyteam\n";
+$rq = api(3, 'oc_salvar', array('tipo'=>'nc', 'empresa_id'=>$A, 'titulo'=>'Extintor vencido no carro 1020', 'descricao'=>'Validade de 10/2026.',
+  'data_fato'=>date('Y-m-d'), 'processo'=>'Manutenção', 'origem'=>'Auditoria interna', 'classificacao'=>'potencial',
+  'requisito'=>'ISO 9001 7.1.3', 'indicador_ccq'=>'Pontualidade das viagens', 'ignorar_parecido'=>1));
+$lq = $db->linha("SELECT classificacao, requisito, indicador_ccq FROM sgi_ocorrencias WHERE id=?", array((int)$rq['id']));
+confere('grava tipo, requisito e indicador CCQ', $lq['classificacao'] === 'potencial' && $lq['requisito'] === 'ISO 9001 7.1.3' && $lq['indicador_ccq'] === 'Pontualidade das viagens');
+confere('tipo de RNC inválido barrado', erro(3, 'oc_salvar', array('tipo'=>'nc', 'empresa_id'=>$A, 'titulo'=>'x', 'descricao'=>'x', 'classificacao'=>'outro', 'ignorar_parecido'=>1)) !== null);
+api(3, 'oc_salvar', array('id'=>$rq['id'], 'tipo'=>'nc', 'empresa_id'=>$A, 'titulo'=>'Extintor vencido no carro 1020', 'descricao'=>'Validade de 10/2026.'));
+confere('edição sem os campos novos não apaga', $db->valor("SELECT requisito FROM sgi_ocorrencias WHERE id=?", array((int)$rq['id'])) === 'ISO 9001 7.1.3');
+
+echo "Indicador por período\n";
+$ip = (int)$inds[0]['id'];
+$ano0 = (int)date('Y') - 1;
+api(2, 'ind_lancar', array('empresa_id'=>$A, 'competencia'=>$ano0.'-11', 'valores'=>array($ip=>'91,5')));
+api(2, 'ind_lancar', array('empresa_id'=>$A, 'competencia'=>$ano0.'-12', 'valores'=>array($ip=>'92')));
+$vp = api(2, 'ind_lista', array('de'=>$ano0.'-12', 'ate'=>date('Y').'-12', 'empresa'=>$A, 'indicador'=>$ip))['valores'];
+confere('período cruzando o ano traz só o que está dentro', in_array($ano0.'-12', array_column($vp, 'competencia'), true) && !in_array($ano0.'-11', array_column($vp, 'competencia'), true));
+confere('período só do indicador pedido', count(array_filter($vp, function($v) use ($ip){ return (int)$v['indicador_id'] !== $ip; })) === 0);
+confere('início depois do fim barrado', erro(2, 'ind_lista', array('de'=>'2026-05', 'ate'=>'2026-01')) !== null);
+confere('período de mais de 5 anos barrado', erro(2, 'ind_lista', array('de'=>'2015-01', 'ate'=>'2026-01')) !== null);
+confere('mês inválido barrado', erro(2, 'ind_lista', array('de'=>'2026-13', 'ate'=>'2026-12')) !== null);
+
 echo "\n$ok ok, ".count($falhas)." falha(s)\n";
 array_map('unlink', glob(SGI_PASTA.'/*') ?: array()); @unlink(SGI_PASTA.'/.htaccess'); @rmdir(SGI_PASTA);
 exit($falhas ? 1 : 0);

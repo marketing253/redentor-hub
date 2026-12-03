@@ -36,7 +36,7 @@ date_default_timezone_set('America/Sao_Paulo');
    (testes/sgi_teste.php).
    ============================================================ */
 
-define('SGI_SCHEMA', 15);
+define('SGI_SCHEMA', 16);
 /* Senha de primeiro acesso (e de quando o gestor reseta). Quem entra com
    ela é obrigado a criar a própria senha antes de continuar. */
 define('SGI_SENHA_INICIAL', '12345678');
@@ -219,6 +219,9 @@ function sgi_estrutura(SgiDb $db){
     responsavel_id INT NULL,
     prazo DATE NULL,
     acao_imediata TEXT NULL,
+    classificacao VARCHAR(20) NULL,
+    requisito VARCHAR(200) NULL,
+    indicador_ccq VARCHAR(120) NULL,
     causa_metodo VARCHAR(20) NULL,
     causa_dados TEXT NULL,
     causa_raiz TEXT NULL,
@@ -470,6 +473,13 @@ function sgi_estrutura(SgiDb $db){
     try { $db->ddl("ALTER TABLE sgi_processos ADD COLUMN $col"); } catch(Throwable $e){}
   }
 
+  /* Esquema 16: cadastro da RNC igual ao do Qualyteam (tipo real,
+     potencial, oportunidade de melhoria ou planejamento; requisito e
+     indicador CCQ). */
+  foreach(array('classificacao VARCHAR(20) NULL', 'requisito VARCHAR(200) NULL', 'indicador_ccq VARCHAR(120) NULL') as $col){
+    try { $db->ddl("ALTER TABLE sgi_ocorrencias ADD COLUMN $col"); } catch(Throwable $e){}
+  }
+
   if($db->valor("SELECT valor FROM sgi_config WHERE chave='schema'") === null)
     $db->q("INSERT INTO sgi_config (chave, valor) VALUES ('schema', ?)", array((string)SGI_SCHEMA));
   else
@@ -491,6 +501,8 @@ function sgi_listas(){
       'reclamacao' => 'Reclamação de passageiro',
       'melhoria'   => 'Oportunidade de melhoria',
     ),
+    'classificacoes_nc' => array('real'=>'Real (já ocorrida)', 'potencial'=>'Potencial (pode ocorrer)',
+      'melhoria'=>'Oportunidade de melhoria', 'planejamento'=>'Planejamento anual'),
     'origens' => array('Auditoria interna', 'Auditoria externa', 'Reclamação de cliente',
       'Inspeção / fiscalização', 'Indicador fora da meta', 'Processo interno', 'Fornecedor',
       'Acidente / incidente', 'Sugestão de colaborador', 'Requisito legal'),
@@ -990,6 +1002,12 @@ function sgi_oc_campos(SgiDb $db, $b, $tipo){
     'acao_imediata' => sgi_txt($b, 'acao_imediata', 8000),
   );
   if($c['data_fato'] && $c['data_fato'] > sgi_hoje()) sgi_erro('A data do fato não pode ser no futuro.');
+  if($tipo === 'nc'){
+    /* Só grava o que a tela mandou: quem edita por outro caminho não apaga. */
+    if(array_key_exists('classificacao', $b)) $c['classificacao'] = sgi_escolha($b, 'classificacao', array_keys($L['classificacoes_nc']));
+    if(array_key_exists('requisito', $b)) $c['requisito'] = sgi_txt($b, 'requisito', 200);
+    if(array_key_exists('indicador_ccq', $b)) $c['indicador_ccq'] = sgi_txt($b, 'indicador_ccq', 120);
+  }
   if($tipo === 'reclamacao'){
     $c += array(
       'canal'             => sgi_txt($b, 'canal', 40),
@@ -2124,8 +2142,19 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     if(!empty($b['empresa'])){ sgi_empresa_ok($me, $b['empresa']); $ids = array((int)$b['empresa']); }
     list($in, $p) = sgi_in($ids);
     $inds = $db->q("SELECT * FROM sgi_indicadores ".(empty($b['inativos']) ? 'WHERE ativo=1 ' : '')."ORDER BY ordem, nome");
+    /* Período livre (de/até em AAAA-MM), para o filtro da ficha do indicador. */
+    $de = (string)($b['de'] ?? ''); $ate = (string)($b['ate'] ?? '');
+    if($de !== '' || $ate !== ''){
+      $re = '/^(20\d\d)-(0[1-9]|1[0-2])$/';
+      if(!preg_match($re, $de) || !preg_match($re, $ate)) sgi_erro('Período inválido (use mês e ano).');
+      if($de > $ate) sgi_erro('O início do período está depois do fim.');
+      $meses = ((int)substr($ate, 0, 4) - (int)substr($de, 0, 4)) * 12 + (int)substr($ate, 5) - (int)substr($de, 5) + 1;
+      if($meses > 60) sgi_erro('Escolha um período de até 5 anos.');
+      $w = "competencia >= ? AND competencia <= ?"; $wp = array($de, $ate);
+    } else { $w = "competencia LIKE ?"; $wp = array($ano.'-%'); }
+    if(!empty($b['indicador'])){ $w .= " AND indicador_id = ?"; $wp[] = (int)$b['indicador']; }
     $vals = $db->q("SELECT indicador_id, empresa_id, competencia, valor, obs FROM sgi_ind_valores
-      WHERE competencia LIKE ? AND empresa_id IN $in", array_merge(array($ano.'-%'), $p));
+      WHERE $w AND empresa_id IN $in ORDER BY competencia", array_merge($wp, $p));
     return array('indicadores'=>$inds, 'valores'=>$vals, 'ano'=>$ano);
   }
 
