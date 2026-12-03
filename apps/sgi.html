@@ -853,7 +853,7 @@ body.solo #docNovo{display:none}
 @media(max-width:600px){.mbar-dir select{display:none}}
 
 /* Entrada própria */
-body.fora .lateral,body.fora .cab,body.fora .conteudo,body.fora .mbar,body.fora .mfaixa{display:none!important}
+body.fora .lateral,body.fora .cab,body.fora .conteudo,body.fora .mbar,body.fora .mfaixa,body.fora .chat-btn,body.fora .chat-painel{display:none!important}
 body.fora .entrada{display:flex}
 .entrada{min-height:100vh;background:var(--bg)}
 .ent-lado{flex:0 0 44%;background:#12152B;color:#B9BEDC;padding:56px 64px;display:flex;flex-direction:column;justify-content:center;position:relative}
@@ -1861,7 +1861,13 @@ function chatLigar(){
   chatMontar();
   if(CHAT.tPulso) return;
   chatAgendar(); chatPulso();
-  document.addEventListener('visibilitychange', function(){ if(!document.hidden) chatPulso(); });
+  if(!CHAT.vis){ CHAT.vis = true; document.addEventListener('visibilitychange', function(){ if(!document.hidden && CHAT.tPulso) chatPulso(); }); }
+}
+/* Ao sair (ou a sessão cair) o chat some da tela e para de perguntar. */
+function chatDesligar(){
+  clearInterval(CHAT.tPulso); clearInterval(CHAT.tConv);
+  ['chatBtn', 'chatPainel'].forEach(function(id){ var e = $(id); if(e) e.parentNode.removeChild(e); });
+  CHAT.aberto = false; CHAT.com = null; CHAT.contatos = []; CHAT.ultima = null; CHAT.tPulso = null; CHAT.tConv = null; CHAT.busca = '';
 }
 
 $('filtroEmpresa').onchange = function(){ S.empresa = this.value; try { sessionStorage.setItem('sgi_emp', S.empresa); } catch(e){} recarregar(); };
@@ -4505,6 +4511,7 @@ function entPasso(p, nome){
 function entAviso(msg){ $('entOk').textContent = msg; $('entOk').style.display = msg ? 'block' : 'none'; }
 function mostrarEntrada(msg){
   document.body.classList.add('fora');
+  chatDesligar();
   document.title = 'Entrar · SGI Redentor';
   $('entSenha').value = ''; $('entNova').value = ''; $('entNova2').value = '';
   entPasso('usu'); entErro(msg || '');
