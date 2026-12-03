@@ -764,7 +764,7 @@ html[data-tema="escuro"] .mod-btn{color:var(--info)}
 .email-pend{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:8px 0 12px}
 .ent-esq{display:flex;justify-content:flex-end;margin-top:6px}
 .ent-ok{display:none;margin:0 0 12px;padding:10px 12px;border-radius:8px;font-size:13px;line-height:1.45;background:color-mix(in srgb, var(--ok) 10%, var(--sup));border:1px solid color-mix(in srgb, var(--ok) 35%, var(--borda));color:var(--txt)}
-/* Oferta: instalar o SGI pelo navegador e ligar os avisos do Windows (push) */
+/* Aviso para ligar as notificações do Windows (push) */
 .app-oferta{position:fixed;right:16px;bottom:16px;z-index:60;width:360px;max-width:calc(100vw - 32px);background:var(--sup);border:1px solid var(--borda2);border-radius:12px;box-shadow:0 16px 40px rgba(17,24,39,.22);padding:16px;display:flex;gap:14px}
 .app-oferta img{width:44px;height:44px;flex:none;border-radius:10px}
 .app-oferta .ao-tit{display:block;font-size:15px;margin-bottom:4px}
@@ -1132,7 +1132,7 @@ tbody tr{transition:background-color .15s var(--ease)}
     <div class="sino"><button type="button" class="sino-btn" id="sinoBtn" aria-haspopup="true" aria-label="Pendências" title="Pendências"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="sino-n" id="sinoN" hidden></span></button>
       <div class="sino-menu" id="sinoMenu" role="menu"></div></div>
     <div class="usu"><button type="button" class="usu-btn" id="usuBtn" aria-haspopup="true"><span class="av" id="usuAv"></span><span id="usuNm"></span><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
-      <div class="usu-menu" id="usuMenu" role="menu"><div class="pp"><b id="usuNm2"></b><span id="usuPp"></span></div><button type="button" id="usuSenha">Trocar minha senha</button><button type="button" id="usuPc">Instalar o app e ativar avisos</button><button type="button" id="usuSair">Sair</button></div></div>
+      <div class="usu-menu" id="usuMenu" role="menu"><div class="pp"><b id="usuNm2"></b><span id="usuPp"></span></div><button type="button" id="usuSenha">Trocar minha senha</button><button type="button" id="usuPc">Avisos no Windows</button><button type="button" id="usuSair">Sair</button></div></div>
   </div>
 </header>
 <section class="mfaixa" id="faixa"><div class="faixa-in"><div class="faixa-ic" id="faixaIc"></div><div><h1 id="faixaTit"></h1><p id="faixaSub"></p></div><div class="faixa-acao" id="faixaAcao"></div></div></section>
@@ -1615,17 +1615,15 @@ function sinoLigar(){
   sinoAtualizar();
 }
 /* ═════════ APP E AVISOS DO WINDOWS ═════════
-   O SGI se instala pelo próprio navegador (ícone "Instalar" na barra de
-   endereço, ou o botão abaixo): atalho na área de trabalho, janela própria e o
-   mesmo login. Os avisos das pendências chegam pelo push do navegador
-   (sgi_push.php), mesmo com o SGI fechado. Nada para baixar. */
-var APP = {prompt:null, reg:null};
-function appStandalone(){ return !!(window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches)); }
+   Instalar: só pelo ícone do próprio navegador na barra de endereço
+   (sgi.webmanifest); a tela não oferece nada para isso. Avisos: o navegador
+   só deixa ligar as notificações com um clique, então um aviso pequeno pede
+   "Ativar" uma vez; as pendências novas chegam pelo push (sgi_push.php),
+   mesmo com o SGI fechado. */
+var APP = {reg:null};
 function appPushOk(){ return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
 function appB64(t){ t = t.replace(/-/g, '+').replace(/_/g, '/'); while(t.length % 4) t += '='; var b = atob(t), u = new Uint8Array(b.length); for(var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sgi-sw.js', {scope:'./sgi.html'}).then(function(r){ APP.reg = r; }).catch(function(){});
-window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); APP.prompt = e; if($('appOferta')) appDesenharOferta(); });
-window.addEventListener('appinstalled', function(){ APP.prompt = null; if($('appOferta')) appDesenharOferta(); });
 $('usuPc').onclick = function(){ fecharMenus(); appOferta(true); };
 function appRegistro(){
   var r = APP.reg ? Promise.resolve(APP.reg) : navigator.serviceWorker.getRegistration('./sgi.html')
@@ -1647,13 +1645,11 @@ function appAssinar(pedir){
       .catch(function(){ return pm.getSubscription().then(function(s){ return s ? s.unsubscribe() : null; }).then(nova); });
   }).then(function(s){ return api('push_assinar', s.toJSON()); });
 }
-function appFalta(){ return {instalar:!appStandalone(), avisos:appPushOk() && Notification.permission !== 'granted'}; }
 function appOferta(forcar){
   /* Avisos já liberados neste navegador: só confirma a assinatura com quem está logado. */
-  if(appPushOk() && Notification.permission === 'granted') appAssinar(false).catch(function(){});
-  var f = appFalta();
+  if(appPushOk() && Notification.permission === 'granted'){ appAssinar(false).catch(function(){}); if(!forcar) return; }
   if(!forcar){
-    if(!f.instalar && !f.avisos) return;
+    if(!appPushOk() || Notification.permission === 'denied') return;
     try { if(+(localStorage.getItem('sgi_oferta_ate') || 0) > Date.now()) return; } catch(e){}
   }
   if($('appOferta')) return;
@@ -1663,31 +1659,20 @@ function appOferta(forcar){
     document.body.appendChild(d); appDesenharOferta();
   }, forcar ? 0 : 3000);
 }
-function appDesenharOferta(msgAvisos, erroAvisos){
+function appDesenharOferta(msg, erro){
   var d = $('appOferta'); if(!d) return;
-  var f = appFalta();
-  var inst = !f.instalar ? '<small>Pronto: o SGI está instalado neste computador.</small>'
-    : (APP.prompt ? '<small>Atalho na área de trabalho e janela própria, sem baixar nada.</small>'
-                  : '<small>Clique no ícone <b>Instalar</b> que aparece no fim da barra de endereço do navegador.</small>');
-  var av = msgAvisos ? '<small'+(erroAvisos ? ' class="ao-erro"' : '')+'>'+esc(msgAvisos)+'</small>'
-    : (!f.avisos ? '<small>Ligados: as pendências novas chegam como aviso do Windows.</small>'
-       : (appPushOk() ? '<small>As pendências novas chegam como aviso do Windows, mesmo com o SGI fechado.</small>'
+  var ligado = appPushOk() && Notification.permission === 'granted';
+  var txt = msg ? '<small'+(erro ? ' class="ao-erro"' : '')+'>'+esc(msg)+'</small>'
+    : (ligado ? '<small>Ligados: as pendências novas chegam como aviso do Windows.</small>'
+       : (appPushOk() ? '<small>Suas pendências novas chegam como aviso do Windows, mesmo com o SGI fechado.</small>'
                       : '<small class="ao-erro">Este navegador não mostra avisos. Use o Edge ou o Chrome.</small>'));
-  d.innerHTML = '<img src="sgi-icon-192.png" alt=""><div style="flex:1;min-width:0"><b class="ao-tit">Leve o SGI para o seu computador</b>'+
-    '<div class="ao-passo'+(f.instalar ? '' : ' feito')+'"><span class="ao-n">1</span><div class="ao-txt">Instalar o SGI'+inst+'</div>'+
-      (f.instalar && APP.prompt ? '<button type="button" class="btn pri" id="aoInstalar">Instalar</button>' : '')+'</div>'+
-    '<div class="ao-passo'+(f.avisos ? '' : ' feito')+'"><span class="ao-n">2</span><div class="ao-txt">Avisos no Windows'+av+'</div>'+
-      (f.avisos && appPushOk() ? '<button type="button" class="btn pri" id="aoAvisos">Ativar</button>' : '')+'</div>'+
-    '<div class="bts"><button type="button" class="btn" id="appDepois">'+(f.instalar || f.avisos ? 'Agora não' : 'Fechar')+'</button></div></div>';
+  d.innerHTML = '<img src="sgi-icon-192.png" alt=""><div style="flex:1;min-width:0"><b class="ao-tit">Avisos no Windows</b>'+
+    '<div class="ao-passo'+(ligado ? ' feito' : '')+'"><div class="ao-txt">'+txt+'</div>'+
+      (!ligado && appPushOk() ? '<button type="button" class="btn pri" id="aoAvisos">Ativar</button>' : '')+'</div>'+
+    '<div class="bts"><button type="button" class="btn" id="appDepois">'+(ligado ? 'Fechar' : 'Agora não')+'</button></div></div>';
   $('appDepois').onclick = function(){
-    var g = appFalta();
-    if(g.instalar || g.avisos){ try { localStorage.setItem('sgi_oferta_ate', String(Date.now() + 14 * 86400000)); } catch(e){} }
+    if(!(appPushOk() && Notification.permission === 'granted')){ try { localStorage.setItem('sgi_oferta_ate', String(Date.now() + 14 * 86400000)); } catch(e){} }
     d.remove();
-  };
-  if($('aoInstalar')) $('aoInstalar').onclick = function(){
-    var p = APP.prompt; if(!p) return;
-    p.prompt();
-    (p.userChoice || Promise.resolve({})).then(function(){ APP.prompt = null; appDesenharOferta(); });
   };
   if($('aoAvisos')) $('aoAvisos').onclick = function(){
     this.disabled = true; this.textContent = 'Ativando…';
