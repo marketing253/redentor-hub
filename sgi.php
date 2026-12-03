@@ -709,12 +709,27 @@ function sgi_smtp(){
   return array('host'=>getenv('SGI_SMTP_HOST') ?: 'smtp.hostinger.com', 'porta'=>(int)(getenv('SGI_SMTP_PORTA') ?: 465),
     'usuario'=>getenv('SGI_SMTP_USUARIO') ?: 'naoresponder@redentorhub.com.br', 'senha'=>(string)getenv('SGI_SMTP_SENHA'), 'nome'=>'SGI Redentor');
 }
-function sgi_mandar_email($para, $assunto, $texto, $html){
-  if(defined('SGI_TESTE')){ $GLOBALS['sgi_emails'][] = array('para'=>$para, 'assunto'=>$assunto, 'texto'=>$texto); return array(true, ''); }
+function sgi_mandar_email($para, $assunto, $texto, $html, $diag = false){
+  if(defined('SGI_TESTE')){ $GLOBALS['sgi_emails'][] = array('para'=>$para, 'assunto'=>$assunto, 'texto'=>$texto); return array(true, $diag ? 'teste' : ''); }
   $s = sgi_smtp();
   if($s['senha'] === '') return array(false, 'O envio de e-mail ainda não foi configurado (falta a senha SGI_SMTP_SENHA no servidor).');
   require_once __DIR__.'/auxilio/email.php';
-  return enviaEmail(array('smtp'=>$s), $para, $assunto, $texto, $html);
+  $r = enviaEmail(array('smtp'=>$s), $para, $assunto, $texto, $html, $diag);
+  if(!$r[0]) error_log('[sgi] e-mail para '.$para.' falhou: '.strtok($r[1], "\n"));
+  return $r;
+}
+/* Conversa com o servidor de e-mail sem nada que revele a senha:
+   depois do AUTH, o que o sistema manda vira [oculto]. */
+function sgi_trilha_segura($t){
+  $out = array(); $auth = false;
+  foreach(preg_split('/\r?\n/', (string)$t) as $l){
+    if(stripos($l, 'AUTH ') !== false){ $auth = true; $l = preg_replace('/(AUTH\s+[A-Z0-9-]+)\s+\S.*$/i', '$1 [oculto]', $l); }
+    if($auth && strpos($l, 'CLIENT -> SERVER') !== false && stripos($l, 'AUTH ') === false){ $out[] = 'CLIENT -> SERVER: [oculto]'; continue; }
+    if($auth && preg_match('/^SERVER -> CLIENT: 235/', $l)) $auth = false;
+    if($auth && preg_match('/^SERVER -> CLIENT: 5\d\d/', $l)) $auth = false;
+    $out[] = $l;
+  }
+  return implode("\n", $out);
 }
 function sgi_url_base(){
   if(getenv('SGI_URL')) return rtrim(getenv('SGI_URL'), '/');
@@ -2634,6 +2649,19 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     $db->q("DELETE FROM sgi_usuarios WHERE id=?", array($id));
     error_log('[sgi] conta excluída: '.$u['username'].' por usuário '.$me['id']);
     return array();
+  }
+
+  /* Teste do e-mail (só administrador): mostra a configuração e a
+     conversa com o servidor, para achar o motivo de não chegar. */
+  case 'email_teste': {
+    if(empty($me['admin_hub'])) sgi_erro('Só administrador do SGI.');
+    $s = sgi_smtp();
+    $para = mb_strtolower(trim((string)($b['para'] ?? '')), 'UTF-8') ?: (string)$db->valor("SELECT email FROM sgi_usuarios WHERE id=?", array((int)$me['id']));
+    if(!filter_var($para, FILTER_VALIDATE_EMAIL)) sgi_erro('Informe para qual e-mail mandar o teste.');
+    list($ok, $trilha) = sgi_mandar_email($para, 'Teste de envio do SGI Redentor', "Se você recebeu esta mensagem, o envio de e-mail do SGI está funcionando.",
+      '<p style="font-family:Segoe UI,Arial,sans-serif">Se você recebeu esta mensagem, o envio de e-mail do SGI está funcionando.</p>', true);
+    return array('config'=>array('host'=>$s['host'], 'porta'=>$s['porta'], 'usuario'=>$s['usuario'], 'senha_definida'=>$s['senha'] !== '', 'url'=>sgi_url_base()),
+      'para'=>$para, 'enviado'=>$ok, 'trilha'=>sgi_trilha_segura($trilha));
   }
 
   /* Reenvia o link: a própria pessoa, ou quem cuida dos usuários. */
