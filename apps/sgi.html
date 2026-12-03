@@ -752,6 +752,9 @@ html[data-tema="escuro"] .mod-btn{color:var(--info)}
 .campo .sala-ln{display:flex;gap:6px;align-items:center;margin:0;font-size:inherit;color:inherit}
 .campo .sala-ln select{flex:1;min-width:0}
 .campo .sala-ln .btn{flex:none;height:38px}
+.ciente-aviso{display:flex;gap:10px;align-items:center;padding:12px 14px;margin-bottom:16px;border:1px solid color-mix(in srgb, var(--azul) 35%, var(--borda));background:color-mix(in srgb, var(--azul) 8%, var(--sup));border-radius:10px}
+.ciente-aviso svg{flex:none;color:var(--azul)}
+.ciente-aviso span{flex:1;font-size:13.5px}
 .sino{position:relative}
 .sino-btn{position:relative;width:38px;height:36px;display:flex;align-items:center;justify-content:center;border:none;background:none;border-radius:8px;cursor:pointer;color:var(--txt2)}
 .sino-btn:hover{background:var(--sup2)}
@@ -3911,6 +3914,7 @@ function desenharReg(res){
   if(podeReg(mod, 'cadastrar')) bt += '<button class="btn sm" id="rgEdit">Editar dados</button>';
   if(podeReg(mod, 'excluir')) bt += '<button class="btn sm perigo" id="rgExc">Excluir</button>';
   if(bt) h += '<div class="botoes" style="margin-bottom:16px">'+bt+'</div>';
+  if(r.ciente_pendente) h += '<div class="ciente-aviso">'+IC('cal')+'<span><b>Você foi incluído nesta reunião.</b> Confira data, hora e local e marque que está ciente. O aviso sai das suas pendências.</span><button class="btn sm pri" id="rgCiente">Ciente</button></div>';
   h += '<div class="cartao"><h3>Dados</h3><dl class="def"><dt>'+esc(def.resp)+'</dt><dd>'+esc(r.responsavel || '—')+'</dd>'+
     '<dt>Processo</dt><dd>'+esc(r.processo || '—')+'</dd><dt>'+esc(def.data_ref)+'</dt><dd class="'+(r.situacao === 'vencido' ? 'venc' : '')+'">'+(dt(r.data_ref) || '—')+'</dd>'+
     Object.keys(def.campos).map(function(k){ var v = rotOp(def.campos[k], r.dados[k]); return v === '' ? '' : '<dt>'+esc(def.campos[k][0])+'</dt><dd style="white-space:pre-wrap">'+esc(v)+'</dd>'; }).join('')+'</dl></div>';
@@ -3932,6 +3936,13 @@ function desenharReg(res){
   h += '<div class="cartao"><h3>Histórico</h3><div class="hist">'+res.historico.map(function(x){ return '<div class="h"><b>'+esc(x.usuario)+'</b> <span class="mudo">'+dth(x.em)+'</span><div class="texto">'+esc(x.texto)+'</div></div>'; }).join('')+'</div></div>';
   $('gavCorpo').innerHTML = h;
   var depois = function(msg){ return function(){ fecharModal(); if(msg) avisar(msg); abrirReg(r.id); atualizaReg(mod); }; };
+  if($('rgCiente')) $('rgCiente').onclick = function(){
+    this.disabled = true;
+    api('reg_agd_ciente', {id:r.id}).then(function(x){
+      avisar(x.n > 1 ? 'Ciente das '+x.n+' datas desta reunião.' : 'Ciente registrado.');
+      abrirReg(r.id); if(typeof sinoAtualizar === 'function') sinoAtualizar(); if(/_inicio$|^painel$/.test(S.aba)) recarregar();
+    }).catch(function(e){ avisar(e.message, true); $('rgCiente').disabled = false; });
+  };
   Array.prototype.forEach.call($('gavCorpo').querySelectorAll('[data-para]'), function(b){
     b.onclick = function(){
       var para = b.getAttribute('data-para'), motivo = ['cancelada','bloqueado','reprovado','inativo','encerrado'].indexOf(para) >= 0;

@@ -38,6 +38,14 @@ function sgi_extras_estrutura(SgiDb $db){
     KEY idx_reg (reg_id),
     KEY idx_usu (usuario_id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+  /* Quem já deu "Ciente" no aviso da reunião: o aviso some depois disso. */
+  $db->ddl("CREATE TABLE IF NOT EXISTS sgi_agd_ciente (
+    reg_id INT NOT NULL,
+    usuario_id INT NOT NULL,
+    em DATETIME NULL,
+    KEY idx_reg (reg_id),
+    KEY idx_usu (usuario_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
   $db->ddl("CREATE TABLE IF NOT EXISTS sgi_reg_itens (
     id INT AUTO_INCREMENT PRIMARY KEY,
     reg_id INT NOT NULL,
@@ -342,6 +350,21 @@ function sgi_agd_repeticoes($ini, $freq, $ate){
   }
   return $out;
 }
+/* As repetições de uma reunião nascem juntas: mesmo título, autor e hora de cadastro. */
+function sgi_agd_grupo(SgiDb $db, $r){
+  return array_map('intval', array_column($db->q("SELECT id FROM sgi_reg WHERE modulo='agd' AND titulo=? AND criado_por=? AND criado_em=?",
+    array($r['titulo'], $r['criado_por'], $r['criado_em'])), 'id')) ?: array((int)$r['id']);
+}
+function sgi_agd_dar_ciente(SgiDb $db, $ids, $uid){
+  foreach($ids as $id)
+    if(!$db->valor("SELECT reg_id FROM sgi_agd_ciente WHERE reg_id=? AND usuario_id=?", array((int)$id, (int)$uid)))
+      $db->q("INSERT INTO sgi_agd_ciente (reg_id, usuario_id, em) VALUES (?, ?, ?)", array((int)$id, (int)$uid, date('Y-m-d H:i:s')));
+}
+function sgi_agd_ciente_pendente(SgiDb $db, $r, $uid){
+  return $r['modulo'] === 'agd' && $r['status'] === 'agendada' && (string)$r['data_ref'] >= sgi_hoje()
+    && sgi_agd_participa($db, $r, $uid)
+    && !$db->valor("SELECT reg_id FROM sgi_agd_ciente WHERE reg_id=? AND usuario_id=?", array((int)$r['id'], (int)$uid));
+}
 function cal_dias($y, $m){ return (int)date('t', mktime(0, 0, 0, $m, 1, $y)); }
 
 /* ══════════ Ações ══════════ */
@@ -392,6 +415,7 @@ function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
     $hist = $db->q("SELECT usuario_id, texto, em FROM sgi_historico WHERE ref_tipo='reg' AND ref_id=? ORDER BY id DESC", array((int)$r['id']));
     foreach($hist as &$h) $h['usuario'] = $n[(int)$h['usuario_id']] ?? 'Sistema';
     unset($h);
+    if($r['modulo'] === 'agd') $r['ciente_pendente'] = sgi_agd_ciente_pendente($db, $r, $me['id']);
     return array('registro'=>$r, 'itens'=>$itens, 'historico'=>$hist);
   }
 
@@ -443,13 +467,13 @@ function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
     $db->inicio();
     try {
       $novo = $db->inserir('sgi_reg', $c);
-      if($mod === 'agd') sgi_agd_ligar($db, $novo, $dados['pessoas']);
+      if($mod === 'agd'){ sgi_agd_ligar($db, $novo, $dados['pessoas']); sgi_agd_dar_ciente($db, array($novo), $me['id']); }
       sgi_hist($db, 'reg', $novo, $me, ucfirst($def['singular']).' cadastrado como '.$c['numero'].'.');
       $primeiro = $c['numero'];
       foreach($datas as $dt){
         $c['numero'] = sgi_reg_numero($db, $def); $c['data_ref'] = $dt;
         $x = $db->inserir('sgi_reg', $c);
-        sgi_agd_ligar($db, $x, $dados['pessoas']);
+        sgi_agd_ligar($db, $x, $dados['pessoas']); sgi_agd_dar_ciente($db, array($x), $me['id']);
         sgi_hist($db, 'reg', $x, $me, 'Cadastrado como '.$c['numero'].' (repetição de '.$primeiro.').');
       }
       $db->fim();
@@ -581,6 +605,20 @@ function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
     return array('itens'=>$out, 'ano'=>$ano, 'com_auditorias'=>in_array('aud', $mods, true));
   }
 
+  /* "Ciente" no aviso da reunião: vale para todas as datas da mesma repetição. */
+  case 'reg_agd_ciente': {
+    $r = sgi_reg_carregar($db, $me, $b['id'] ?? 0);
+    if($r['modulo'] !== 'agd') sgi_erro('Só reuniões da agenda têm ciente.');
+    if(!sgi_agd_participa($db, $r, $me['id'])) sgi_erro('Você não está nesta reunião.');
+    $ids = array();
+    foreach(sgi_agd_grupo($db, $r) as $id){
+      $x = $db->linha("SELECT id, responsavel_id FROM sgi_reg WHERE id=?", array($id));
+      if($x && sgi_agd_participa($db, $x, $me['id'])) $ids[] = $id;
+    }
+    sgi_agd_dar_ciente($db, $ids, $me['id']);
+    return array('n'=>count($ids));
+  }
+
   /* Nova sala de reunião (quem cadastra compromissos pode incluir). */
   case 'reg_agd_sala': {
     sgi_exige_modulo($me, 'agd'); sgi_reg_perm($me, 'agd', 'cadastrar');
@@ -601,6 +639,7 @@ function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
     $db->q("DELETE FROM sgi_reg_itens WHERE reg_id=?", array((int)$r['id']));
     $db->q("DELETE FROM sgi_reg WHERE id=?", array((int)$r['id']));
     $db->q("DELETE FROM sgi_agd_pessoas WHERE reg_id=?", array((int)$r['id']));
+    $db->q("DELETE FROM sgi_agd_ciente WHERE reg_id=?", array((int)$r['id']));
     sgi_hist($db, 'reg', $r['id'], $me, 'Excluído: '.$r['numero'].' · '.$r['titulo']);
     return array();
   }
@@ -615,7 +654,7 @@ function sgi_reg_pendencias(SgiDb $db, $me){
   $lim = date('Y-m-d', strtotime('+30 days'));
   foreach($db->q("SELECT id, modulo, numero, titulo, status, data_ref FROM sgi_reg WHERE responsavel_id=? AND empresa_id IN $in
                   AND data_ref IS NOT NULL AND data_ref <= ? ORDER BY data_ref", array_merge(array($me['id']), $p, array($lim))) as $r){
-    if(!isset($def[$r['modulo']])) continue;
+    if(!isset($def[$r['modulo']]) || $r['modulo'] === 'agd') continue;
     if(!empty($me['mods_off']) && in_array($r['modulo'], $me['mods_off'], true)) continue;
     if(!sgi_pode_modulo($me, $r['modulo'])) continue;
     $r['situacao'] = sgi_reg_situacao($r, $def[$r['modulo']]);
@@ -623,14 +662,25 @@ function sgi_reg_pendencias(SgiDb $db, $me){
     $acao = array('aud'=>'Realizar auditoria', 'cal'=>'Calibrar', 'risco'=>'Reavaliar risco', 'oport'=>'Revisar oportunidade', 'forn'=>'Avaliar fornecedor', 'agd'=>'Reunião')[$r['modulo']];
     $out[] = array('id'=>(int)$r['id'], 'modulo'=>$r['modulo'], 'numero'=>$r['numero'], 'titulo'=>$r['titulo'], 'acao'=>$acao, 'prazo'=>$r['data_ref']);
   }
-  /* Quem foi chamado para a reunião vê o convite até o dia dela. */
+  /* Agenda: o aviso aparece uma vez, ao ser marcada, até a pessoa dar "Ciente".
+     As datas de uma mesma repetição viram um aviso só. */
   if(sgi_pode_modulo($me, 'agd')){
-    $ja = array_column($out, 'id');
-    foreach($db->q("SELECT r.id, r.numero, r.titulo, r.data_ref FROM sgi_reg r JOIN sgi_agd_pessoas p ON p.reg_id=r.id
-                    WHERE p.usuario_id=? AND r.modulo='agd' AND r.status='agendada' AND r.data_ref >= ? AND r.data_ref <= ? ORDER BY r.data_ref",
-                   array($me['id'], sgi_hoje(), date('Y-m-d', strtotime('+7 days')))) as $r)
-      if(!in_array((int)$r['id'], $ja, true))
-        $out[] = array('id'=>(int)$r['id'], 'modulo'=>'agd', 'numero'=>$r['numero'], 'titulo'=>$r['titulo'], 'acao'=>'Participar da reunião', 'prazo'=>$r['data_ref']);
+    $grupos = array();
+    foreach($db->q("SELECT DISTINCT r.id, r.numero, r.titulo, r.data_ref, r.responsavel_id, r.criado_por, r.criado_em FROM sgi_reg r
+                    LEFT JOIN sgi_agd_pessoas p ON p.reg_id=r.id AND p.usuario_id=?
+                    LEFT JOIN sgi_agd_ciente c ON c.reg_id=r.id AND c.usuario_id=?
+                    WHERE r.modulo='agd' AND r.status='agendada' AND r.data_ref >= ? AND c.reg_id IS NULL
+                      AND (r.responsavel_id=? OR p.usuario_id IS NOT NULL)
+                    ORDER BY r.data_ref, r.id", array($me['id'], $me['id'], sgi_hoje(), $me['id'])) as $r){
+      $k = $r['titulo'].'|'.$r['criado_por'].'|'.$r['criado_em'];
+      if(isset($grupos[$k])){ $grupos[$k]['mais']++; continue; }
+      $grupos[$k] = array('id'=>(int)$r['id'], 'modulo'=>'agd', 'numero'=>$r['numero'], 'titulo'=>$r['titulo'],
+        'acao'=>(int)$r['responsavel_id'] === (int)$me['id'] ? 'Reunião marcada' : 'Convite para reunião', 'prazo'=>$r['data_ref'], 'mais'=>0, 'aviso'=>true);
+    }
+    foreach($grupos as $g){
+      if($g['mais']) $g['titulo'] .= ' (+'.$g['mais'].' data'.($g['mais'] > 1 ? 's' : '').')';
+      $out[] = $g;
+    }
   }
   return $out;
 }

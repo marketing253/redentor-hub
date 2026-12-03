@@ -920,6 +920,27 @@ api(2, 'reg_salvar', array('id'=>$rq1['id'], 'empresa_id'=>$A, 'titulo'=>'Reuni�
   'dados'=>array('tipo'=>'Reunião de equipe', 'hora_ini'=>'14:00', 'hora_fim'=>'15:00', 'local'=>'Sala Angelo Gulin', 'pessoas'=>array(3))));
 confere('tirar o participante tira da agenda dele', erro(5, 'reg_detalhe', array('id'=>$rq1['id'])) !== null);
 
+echo "Agenda: aviso até dar ciente\n";
+$avisosAgd = function($u, $tit){ return array_values(array_filter(api($u, 'painel', array())['minhas']['registros'] ?? array(), function($x) use ($tit){ return $x['modulo'] === 'agd' && strpos($x['titulo'], $tit) === 0; })); };
+$dC = date('Y-m-d', strtotime('+40 days'));
+$rc = api(2, 'reg_salvar', array('modulo'=>'agd', 'empresa_id'=>$A, 'titulo'=>'Comitê da qualidade', 'data_ref'=>$dC, 'responsavel_id'=>2,
+  'repetir'=>'mensal', 'repetir_ate'=>date('Y-m-d', strtotime($dC.' +2 months')),
+  'dados'=>array('hora_ini'=>'09:00', 'hora_fim'=>'10:00', 'local'=>'Sala João Gulin', 'pessoas'=>array(3))));
+$av = $avisosAgd(3, 'Comitê da qualidade');
+confere('convite aparece para o participante mesmo longe da data', count($av) === 1 && $av[0]['acao'] === 'Convite para reunião');
+confere('repetições viram um aviso só', count($av) === 1 && strpos($av[0]['titulo'], '(+2 datas)') !== false);
+confere('quem marcou não recebe aviso da própria reunião', count($avisosAgd(2, 'Comitê da qualidade')) === 0);
+confere('detalhe pede o ciente', api(3, 'reg_detalhe', array('id'=>$rc['id']))['registro']['ciente_pendente'] === true);
+confere('quem não está na reunião não dá ciente', erro(4, 'reg_agd_ciente', array('id'=>$rc['id'])) !== null);
+confere('ciente vale para as 3 datas', api(3, 'reg_agd_ciente', array('id'=>$rc['id']))['n'] === 3);
+confere('depois do ciente o aviso some', count($avisosAgd(3, 'Comitê da qualidade')) === 0);
+confere('detalhe não pede mais o ciente', api(3, 'reg_detalhe', array('id'=>$rc['id']))['registro']['ciente_pendente'] === false);
+api(2, 'reg_salvar', array('modulo'=>'agd', 'empresa_id'=>$A, 'titulo'=>'Reunião que já passou', 'data_ref'=>date('Y-m-d', strtotime('-2 days')),
+  'dados'=>array('pessoas'=>array(3))));
+confere('reunião passada não vira pendência', count($avisosAgd(3, 'Reunião que já passou')) === 0);
+api(2, 'reg_salvar', array('modulo'=>'aud', 'empresa_id'=>$A, 'titulo'=>'Auditoria do almoxarifado', 'data_ref'=>date('Y-m-d', strtotime('-2 days')), 'responsavel_id'=>3));
+confere('demais módulos continuam com pendência vencida', count(array_filter(api(3, 'painel', array())['minhas']['registros'], function($x){ return $x['titulo'] === 'Auditoria do almoxarifado'; })) === 1);
+
 echo "Observações do indicador\n";
 $cObs = date('Y-m', strtotime('first day of last month'));
 $o1 = api(3, 'ind_obs_salvar', array('indicador'=>$ip, 'competencia'=>$cObs, 'empresa_id'=>$A, 'texto'=>'7 atendimentos, 1 condução inadequada.'));
