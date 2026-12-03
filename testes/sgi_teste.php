@@ -990,6 +990,38 @@ confere('enviar de novo na mesma hora não repete', api(1, 'email_reenviar_pende
 $eu = api($ce['id'], 'eu');
 confere('a tela sabe se o meu e-mail falta confirmar', $eu['eu']['email'] === 'rita.nova@x.com' && $eu['eu']['email_ok'] === false);
 
+echo "Esqueci minha senha\n";
+$GLOBALS['sgi_emails'] = array();
+$rid = $ce['id']; $rus = $db->valor("SELECT username FROM sgi_usuarios WHERE id=?", array($rid));
+$db->q("UPDATE sgi_usuarios SET email_ok=NULL WHERE id=?", array($rid));
+$r1 = sgi_esqueci_senha($db, array('login'=>'rita.nova@x.com'));
+confere('pedido pelo e-mail manda o link', count($GLOBALS['sgi_emails']) === 1 && $GLOBALS['sgi_emails'][0]['para'] === 'rita.nova@x.com'
+  && strpos($GLOBALS['sgi_emails'][0]['texto'], '/apps/sgi.html?redefinir=') !== false);
+$r2 = sgi_esqueci_senha($db, array('login'=>'ninguem.existe'));
+confere('quem não existe recebe a mesma resposta', $r1['msg'] === $r2['msg'] && count($GLOBALS['sgi_emails']) === 1);
+sgi_esqueci_senha($db, array('login'=>$rus));
+confere('pedir de novo em menos de 1 minuto não manda outro', count($GLOBALS['sgi_emails']) === 1);
+preg_match('/redefinir=([a-f0-9]{48})/', $GLOBALS['sgi_emails'][0]['texto'], $mt); $tr = $mt[1];
+confere('no banco fica só o hash do link', $db->valor("SELECT senha_token FROM sgi_usuarios WHERE id=?", array($rid)) === hash('sha256', $tr));
+confere('link mostra o usuário', sgi_redefinir_info($db, array('t'=>$tr))['usuario'] === $rus);
+$er = function($f){ try { $f(); return null; } catch(SgiErro $e){ return $e->getMessage(); } };
+confere('link errado é recusado', $er(function() use ($db){ sgi_redefinir_info($db, array('t'=>str_repeat('c', 48))); }) !== null);
+confere('senha curta é recusada', $er(function() use ($db, $tr){ sgi_redefinir_senha($db, array('t'=>$tr, 'senha'=>'123', 'senha2'=>'123')); }) !== null);
+$rs = sgi_redefinir_senha($db, array('t'=>$tr, 'senha'=>'nova.rita9', 'senha2'=>'nova.rita9'));
+confere('senha nova gravada e já entra', $rs['uid'] === $rid && isset(sgi_login($db, array('login'=>$rus, 'senha'=>'nova.rita9'), '1')['uid']));
+confere('usar o link confirma o e-mail', api(1, 'acessos_lista')['usuarios'][array_search($rid, array_column(api(1, 'acessos_lista')['usuarios'], 'id'))]['email_ok'] === true);
+confere('link não vale duas vezes', $er(function() use ($db, $tr){ sgi_redefinir_senha($db, array('t'=>$tr, 'senha'=>'outra123', 'senha2'=>'outra123')); }) !== null);
+$db->q("UPDATE sgi_usuarios SET senha_token_em=NULL WHERE id=?", array($rid));
+sgi_esqueci_senha($db, array('login'=>$rus));
+preg_match('/redefinir=([a-f0-9]{48})/', end($GLOBALS['sgi_emails'])['texto'], $mt);
+$db->q("UPDATE sgi_usuarios SET senha_token_em=? WHERE id=?", array(date('Y-m-d H:i:s', time() - 3700), $rid));
+confere('link com mais de 1 hora venceu', strpos((string)$er(function() use ($db, $mt){ sgi_redefinir_info($db, array('t'=>$mt[1])); }), 'venceu') !== false);
+$db->q("UPDATE sgi_usuarios SET ativo=0 WHERE id=?", array($rid)); $n0 = count($GLOBALS['sgi_emails']);
+$db->q("UPDATE sgi_usuarios SET senha_token_em=NULL WHERE id=?", array($rid));
+sgi_esqueci_senha($db, array('login'=>$rus));
+confere('conta inativa não recebe link', count($GLOBALS['sgi_emails']) === $n0);
+$db->q("UPDATE sgi_usuarios SET ativo=1 WHERE id=?", array($rid));
+
 echo "\n$ok ok, ".count($falhas)." falha(s)\n";
 array_map('unlink', glob(SGI_PASTA.'/*') ?: array()); @unlink(SGI_PASTA.'/.htaccess'); @rmdir(SGI_PASTA);
 exit($falhas ? 1 : 0);

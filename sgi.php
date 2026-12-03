@@ -36,7 +36,7 @@ date_default_timezone_set('America/Sao_Paulo');
    (testes/sgi_teste.php).
    ============================================================ */
 
-define('SGI_SCHEMA', 22);
+define('SGI_SCHEMA', 23);
 /* Senha de primeiro acesso (e de quando o gestor reseta). Quem entra com
    ela é obrigado a criar a própria senha antes de continuar. */
 define('SGI_SENHA_INICIAL', '12345678');
@@ -472,7 +472,9 @@ function sgi_estrutura(SgiDb $db){
      senha recebe a de primeiro acesso (12345678) e troca ao entrar. */
   try { $db->ddl("ALTER TABLE sgi_usuarios ADD COLUMN trocar_senha TINYINT(1) NOT NULL DEFAULT 0"); } catch(Throwable $e){}
   /* Esquema 22: confirmação do e-mail por link. */
-  foreach(array('email_ok DATETIME NULL', 'email_token VARCHAR(64) NULL', 'email_token_em DATETIME NULL') as $col)
+  foreach(array('email_ok DATETIME NULL', 'email_token VARCHAR(64) NULL', 'email_token_em DATETIME NULL',
+                 /* Esquema 23: "Esqueci minha senha" (guarda só o hash do link). */
+                 'senha_token VARCHAR(64) NULL', 'senha_token_em DATETIME NULL') as $col)
     try { $db->ddl("ALTER TABLE sgi_usuarios ADD COLUMN $col"); } catch(Throwable $e){}
   if((int)$db->valor("SELECT valor FROM sgi_config WHERE chave='schema'") < 13)
     $db->q("UPDATE sgi_usuarios SET senha_hash=?, trocar_senha=1 WHERE senha_hash=''", array(password_hash(SGI_SENHA_INICIAL, PASSWORD_DEFAULT)));
@@ -710,7 +712,8 @@ function sgi_smtp(){
     'usuario'=>getenv('SGI_SMTP_USUARIO') ?: 'naoresponder@redentorhub.com.br', 'senha'=>(string)getenv('SGI_SMTP_SENHA'), 'nome'=>'SGI Redentor');
 }
 function sgi_mandar_email($para, $assunto, $texto, $html, $diag = false){
-  if(defined('SGI_TESTE')){ $GLOBALS['sgi_emails'][] = array('para'=>$para, 'assunto'=>$assunto, 'texto'=>$texto, 'html'=>$html); return array(true, $diag ? 'teste' : ''); }
+  if(defined('SGI_TESTE')){ $GLOBALS['sgi_emails'][] = array('para'=>$para, 'assunto'=>$assunto, 'texto'=>$texto, 'html'=>$html); @file_put_contents(sys_get_temp_dir().'/sgi_ultimo_email.txt', $para."
+".$texto); return array(true, $diag ? 'teste' : ''); }
   $s = sgi_smtp();
   if($s['senha'] === '') return array(false, 'O envio de e-mail ainda não foi configurado (falta a senha SGI_SMTP_SENHA no servidor).');
   /* PHPMailer do Auxílio, chamado direto para poder embutir a logo
@@ -771,10 +774,17 @@ function sgi_email_conf_enviar(SgiDb $db, $uid){
   $link = sgi_url_base().'/sgi.php?action=email_confirmar&t='.$tk;
   $nome = $u['name'] ?: $u['username'];
   $texto = "Olá, $nome.\n\nConfirme o seu e-mail no SGI Redentor abrindo o link abaixo:\n$link\n\nO link vale por 7 dias. Se não foi você, ignore esta mensagem.";
+  $html = sgi_email_molde($nome, 'Clique no botão para confirmar que este e-mail é seu.', 'Confirmar meu e-mail', $link,
+    'O link vale por 7 dias. Se não foi você, ignore esta mensagem.');
+  list($ok, $erro) = sgi_mandar_email($u['email'], 'Confirme seu e-mail no SGI Redentor', $texto, $html);
+  return array($ok, $ok ? 'Enviamos o link de confirmação para '.$u['email'].'.' : 'Não foi possível enviar o e-mail: '.$erro);
+}
+/* Molde dos e-mails do SGI: logo, saudação, um botão e o link por extenso. */
+function sgi_email_molde($nome, $intro, $botao, $link, $rodape){
   $h = function($x){ return htmlspecialchars($x, ENT_QUOTES, 'UTF-8'); };
   /* Feito em tabelas: o Outlook do computador ignora padding e fundo em <div> e <a>. */
   $f = 'font-family:Segoe UI,Arial,sans-serif;';
-  $html = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f6f9" style="background:#f4f6f9"><tr><td align="center" style="padding:24px 12px">'.
+  return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f6f9" style="background:#f4f6f9"><tr><td align="center" style="padding:24px 12px">'.
     '<table role="presentation" width="520" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:520px;max-width:100%;background:#ffffff;border:1px solid #dde3ea">'.
     '<tr><td bgcolor="#ffffff" style="background:#ffffff;padding:18px 24px 14px">'.
       '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>'.
@@ -783,15 +793,56 @@ function sgi_email_conf_enviar(SgiDb $db, $uid){
     '<tr><td height="4" bgcolor="#3B4192" style="background:#3B4192;height:4px;line-height:4px;font-size:0;border-bottom:3px solid #D9A93F">&nbsp;</td></tr>'.
     '<tr><td style="padding:24px;'.$f.'font-size:15px;line-height:22px;color:#1f2937">'.
       '<p style="margin:0 0 12px">Olá, '.$h($nome).'.</p>'.
-      '<p style="margin:0 0 22px">Clique no botão para confirmar que este e-mail é seu.</p>'.
+      '<p style="margin:0 0 22px">'.$h($intro).'</p>'.
       '<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#3B4192" style="background:#3B4192;border-radius:6px;padding:12px 24px">'.
-        '<a href="'.$h($link).'" style="'.$f.'font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none;display:inline-block">Confirmar meu e-mail</a></td></tr></table>'.
+        '<a href="'.$h($link).'" style="'.$f.'font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none;display:inline-block">'.$h($botao).'</a></td></tr></table>'.
       '<p style="margin:22px 0 6px;font-size:13px;line-height:19px;color:#6b7280">Se o botão não abrir, copie este endereço no navegador:<br><a href="'.$h($link).'" style="color:#3B4192;word-break:break-all">'.$h($link).'</a></p>'.
-      '<p style="margin:0;font-size:13px;line-height:19px;color:#6b7280">O link vale por 7 dias. Se não foi você, ignore esta mensagem.</p>'.
+      '<p style="margin:0;font-size:13px;line-height:19px;color:#6b7280">'.$h($rodape).'</p>'.
     '</td></tr></table></td></tr></table>';
-  list($ok, $erro) = sgi_mandar_email($u['email'], 'Confirme seu e-mail no SGI Redentor', $texto, $html);
-  return array($ok, $ok ? 'Enviamos o link de confirmação para '.$u['email'].'.' : 'Não foi possível enviar o e-mail: '.$erro);
 }
+
+/* ══════════════ ESQUECI MINHA SENHA ══════════════
+   A pessoa digita o usuário ou e-mail; se a conta tem e-mail, recebe um
+   link que vale 1 hora para criar uma senha nova. A resposta é sempre a
+   mesma, para ninguém descobrir quem tem conta. No banco fica só o hash
+   do link. Usar o link também confirma o e-mail. */
+define('SGI_ESQUECI_MSG', 'Se o usuário tiver e-mail cadastrado, enviamos um link para criar uma senha nova. Confira a caixa de entrada e o spam. Sem e-mail cadastrado, peça ao gestor do SGI para resetar a senha.');
+function sgi_esqueci_senha(SgiDb $db, $b){
+  $u = sgi_achar_login($db, $b['login'] ?? '');
+  if(!$u || !$u['email']) return array('msg'=>SGI_ESQUECI_MSG);
+  if($u['senha_token_em'] && strtotime($u['senha_token_em']) > time() - 60) return array('msg'=>SGI_ESQUECI_MSG);
+  $tk = bin2hex(random_bytes(24));
+  $db->q("UPDATE sgi_usuarios SET senha_token=?, senha_token_em=? WHERE id=?", array(hash('sha256', $tk), sgi_agora(), (int)$u['id']));
+  $link = sgi_url_base().'/apps/sgi.html?redefinir='.$tk;
+  $nome = $u['name'] ?: $u['username'];
+  $texto = "Olá, $nome.\n\nRecebemos um pedido para criar uma senha nova no SGI Redentor (usuário: {$u['username']}). Abra o link abaixo:\n$link\n\nO link vale por 1 hora. Se não foi você, ignore esta mensagem: a sua senha continua a mesma.";
+  $html = sgi_email_molde($nome, 'Recebemos um pedido para criar uma senha nova no SGI (usuário: '.$u['username'].'). Clique no botão para escolher a nova senha.',
+    'Criar nova senha', $link, 'O link vale por 1 hora. Se não foi você, ignore esta mensagem: a sua senha continua a mesma.');
+  list($ok, $erro) = sgi_mandar_email($u['email'], 'Criar nova senha no SGI Redentor', $texto, $html);
+  if(!$ok) sgi_erro('Não foi possível enviar o e-mail agora. Tente mais tarde ou peça ao gestor do SGI para resetar a senha.');
+  return array('msg'=>SGI_ESQUECI_MSG);
+}
+function sgi_redefinir_conta(SgiDb $db, $tk){
+  $tk = preg_replace('/[^a-f0-9]/', '', (string)$tk);
+  $u = strlen($tk) === 48 ? $db->linha("SELECT * FROM sgi_usuarios WHERE senha_token=? AND ativo=1", array(hash('sha256', $tk))) : null;
+  if(!$u) sgi_erro('Este link não vale mais: já foi usado ou foi trocado por um mais novo. Peça outro em "Esqueci minha senha".');
+  if(strtotime((string)$u['senha_token_em']) < time() - 3600) sgi_erro('Este link venceu (vale 1 hora). Peça outro em "Esqueci minha senha".');
+  return $u;
+}
+function sgi_redefinir_info(SgiDb $db, $b){
+  $u = sgi_redefinir_conta($db, $b['t'] ?? '');
+  return array('nome'=>$u['name'] ?: $u['username'], 'usuario'=>$u['username']);
+}
+function sgi_redefinir_senha(SgiDb $db, $b){
+  $u = sgi_redefinir_conta($db, $b['t'] ?? '');
+  $s = (string)($b['senha'] ?? '');
+  sgi_senha_valida($s, (string)($b['senha2'] ?? ''));
+  if($s === SGI_SENHA_INICIAL) sgi_erro('Escolha uma senha diferente da senha de primeiro acesso.');
+  $db->q("UPDATE sgi_usuarios SET senha_hash=?, senha_em=?, trocar_senha=0, senha_token=NULL, senha_token_em=NULL".($u['email_ok'] ? '' : ', email_ok=?')." WHERE id=?",
+    $u['email_ok'] ? array(password_hash($s, PASSWORD_DEFAULT), sgi_agora(), (int)$u['id']) : array(password_hash($s, PASSWORD_DEFAULT), sgi_agora(), sgi_agora(), (int)$u['id']));
+  return array('uid'=>(int)$u['id'], 'user'=>sgi_usuario_publico($u));
+}
+
 /* Link clicado: confirma e devolve [ok, mensagem]. */
 function sgi_email_confirmar(SgiDb $db, $tk){
   $tk = preg_replace('/[^a-f0-9]/', '', (string)$tk);
@@ -3102,14 +3153,16 @@ if(!defined('SGI_TESTE')){
     }
 
     /* Login próprio do SGI (usuário ou e-mail + senha), separado do Hub. */
-    if(in_array($acao, array('entrar', 'criar_senha', 'sessao', 'sair'), true)){
+    if(in_array($acao, array('entrar', 'criar_senha', 'sessao', 'sair', 'esqueci_senha', 'redefinir_info', 'redefinir_senha'), true)){
       if($acao !== 'sessao' && $_SERVER['REQUEST_METHOD'] !== 'POST') $json(array('ok'=>false, 'erro'=>'Use POST.'));
       $j = json_decode(file_get_contents('php://input'), true);
       $corpo = is_array($j) ? $j : $_POST;
       $ip = substr((string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45);
       if($acao === 'sessao') $json(array('ok'=>true, 'user'=>sgi_sessao_usuario($db, (int)($_SESSION['sgi_uid'] ?? 0))));
       if($acao === 'sair'){ unset($_SESSION['sgi_uid']); $json(array('ok'=>true)); }
-      $r = $acao === 'entrar' ? sgi_login($db, $corpo, $ip) : sgi_criar_senha($db, $corpo, $ip);
+      if($acao === 'esqueci_senha'){ if(!defined('SGI_TESTE')) usleep(300000); $json(array('ok'=>true) + sgi_esqueci_senha($db, $corpo)); }
+      if($acao === 'redefinir_info') $json(array('ok'=>true) + sgi_redefinir_info($db, $corpo));
+      $r = $acao === 'entrar' ? sgi_login($db, $corpo, $ip) : ($acao === 'redefinir_senha' ? sgi_redefinir_senha($db, $corpo) : sgi_criar_senha($db, $corpo, $ip));
       if(!empty($r['uid'])){ session_regenerate_id(true); $_SESSION['sgi_uid'] = $r['uid']; unset($r['uid']); }
       $json(array('ok'=>true) + $r);
     }

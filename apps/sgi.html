@@ -762,6 +762,8 @@ html[data-tema="escuro"] .mod-btn{color:var(--info)}
 .email-faixa > span .ic{vertical-align:-3px;margin-right:6px}
 .email-faixa .ic-b{font-size:18px;line-height:1}
 .email-pend{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:8px 0 12px}
+.ent-esq{display:flex;justify-content:flex-end;margin-top:6px}
+.ent-ok{display:none;margin:0 0 12px;padding:10px 12px;border-radius:8px;font-size:13px;line-height:1.45;background:color-mix(in srgb, var(--ok) 10%, var(--sup));border:1px solid color-mix(in srgb, var(--ok) 35%, var(--borda));color:var(--txt)}
 .sino{position:relative}
 .sino-btn{position:relative;width:38px;height:36px;display:flex;align-items:center;justify-content:center;border:none;background:none;border-radius:8px;cursor:pointer;color:var(--txt2)}
 .sino-btn:hover{background:var(--sup2)}
@@ -1072,7 +1074,8 @@ tbody tr{transition:background-color .15s var(--ease)}
       <p class="sub" id="entSub">Use seu usuário ou e-mail e sua senha.</p>
       <div id="entPassoUsu">
         <label class="campo"><span>Usuário ou e-mail</span><span class="ent-in"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><input type="text" id="entUsu" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="ex.: joao.silva ou joao@empresa.com"></span></label>
-        <div class="campo" id="entSenhaL"><label for="entSenha" style="display:block"><span>Senha</span></label><span class="ent-in"><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><input type="password" id="entSenha" name="password" class="com-olho" autocomplete="current-password"><button type="button" class="ent-olho" aria-label="Mostrar senha" data-olho="entSenha"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span></div>
+        <div class="campo" id="entSenhaL"><label for="entSenha" style="display:block"><span>Senha</span></label><span class="ent-in"><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><input type="password" id="entSenha" name="password" class="com-olho" autocomplete="current-password"><button type="button" class="ent-olho" aria-label="Mostrar senha" data-olho="entSenha"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span>
+          <div class="ent-esq"><button type="button" class="ent-link" id="entEsqueci">Esqueci minha senha</button></div></div>
       </div>
       <div id="entPassoNova" style="display:none">
         <label class="campo"><span>Usuário</span><span class="ent-in"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><input type="text" id="entUsuNova" autocomplete="username" readonly tabindex="-1" style="background:var(--sup2)"></span></label>
@@ -1082,12 +1085,13 @@ tbody tr{transition:background-color .15s var(--ease)}
       </div>
       <label class="peq" id="entLembrarL" style="display:flex;gap:8px;align-items:center;margin:2px 0 12px;color:var(--txt2);cursor:pointer">
         <input type="checkbox" id="entLembrar" checked> Salvar a senha neste navegador</label>
+      <div class="ent-ok" id="entOk" role="status"></div>
       <div class="ent-erro" id="entErro" role="alert"></div>
       <button class="btn pri" id="entBtn" type="submit">Entrar</button>
       <div style="display:flex;justify-content:flex-end;margin-top:14px">
         <button type="button" class="ent-link" id="entVoltar" style="display:none">Voltar</button>
       </div>
-      <p class="ent-dica" id="entDica">Primeiro acesso? Entre com o seu usuário e a senha provisória que o gestor do SGI passou: em seguida o sistema pede para você criar a sua. Esqueceu a senha? Peça ao gestor para resetar.</p>
+      <p class="ent-dica" id="entDica">Primeiro acesso? Entre com o seu usuário e a senha provisória que o gestor do SGI passou: em seguida o sistema pede para você criar a sua. Esqueceu a senha? Clique em <b>Esqueci minha senha</b> e receba um link no seu e-mail.</p>
     </form>
   </div>
 </section>
@@ -4338,18 +4342,28 @@ Array.prototype.forEach.call(document.querySelectorAll('[data-olho]'), function(
     i.focus();
   };
 });
+/* Passos da caixa de entrada: usu (entrar), nova (criar senha no 1º
+   acesso), esq (pedir o link de "Esqueci minha senha") e redef (senha
+   nova pelo link do e-mail). */
 function entPasso(p, nome){
   ent.passo = p;
-  $('entPassoUsu').style.display = p === 'usu' ? '' : 'none';
-  $('entPassoNova').style.display = p === 'nova' ? '' : 'none';
-  var vis = $(p === 'nova' ? 'entPassoNova' : 'entPassoUsu'); vis.classList.remove('ent-passo'); void vis.offsetWidth; vis.classList.add('ent-passo');
-  $('entVoltar').style.display = p === 'nova' ? '' : 'none';
+  var nova = p === 'nova' || p === 'redef';
+  $('entPassoUsu').style.display = nova ? 'none' : '';
+  $('entPassoNova').style.display = nova ? '' : 'none';
+  $('entSenhaL').style.display = p === 'esq' ? 'none' : '';
+  $('entLembrarL').style.display = p === 'esq' ? 'none' : 'flex';
+  var vis = $(nova ? 'entPassoNova' : 'entPassoUsu'); vis.classList.remove('ent-passo'); void vis.offsetWidth; vis.classList.add('ent-passo');
+  $('entVoltar').style.display = p === 'usu' ? 'none' : '';
   $('entDica').style.display = p === 'usu' ? '' : 'none';
-  $('entTit').textContent = p === 'nova' ? 'Olá, ' + String(nome || '').split(' ')[0] : 'Entrar';
-  $('entSub').textContent = p === 'nova' ? (ent.primeiro ? 'Primeiro acesso: crie a sua senha para continuar.' : 'O gestor pediu para você trocar a senha. Crie uma nova para continuar.') : 'Use seu usuário ou e-mail e sua senha.';
-  $('entBtn').textContent = p === 'nova' ? 'Salvar senha' : 'Entrar';
-  setTimeout(function(){ (p === 'nova' ? $('entNova') : ($('entUsu').value ? $('entSenha') : $('entUsu'))).focus(); }, 30);
+  $('entOk').textContent = ''; $('entOk').style.display = 'none';
+  $('entTit').textContent = nova ? 'Olá, ' + String(nome || '').split(' ')[0] : (p === 'esq' ? 'Esqueci minha senha' : 'Entrar');
+  $('entSub').textContent = p === 'redef' ? 'Crie a sua senha nova.' : p === 'nova' ? (ent.primeiro ? 'Primeiro acesso: crie a sua senha para continuar.' : 'O gestor pediu para você trocar a senha. Crie uma nova para continuar.')
+    : p === 'esq' ? 'Digite seu usuário ou e-mail. Enviamos um link para você criar uma senha nova.' : 'Use seu usuário ou e-mail e sua senha.';
+  $('entBtn').textContent = nova ? 'Salvar senha' : (p === 'esq' ? 'Enviar link' : 'Entrar');
+  $('entBtn').disabled = false;
+  setTimeout(function(){ (nova ? $('entNova') : (p !== 'esq' && $('entUsu').value ? $('entSenha') : $('entUsu'))).focus(); }, 30);
 }
+function entAviso(msg){ $('entOk').textContent = msg; $('entOk').style.display = msg ? 'block' : 'none'; }
 function mostrarEntrada(msg){
   document.body.classList.add('fora');
   document.title = 'Entrar · SGI Redentor';
@@ -4382,11 +4396,33 @@ function entrou(user){
   $('usuNm').textContent = ini[0] || ''; $('usuNm2').textContent = $('quemNm').textContent;
   iniciar();
 }
-$('entVoltar').onclick = function(){ entPasso('usu'); entErro(''); };
+$('entVoltar').onclick = function(){
+  if(ent.passo === 'redef'){ ent.token = ''; try { history.replaceState(null, '', location.pathname); } catch(e){} }
+  entPasso('usu'); entErro('');
+};
+$('entEsqueci').onclick = function(){ entErro(''); entPasso('esq'); };
 $('entForm').onsubmit = function(ev){
   ev.preventDefault(); entErro('');
   var b = $('entBtn'), p, u = $('entUsu').value.trim();
-  if(!u){ entPasso('usu'); entErro('Digite seu usuário ou e-mail.'); return; }
+  if(ent.passo === 'redef'){
+    if($('entNova').value.length < 6){ entErro('A senha precisa ter pelo menos 6 caracteres.'); return; }
+    if($('entNova').value !== $('entNova2').value){ entErro('As duas senhas não são iguais.'); return; }
+    var nr = $('entNova').value, ur = $('entUsuNova').value;
+    p = auth('redefinir_senha', { t:ent.token, senha:nr, senha2:$('entNova2').value }).then(function(d){
+      ent.token = ''; try { history.replaceState(null, '', location.pathname); } catch(e){}
+      guardarSenha(ur, nr, d.user && d.user.name); entrou(d.user); avisar('Senha nova criada. Bem-vindo de volta!');
+    });
+    b.disabled = true;
+    p.catch(function(e){ entErro(e.message || 'Não foi possível salvar.'); }).then(function(){ b.disabled = false; });
+    return;
+  }
+  if(!u){ entErro('Digite seu usuário ou e-mail.'); $('entUsu').focus(); return; }
+  if(ent.passo === 'esq'){
+    b.disabled = true;
+    auth('esqueci_senha', { login:u }).then(function(d){ entAviso(d.msg); b.disabled = false; b.textContent = 'Enviar de novo'; })
+      .catch(function(e){ entErro(e.message); b.disabled = false; });
+    return;
+  }
   if(ent.passo === 'usu'){
     var sn = $('entSenha').value;
     p = auth('entrar', { login:u, senha:sn }).then(function(d){
@@ -4421,6 +4457,13 @@ function comecarSolo(){
      empresa e "+ Registrar" no cabeçalho. */
   $('latNav').appendChild($('abas'));
   $('mbarDir').insertBefore($('filtroEmpresa'), $('mbarDir').firstChild);
+  var tk = (location.search.match(/[?&]redefinir=([a-f0-9]{48})/) || [])[1];
+  if(tk){
+    mostrarEntrada();
+    auth('redefinir_info', {t:tk}).then(function(d){ ent.token = tk; $('entUsuNova').value = d.usuario; entPasso('redef', d.nome); })
+      .catch(function(e){ try { history.replaceState(null, '', location.pathname); } catch(x){} entErro(e.message); });
+    return;
+  }
   auth('sessao').then(function(d){
     if(d.user) entrou(d.user); else mostrarEntrada();
   }).catch(function(){ mostrarEntrada(); });
