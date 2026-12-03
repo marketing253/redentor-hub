@@ -1645,11 +1645,12 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
           $out[] = $base + array('acao'=>'Aprovar', 'quem'=>$d['aprovador_id'] ? $nome($d['aprovador_id']) : 'Gestor do SGI');
       }
     } else {
-      $def = sgi_mods_def(); $lim = date('Y-m-d', strtotime('+30 days'));
+      $def = sgi_mods_def(); $lim = date('Y-m-d', strtotime('+365 days'));
       $acao = array('aud'=>'Realizar auditoria', 'cal'=>'Calibrar', 'risco'=>'Reavaliar risco', 'oport'=>'Revisar oportunidade', 'forn'=>'Avaliar fornecedor', 'agd'=>'Reunião')[$mod];
-      foreach($db->q("SELECT id, modulo, numero, titulo, status, data_ref, responsavel_id FROM sgi_reg WHERE modulo=? AND empresa_id IN $in
+      foreach($db->q("SELECT id, modulo, numero, titulo, status, data_ref, responsavel_id, dados FROM sgi_reg WHERE modulo=? AND empresa_id IN $in
           AND data_ref IS NOT NULL AND data_ref <= ? ORDER BY data_ref", array_merge(array($mod), $pin, array($lim))) as $r){
-        if(!sgi_reg_situacao($r, $def[$mod])) continue;
+        $sit = sgi_reg_situacao($r, $def[$mod]);
+        if(!$sit || $sit === 'em_dia') continue;
         $out[] = array('id'=>(int)$r['id'], 'numero'=>$r['numero'], 'titulo'=>$r['titulo'], 'acao'=>$acao, 'prazo'=>$r['data_ref'], 'quem'=>$nome($r['responsavel_id']));
       }
     }
