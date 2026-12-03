@@ -36,7 +36,7 @@ date_default_timezone_set('America/Sao_Paulo');
    (testes/sgi_teste.php).
    ============================================================ */
 
-define('SGI_SCHEMA', 21);
+define('SGI_SCHEMA', 22);
 /* Senha de primeiro acesso (e de quando o gestor reseta). Quem entra com
    ela é obrigado a criar a própria senha antes de continuar. */
 define('SGI_SENHA_INICIAL', '12345678');
@@ -471,6 +471,9 @@ function sgi_estrutura(SgiDb $db){
   /* Esquema 13: conta sem senha deixa de ficar aberta. Quem ainda não tem
      senha recebe a de primeiro acesso (12345678) e troca ao entrar. */
   try { $db->ddl("ALTER TABLE sgi_usuarios ADD COLUMN trocar_senha TINYINT(1) NOT NULL DEFAULT 0"); } catch(Throwable $e){}
+  /* Esquema 22: confirmação do e-mail por link. */
+  foreach(array('email_ok DATETIME NULL', 'email_token VARCHAR(64) NULL', 'email_token_em DATETIME NULL') as $col)
+    try { $db->ddl("ALTER TABLE sgi_usuarios ADD COLUMN $col"); } catch(Throwable $e){}
   if((int)$db->valor("SELECT valor FROM sgi_config WHERE chave='schema'") < 13)
     $db->q("UPDATE sgi_usuarios SET senha_hash=?, trocar_senha=1 WHERE senha_hash=''", array(password_hash(SGI_SENHA_INICIAL, PASSWORD_DEFAULT)));
   /* Esquema 15: cadastro de documento enxuto. Revisão que está sendo
@@ -696,6 +699,69 @@ function sgi_criar_senha(SgiDb $db, $b, $ip){
 function sgi_sessao_usuario(SgiDb $db, $uid){
   $u = $uid ? $db->linha("SELECT * FROM sgi_usuarios WHERE id=? AND ativo=1", array((int)$uid)) : null;
   return $u ? sgi_usuario_publico($u) : null;
+}
+
+/* ══════════════ CONFIRMAÇÃO DO E-MAIL ══════════════
+   Quem tem e-mail cadastrado recebe um link; ao clicar, o e-mail fica
+   confirmado. O envio usa o SMTP da Hostinger (variáveis SGI_SMTP_* no
+   EasyPanel), pelo mesmo PHPMailer do Auxílio. */
+function sgi_smtp(){
+  return array('host'=>getenv('SGI_SMTP_HOST') ?: 'smtp.hostinger.com', 'porta'=>(int)(getenv('SGI_SMTP_PORTA') ?: 465),
+    'usuario'=>getenv('SGI_SMTP_USUARIO') ?: 'naoresponder@redentorhub.com.br', 'senha'=>(string)getenv('SGI_SMTP_SENHA'), 'nome'=>'SGI Redentor');
+}
+function sgi_mandar_email($para, $assunto, $texto, $html){
+  if(defined('SGI_TESTE')){ $GLOBALS['sgi_emails'][] = array('para'=>$para, 'assunto'=>$assunto, 'texto'=>$texto); return array(true, ''); }
+  $s = sgi_smtp();
+  if($s['senha'] === '') return array(false, 'O envio de e-mail ainda não foi configurado (falta a senha SGI_SMTP_SENHA no servidor).');
+  require_once __DIR__.'/auxilio/email.php';
+  return enviaEmail(array('smtp'=>$s), $para, $assunto, $texto, $html);
+}
+function sgi_url_base(){
+  if(getenv('SGI_URL')) return rtrim(getenv('SGI_URL'), '/');
+  $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
+  $host = preg_replace('/[^A-Za-z0-9.:-]/', '', (string)($_SERVER['HTTP_HOST'] ?? 'localhost'));
+  return ($https ? 'https' : 'http').'://'.$host.rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/sgi.php'))), '/');
+}
+/* Gera um link novo e manda. Devolve [enviado, mensagem]. */
+function sgi_email_conf_enviar(SgiDb $db, $uid){
+  $u = $db->linha("SELECT id, name, username, email, email_ok FROM sgi_usuarios WHERE id=?", array((int)$uid));
+  if(!$u || !$u['email']) return array(false, 'Usuário sem e-mail cadastrado.');
+  if($u['email_ok']) return array(false, 'Este e-mail já está confirmado.');
+  $tk = bin2hex(random_bytes(24));
+  $db->q("UPDATE sgi_usuarios SET email_token=?, email_token_em=? WHERE id=?", array($tk, sgi_agora(), (int)$u['id']));
+  $link = sgi_url_base().'/sgi.php?action=email_confirmar&t='.$tk;
+  $nome = $u['name'] ?: $u['username'];
+  $texto = "Olá, $nome.\n\nConfirme o seu e-mail no SGI Redentor abrindo o link abaixo:\n$link\n\nO link vale por 7 dias. Se não foi você, ignore esta mensagem.";
+  $h = function($x){ return htmlspecialchars($x, ENT_QUOTES, 'UTF-8'); };
+  $html = '<div style="font-family:Segoe UI,Arial,sans-serif;background:#f4f6f9;padding:24px"><div style="max-width:520px;margin:0 auto;background:#fff;border:1px solid #dde3ea;border-radius:12px;overflow:hidden">'.
+    '<div style="background:#3B4192;border-bottom:3px solid #D9A93F;padding:16px 22px;color:#fff;font-weight:600">SGI Redentor</div>'.
+    '<div style="padding:22px;color:#1f2937;font-size:15px;line-height:1.5"><p style="margin:0 0 12px">Olá, '.$h($nome).'.</p>'.
+    '<p style="margin:0 0 20px">Clique no botão para confirmar que este e-mail é seu.</p>'.
+    '<p style="margin:0 0 20px"><a href="'.$h($link).'" style="background:#3B4192;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;display:inline-block;font-weight:600">Confirmar meu e-mail</a></p>'.
+    '<p style="margin:0;color:#6b7280;font-size:13px">O link vale por 7 dias. Se não foi você, ignore esta mensagem.</p></div></div></div>';
+  list($ok, $erro) = sgi_mandar_email($u['email'], 'Confirme seu e-mail no SGI Redentor', $texto, $html);
+  return array($ok, $ok ? 'Enviamos o link de confirmação para '.$u['email'].'.' : 'Não foi possível enviar o e-mail: '.$erro);
+}
+/* Link clicado: confirma e devolve [ok, mensagem]. */
+function sgi_email_confirmar(SgiDb $db, $tk){
+  $tk = preg_replace('/[^a-f0-9]/', '', (string)$tk);
+  if(strlen($tk) !== 48) return array(false, 'Link inválido.');
+  $u = $db->linha("SELECT id, email, email_token_em FROM sgi_usuarios WHERE email_token=?", array($tk));
+  if(!$u) return array(false, 'Este link já foi usado ou foi trocado por um mais novo.');
+  if(strtotime((string)$u['email_token_em']) < time() - 7*86400) return array(false, 'Este link venceu. Peça um novo dentro do sistema.');
+  $db->q("UPDATE sgi_usuarios SET email_ok=?, email_token=NULL, email_token_em=NULL WHERE id=?", array(sgi_agora(), (int)$u['id']));
+  return array(true, 'E-mail '.$u['email'].' confirmado. Obrigado!');
+}
+
+/* Página que abre ao clicar no link do e-mail. */
+function sgi_email_pagina($ok, $msg){
+  return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Confirmação de e-mail · SGI Redentor</title></head>'.
+        '<body style="margin:0;font-family:Segoe UI,Arial,sans-serif;background:#f4f6f9;color:#1f2937;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:16px;box-sizing:border-box">'.
+        '<div style="max-width:440px;width:100%;background:#fff;border:1px solid #dde3ea;border-radius:12px;overflow:hidden;text-align:center">'.
+        '<div style="background:#3B4192;border-bottom:3px solid #D9A93F;padding:14px;color:#fff;font-weight:600">SGI Redentor</div>'.
+        '<div style="padding:28px 22px"><div style="font-size:40px;line-height:1;color:'.($ok ? '#15803d' : '#b91c1c').'">'.($ok ? '&#10003;' : '!').'</div>'.
+        '<p style="font-size:16px;margin:14px 0 22px">'.htmlspecialchars($msg, ENT_QUOTES, 'UTF-8').'</p>'.
+        '<a href="apps/sgi.html" style="background:#3B4192;color:#fff;text-decoration:none;padding:11px 20px;border-radius:8px;display:inline-block;font-weight:600">Abrir o SGI</a></div></div></body></html>';
 }
 
 /* ══════════════ QUEM ESTÁ PEDINDO ══════════════ */
@@ -1275,6 +1341,8 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       }
     }
     $proc = $db->q("SELECT id, nome, ativo, tipo FROM sgi_processos ORDER BY ordem, nome");
+    $meuEmail = $db->linha("SELECT email, email_ok FROM sgi_usuarios WHERE id=?", array((int)$me['id']));
+    $me['email'] = $meuEmail['email'] ?? null; $me['email_ok'] = !empty($meuEmail['email_ok']);
     return array('eu'=>$me, 'empresas'=>$emp, 'usuarios'=>$usuarios, 'listas'=>$L, 'hoje'=>$hoje,
                  'processos'=>$proc, 'cfg'=>sgi_cfg($db),
                  'niveis'=>$db->q("SELECT id, nome FROM sgi_niveis ORDER BY ordem, nome"),
@@ -2509,13 +2577,16 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     elseif($outro) sgi_erro('O usuário "'.$login.'" pertence a uma conta desativada.');
     if($email !== '' && $db->valor("SELECT id FROM sgi_usuarios WHERE LOWER(email)=? AND id<>? AND ativo=1", array($email, $id))) sgi_erro('Já existe alguém com o e-mail '.$email.'.');
     $dados = array('name'=>$nome, 'username'=>$login, 'email'=>$email !== '' ? $email : null, 'role'=>$admin ? 'admin' : 'user', 'ativo'=>1);
+    $emailNovo = $email !== '' && (!$atual || mb_strtolower((string)$atual['email'], 'UTF-8') !== $email);
+    if($emailNovo) $dados += array('email_ok'=>null, 'email_token'=>null);
     if($atual){
       if(!(int)$atual['ativo']){ $dados['senha_hash'] = password_hash(SGI_SENHA_INICIAL, PASSWORD_DEFAULT); $dados['trocar_senha'] = 1; $dados['senha_em'] = null; }
       $db->atualizar('sgi_usuarios', $dados, $id);
     } else {
       $id = $db->inserir('sgi_usuarios', $dados + array('senha_hash'=>password_hash(SGI_SENHA_INICIAL, PASSWORD_DEFAULT), 'trocar_senha'=>1, 'telefone'=>'', 'criado_em'=>sgi_agora()));
     }
-    return array('id'=>$id, 'trocar'=>(bool)(int)$db->valor("SELECT trocar_senha FROM sgi_usuarios WHERE id=?", array($id)));
+    $conf = $emailNovo ? sgi_email_conf_enviar($db, $id) : null;
+    return array('id'=>$id, 'trocar'=>(bool)(int)$db->valor("SELECT trocar_senha FROM sgi_usuarios WHERE id=?", array($id)), 'email_conf'=>$conf ? $conf[1] : null);
   }
 
   /* "Resetar senha": volta para a de primeiro acesso (12345678) e a pessoa
@@ -2565,12 +2636,37 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     return array();
   }
 
+  /* Reenvia o link: a própria pessoa, ou quem cuida dos usuários. */
+  case 'email_reenviar': {
+    $id = (int)($b['id'] ?? 0) ?: (int)$me['id'];
+    if($id !== (int)$me['id']) sgi_exige_perm($me, 'geral.usuarios', 'gestor');
+    $ult = $db->valor("SELECT email_token_em FROM sgi_usuarios WHERE id=?", array($id));
+    if($ult && strtotime($ult) > time() - 60) sgi_erro('Acabamos de enviar. Espere um minuto para pedir de novo.');
+    list($ok, $msg) = sgi_email_conf_enviar($db, $id);
+    if(!$ok) sgi_erro($msg);
+    return array('msg'=>$msg);
+  }
+
+  /* Manda o link para todos os ativos com e-mail ainda não confirmado
+     (pula quem recebeu na última hora). */
+  case 'email_reenviar_pendentes': {
+    sgi_exige_perm($me, 'geral.usuarios', 'gestor');
+    $n = 0; $falha = '';
+    foreach($db->q("SELECT id, email_token_em FROM sgi_usuarios WHERE ativo=1 AND email IS NOT NULL AND email<>'' AND email_ok IS NULL ORDER BY id LIMIT 300") as $u){
+      if($u['email_token_em'] && strtotime($u['email_token_em']) > time() - 3600) continue;
+      list($ok, $msg) = sgi_email_conf_enviar($db, $u['id']);
+      if($ok) $n++; else { $falha = $msg; break; }
+    }
+    if(!$n && $falha) sgi_erro($falha);
+    return array('n'=>$n, 'falha'=>$falha);
+  }
+
   case 'acessos_lista': {
     sgi_exige_perm($me, 'geral.usuarios', 'gestor');
     $r = array();
-    foreach($db->q("SELECT u.id, u.name, u.username, u.email, u.role, u.ativo, u.senha_hash, u.trocar_senha, u.senha_em, a.papel, a.empresas, a.nivel_id, a.superior_id FROM sgi_usuarios u
+    foreach($db->q("SELECT u.id, u.name, u.username, u.email, u.email_ok, u.role, u.ativo, u.senha_hash, u.trocar_senha, u.senha_em, a.papel, a.empresas, a.nivel_id, a.superior_id FROM sgi_usuarios u
                     LEFT JOIN sgi_acessos a ON a.usuario_id=u.id ORDER BY u.ativo DESC, u.name") as $u){
-      $r[] = array('id'=>(int)$u['id'], 'ativo'=>(bool)(int)$u['ativo'], 'nome'=>$u['name'] ?: $u['username'], 'usuario'=>$u['username'], 'email'=>$u['email'],
+      $r[] = array('id'=>(int)$u['id'], 'ativo'=>(bool)(int)$u['ativo'], 'nome'=>$u['name'] ?: $u['username'], 'usuario'=>$u['username'], 'email'=>$u['email'], 'email_ok'=>!empty($u['email_ok']),
         'trocar'=>(bool)(int)$u['trocar_senha'], 'provisoria'=>(bool)(int)$u['trocar_senha'] && $u['senha_em'] === null,
         'admin_hub'=>$u['role'] === 'admin', 'papel'=>$u['role'] === 'admin' ? 'gestor' : $u['papel'],
         'nivel_id'=>$u['nivel_id'] ? (int)$u['nivel_id'] : null, 'superior_id'=>$u['superior_id'] ? (int)$u['superior_id'] : null,
@@ -2627,6 +2723,8 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     $db->inicio();
     try {
       $dados = array('name'=>$nome, 'email'=>$email !== '' ? $email : null, 'role'=>$adm ? 'admin' : 'user', 'ativo'=>$ativo ? 1 : 0);
+      $emailNovo = $email !== '' && (!$atual || mb_strtolower((string)$atual['email'], 'UTF-8') !== $email);
+      if($emailNovo) $dados += array('email_ok'=>null, 'email_token'=>null);
       if($s1 !== ''){ $dados['senha_hash'] = password_hash($s1, PASSWORD_DEFAULT); $dados['senha_em'] = sgi_agora(); $dados['trocar_senha'] = 0; }
       if($atual) $db->atualizar('sgi_usuarios', $dados, $id);
       else {
@@ -2643,7 +2741,8 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       $db->fim();
     } catch(Exception $e){ $db->desfaz(); throw $e; }
     $u = $db->linha("SELECT username, trocar_senha FROM sgi_usuarios WHERE id=?", array($id));
-    return array('id'=>$id, 'usuario'=>$u['username'], 'provisoria'=>(bool)(int)$u['trocar_senha'] && $s1 === '' && !$atual);
+    $conf = $emailNovo && $ativo ? sgi_email_conf_enviar($db, $id) : null;
+    return array('id'=>$id, 'usuario'=>$u['username'], 'provisoria'=>(bool)(int)$u['trocar_senha'] && $s1 === '' && !$atual, 'email_conf'=>$conf ? $conf[1] : null);
   }
 
   case 'acesso_salvar': {
@@ -2915,6 +3014,14 @@ if(!defined('SGI_TESTE')){
 
   try {
     sgi_estrutura($db);
+
+    /* Link do e-mail de confirmação: abre sem sessão e mostra uma página simples. */
+    if($acao === 'email_confirmar'){
+      list($ok, $msg) = sgi_email_confirmar($db, $_GET['t'] ?? '');
+      header('Content-Type: text/html; charset=utf-8'); header('Cache-Control: no-store'); header('X-Content-Type-Options: nosniff');
+      echo sgi_email_pagina($ok, $msg);
+      exit;
+    }
 
     /* O n8n chama sem sessão, com a chave. */
     if($acao === 'alertas'){

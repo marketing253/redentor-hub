@@ -957,6 +957,39 @@ confere('só o autor ou o gestor apaga', erro(4, 'ind_obs_excluir', array('id'=>
 api(3, 'ind_obs_excluir', array('id'=>$o1['id']));
 confere('autor apaga a própria', count(api(2, 'ind_obs_lista', array('indicador'=>$ip, 'competencia'=>$cObs, 'empresa'=>$A))['obs']) === 1);
 
+echo "Confirmação do e-mail\n";
+$GLOBALS['sgi_emails'] = array();
+$ce = api(1, 'usuario_cadastro', array('nome'=>'Rita Confirma', 'email'=>'rita@x.com', 'nivel'=>'n:'.$nid['Usuário'], 'empresas'=>array($A)));
+$em = $GLOBALS['sgi_emails'];
+confere('cadastro com e-mail manda o link', count($em) === 1 && $em[0]['para'] === 'rita@x.com' && strpos($em[0]['texto'], 'action=email_confirmar&t=') !== false
+  && strpos((string)$ce['email_conf'], 'rita@x.com') !== false);
+preg_match('/t=([a-f0-9]{48})/', $em[0]['texto'], $mt); $tk = $mt[1] ?? '';
+$lu = function() use ($ce){ foreach(api(1, 'acessos_lista')['usuarios'] as $u) if($u['id'] === $ce['id']) return $u; return null; };
+confere('começa como não confirmado', $lu()['email_ok'] === false);
+confere('link errado não confirma', sgi_email_confirmar($db, str_repeat('a', 48))[0] === false);
+confere('link certo confirma', sgi_email_confirmar($db, $tk)[0] === true && $lu()['email_ok'] === true);
+confere('link não vale duas vezes', sgi_email_confirmar($db, $tk)[0] === false);
+$GLOBALS['sgi_emails'] = array();
+api(1, 'usuario_cadastro', array('id'=>$ce['id'], 'nome'=>'Rita Confirma', 'email'=>'rita@x.com', 'nivel'=>'n:'.$nid['Usuário'], 'empresas'=>array($A)));
+confere('gravar sem mudar o e-mail não manda de novo', count($GLOBALS['sgi_emails']) === 0 && $lu()['email_ok'] === true);
+api(1, 'usuario_cadastro', array('id'=>$ce['id'], 'nome'=>'Rita Confirma', 'email'=>'rita.nova@x.com', 'nivel'=>'n:'.$nid['Usuário'], 'empresas'=>array($A)));
+confere('trocar o e-mail volta para não confirmado e manda link', $lu()['email_ok'] === false && count($GLOBALS['sgi_emails']) === 1 && $GLOBALS['sgi_emails'][0]['para'] === 'rita.nova@x.com');
+confere('pedir de novo logo em seguida é barrado', strpos((string)erro($ce['id'], 'email_reenviar', array()), 'Espere') !== false);
+$db->q("UPDATE sgi_usuarios SET email_token_em=? WHERE id=?", array(date('Y-m-d H:i:s', time() - 120), $ce['id']));
+confere('a própria pessoa pede o link de novo', strpos(api($ce['id'], 'email_reenviar', array())['msg'], 'rita.nova@x.com') !== false);
+confere('outro usuário comum não pede pelos outros', erro(4, 'email_reenviar', array('id'=>$ce['id'])) !== null);
+$db->q("UPDATE sgi_usuarios SET email_token_em=? WHERE id=?", array(date('Y-m-d H:i:s', time() - 8*86400), $ce['id']));
+preg_match('/t=([a-f0-9]{48})/', end($GLOBALS['sgi_emails'])['texto'], $mt);
+confere('link com mais de 7 dias venceu', strpos(sgi_email_confirmar($db, $mt[1])[1], 'venceu') !== false);
+$GLOBALS['sgi_emails'] = array();
+$db->q("UPDATE sgi_usuarios SET email_token_em=NULL WHERE email_ok IS NULL");
+$rp = api(1, 'email_reenviar_pendentes', array());
+confere('enviar para todos manda só para quem falta confirmar', $rp['n'] === count($GLOBALS['sgi_emails']) && $rp['n'] >= 1
+  && !in_array('rita@x.com', array_column($GLOBALS['sgi_emails'], 'para'), true));
+confere('enviar de novo na mesma hora não repete', api(1, 'email_reenviar_pendentes', array())['n'] === 0);
+$eu = api($ce['id'], 'eu');
+confere('a tela sabe se o meu e-mail falta confirmar', $eu['eu']['email'] === 'rita.nova@x.com' && $eu['eu']['email_ok'] === false);
+
 echo "\n$ok ok, ".count($falhas)." falha(s)\n";
 array_map('unlink', glob(SGI_PASTA.'/*') ?: array()); @unlink(SGI_PASTA.'/.htaccess'); @rmdir(SGI_PASTA);
 exit($falhas ? 1 : 0);

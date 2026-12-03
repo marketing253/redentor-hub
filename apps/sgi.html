@@ -756,6 +756,12 @@ html[data-tema="escuro"] .mod-btn{color:var(--info)}
 .ciente-aviso{display:flex;gap:10px;align-items:center;padding:12px 14px;margin-bottom:16px;border:1px solid color-mix(in srgb, var(--azul) 35%, var(--borda));background:color-mix(in srgb, var(--azul) 8%, var(--sup));border-radius:10px}
 .ciente-aviso svg{flex:none;color:var(--azul)}
 .ciente-aviso span{flex:1;font-size:13.5px}
+.email-faixa{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px auto 0;max-width:1280px;padding:10px 14px;border:1px solid color-mix(in srgb, var(--ouro, #D9A93F) 55%, var(--borda));background:color-mix(in srgb, var(--ouro, #D9A93F) 12%, var(--sup));border-radius:10px;font-size:13.5px}
+.email-faixa[hidden]{display:none}
+.email-faixa > span{flex:1;min-width:220px}
+.email-faixa > span .ic{vertical-align:-3px;margin-right:6px}
+.email-faixa .ic-b{font-size:18px;line-height:1}
+.email-pend{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:8px 0 12px}
 .sino{position:relative}
 .sino-btn{position:relative;width:38px;height:36px;display:flex;align-items:center;justify-content:center;border:none;background:none;border-radius:8px;cursor:pointer;color:var(--txt2)}
 .sino-btn:hover{background:var(--sup2)}
@@ -1117,6 +1123,7 @@ tbody tr{transition:background-color .15s var(--ease)}
   <select id="filtroEmpresa" title="Empresa"></select>
   <button class="btn ouro" id="btnNovo">+ Registrar</button>
 </div>
+<div class="email-faixa" id="emailFaixa" hidden></div>
 <main class="conteudo" id="conteudo"><div class="vazio">Carregando o SGI…</div></main>
 
 <div class="veu" id="veu"></div>
@@ -1754,11 +1761,25 @@ function chatLigar(){
 $('filtroEmpresa').onchange = function(){ S.empresa = this.value; try { sessionStorage.setItem('sgi_emp', S.empresa); } catch(e){} recarregar(); };
 $('btnNovo').onclick = function(){ novaOcorrencia(); };
 
+/* Faixa "confirme seu e-mail": some quando o e-mail estiver confirmado. */
+function faixaEmail(){
+  var f = $('emailFaixa');
+  if(!S.eu || !S.eu.email || S.eu.email_ok){ f.hidden = true; return; }
+  f.hidden = false;
+  f.innerHTML = '<span>'+IC('message')+' Confirme o seu e-mail <b>'+esc(S.eu.email)+'</b>: abra a mensagem que enviamos e clique em <b>Confirmar meu e-mail</b>.</span>'+
+    '<button type="button" class="btn sm" id="emReenviar">Enviar o link de novo</button><button type="button" class="ic-b" id="emFechar" aria-label="Fechar" title="Fechar">×</button>';
+  $('emReenviar').onclick = function(){
+    var b = this; b.disabled = true;
+    api('email_reenviar', {}).then(function(r){ avisar(r.msg); }).catch(function(e){ avisar(e.message, true); b.disabled = false; });
+  };
+  $('emFechar').onclick = function(){ f.hidden = true; };
+}
 function iniciar(){
   tema();
   api('eu').then(function(r){
     S.eu = r.eu; S.empresas = r.empresas; S.usuarios = r.usuarios; S.L = r.listas; S.hoje = r.hoje;
     S.processos = r.processos || []; S.cfg = r.cfg || {}; S.niveis = r.niveis || []; S.mods = r.mods || {}; S.modulos = r.modulos || {}; aplicarCfg();
+    faixaEmail();
     if(SOLO){ $('quemPp').textContent = S.eu.nivel || {gestor:'Gestor do SGI', membro:'Membro', leitor:'Consulta'}[S.eu.papel] || 'Sem acesso'; $('usuPp').textContent = $('quemPp').textContent; }
     $('btnNovo').style.display = pode('nc.nova') && pode('nc._modulo') ? '' : 'none';
     if(!S.eu.papel){
@@ -3399,7 +3420,8 @@ function desenharAcessos(lista, filtro){
       var lixo = S.eu.admin_hub && u.id !== S.eu.id && !u.admin_hub;
       return '<tr data-u="'+u.id+'"'+(u.ativo ? '' : ' class="inativo"')+'><td><button type="button" class="lk aEditar">'+esc(u.nome)+'</button>'+
         (u.ativo && u.trocar ? ' <span class="selo s-analise" title="'+(u.provisoria ? 'Ainda com a senha de primeiro acesso (12345678)' : 'Vai trocar a senha no próximo acesso')+'">'+(u.provisoria ? 'senha provisória' : 'trocar senha')+'</span>' : '')+'</td>'+
-        '<td class="peq">'+(u.email ? esc(u.email) : '<i class="mudo">sem e-mail</i>')+'</td>'+
+        '<td class="peq">'+(u.email ? esc(u.email)+' '+(u.email_ok ? '<span class="selo s-vigente" title="E-mail confirmado">confirmado</span>'
+          : '<span class="selo s-pendente" title="A pessoa ainda não clicou no link de confirmação">não confirmado</span>'+(u.ativo ? ' <button type="button" class="lk peq aConf">enviar link</button>' : '')) : '<i class="mudo">sem e-mail</i>')+'</td>'+
         '<td class="peq">'+esc(nomeNivel(nivelUsu(u)))+'</td>'+
         '<td class="peq">'+(u.superior_id ? esc(nomes[u.superior_id] || '—') : '—')+'</td>'+
         '<td>'+(u.ativo ? selo('vigente', 'Ativo') : selo('obsoleto', 'Inativo'))+'</td>'+
@@ -3409,7 +3431,21 @@ function desenharAcessos(lista, filtro){
     var u = lista.filter(function(x){ return x.id === +tr.getAttribute('data-u'); })[0];
     tr.querySelector('.aEditar').onclick = function(){ editarUsuario(u); };
     if(tr.querySelector('.aExcluir')) tr.querySelector('.aExcluir').onclick = function(){ excluirConta(u); };
+    if(tr.querySelector('.aConf')) tr.querySelector('.aConf').onclick = function(){
+      var b = this; b.disabled = true;
+      api('email_reenviar', {id:u.id}).then(function(r){ avisar(r.msg); b.textContent = 'enviado'; }).catch(function(e){ avisar(e.message, true); b.disabled = false; });
+    };
   });
+  var pend = lista.filter(function(u){ return u.ativo && u.email && !u.email_ok; }).length;
+  if(pend && !filtro) $('cfAcessos').insertAdjacentHTML('afterbegin', '<div class="email-pend"><span class="peq">'+pend+' e-mail'+(pend > 1 ? 's' : '')+' ainda não confirmado'+(pend > 1 ? 's' : '')+'.</span>'+
+    '<button type="button" class="btn sm" id="cfConfTodos">Enviar o link para todos</button></div>');
+  if($('cfConfTodos')) $('cfConfTodos').onclick = function(){
+    var b = this; b.disabled = true; b.textContent = 'Enviando…';
+    api('email_reenviar_pendentes', {}).then(function(r){
+      avisar(r.n ? 'Link enviado para '+r.n+' pessoa'+(r.n > 1 ? 's' : '')+'.'+(r.falha ? ' Parou com erro: '+r.falha : '') : 'Todos já receberam o link na última hora.');
+      b.textContent = 'Enviado';
+    }).catch(function(e){ avisar(e.message, true); b.disabled = false; b.textContent = 'Enviar o link para todos'; });
+  };
 }
 function excluirConta(u0){
   modal('Excluir conta', '<p style="margin-top:0"><b>Isto apaga a conta de '+esc(u0.nome)+' no SGI</b>: ela deixa de entrar, e não dá para desfazer. '+
@@ -3555,7 +3591,7 @@ function editarUsuario(u){
         senha:$('uS1').value, senha2:$('uS2').value};
       if(!corpo.nome || !corpo.nivel || (!corpo.email && (novo || u.email))){ avisar('Preencha: '+[!corpo.nome && 'nome', !corpo.email && 'e-mail', !corpo.nivel && 'nível'].filter(Boolean).join(', ')+'.', true); return; }
       executar(b, api('usuario_cadastro', corpo), function(r){
-        fecharModal(); avisar(novo ? 'Usuário criado'+(r.provisoria ? '. Senha de primeiro acesso: 12345678.' : '.') : 'Usuário gravado.');
+        fecharModal(); avisar((novo ? 'Usuário criado'+(r.provisoria ? '. Senha de primeiro acesso: 12345678.' : '.') : 'Usuário gravado.')+(r.email_conf ? ' '+r.email_conf : ''), r.email_conf && /^Não foi/.test(r.email_conf));
         api('eu').then(function(x){ S.usuarios = x.usuarios; });
         telaConfig();
       });
