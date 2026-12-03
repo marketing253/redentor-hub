@@ -131,6 +131,8 @@ td b{font-weight:500}
 .pend:last-child{border-bottom:none}
 .pend .pi{width:32px;height:32px;border-radius:8px;background:var(--sup2);color:var(--txt2);display:flex;align-items:center;justify-content:center;flex:none}
 .pend:hover .pt{color:var(--azul)}
+.pend-sec{margin:14px 0 2px;font-size:12px;font-weight:600;color:var(--txt3);text-transform:none}
+.pend-sec:first-child{margin-top:0}
 .pend .pt{font-weight:500;transition:color .15s var(--ease)}
 .pend .pd{margin-left:auto;white-space:nowrap;font:12px var(--mono);padding-top:2px}
 .pend .pd{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
@@ -1492,8 +1494,19 @@ function trocarMinhaSenha(){
 /* Minhas pendências de um módulo, com busca. */
 /* Início do módulo. O gestor escolhe ver só as dele ou as de todos;
    em "De todos" cada linha diz com quem a pendência está parada. */
+/* Auditorias planejadas ou em execução que ainda não entraram nas pendências
+   (o aviso só começa N dias antes): aparecem embaixo, para já poder realizar. */
+function audProximas(ja, so){
+  return api('reg_lista', {modulo:'aud', empresa:S.empresa}).then(function(r){
+    var l = r.itens.filter(function(x){ return (x.status === 'planejada' || x.status === 'execucao') && ja.indexOf(+x.id) < 0 && (!so || +x.responsavel_id === +so); });
+    if(!l.length) return '';
+    return '<div class="pend-sec">Próximas auditorias</div>'+l.map(function(x){
+      return pend('cal', 'Realizar auditoria · '+x.numero, x.titulo+(x.status === 'execucao' ? ' · em execução' : '')+(so ? '' : ' · com '+(x.responsavel || 'sem responsável')), x.data_ref, 'abrirReg('+x.id+')');
+    }).join('');
+  }).catch(function(){ return ''; });
+}
 function telaPendencias(mod){
-  var c = $('conteudo'), gestor = S.eu.papel === 'gestor';
+  var c = $('conteudo'), gestor = S.eu.papel === 'gestor' || (!!S.eu.nivel_id && MOD_NOVOS.indexOf(mod) >= 0 && pode(mod+'.pendencia_outros'));
   var todos = gestor && S.pendTodos === true;
   c.innerHTML = '<div class="pend-cab"><h2>'+(todos ? 'Pendências de todos' : 'Minhas pendências')+'</h2>'+
     (gestor ? '<div class="seg-p" role="radiogroup" aria-label="De quem"><button type="button" role="radio" data-v="0" aria-checked="'+!todos+'">Só as minhas</button><button type="button" role="radio" data-v="1" aria-checked="'+todos+'">De todos</button></div>' : '')+
@@ -1512,6 +1525,7 @@ function telaPendencias(mod){
   if(todos){
     api('pendencias_todos', {modulo:mod, empresa:S.empresa}).then(function(r){
       var h = '';
+      var ja = r.itens.map(function(x){ return +x.id; });
       r.itens.forEach(function(x){
         var q = ' · com '+x.quem;
         if(mod === 'nc'){
@@ -1523,7 +1537,9 @@ function telaPendencias(mod){
             (x.acao === 'Elaborar' && +x.quem_id === +S.eu.id ? 'abrirElaboracao(' : 'abrirDoc(')+x.id+")");
         } else h += pend('check', x.acao+' · '+x.numero, x.titulo+q, x.prazo, "abrirReg("+x.id+")");
       });
-      mostrar(h, 'Nenhuma pendência em aberto.');
+      (mod === 'aud' ? audProximas(ja, 0) : Promise.resolve('')).then(function(px){
+        mostrar(h + px, mod === 'aud' ? 'Nenhuma auditoria em aberto.' : 'Nenhuma pendência em aberto.');
+      });
     }).catch(erro);
     return;
   }
@@ -1535,6 +1551,10 @@ function telaPendencias(mod){
       m.acoes.forEach(function(a){ h += pend('wrench', a.descricao, a.numero+' · '+a.titulo, a.prazo, "abrirOc("+a.ocorrencia_id+")"); });
     } else if(MOD_NOVOS.indexOf(mod) >= 0){
       (m.registros || []).filter(function(x){ return x.modulo === mod; }).forEach(function(x){ h += pend(x.aviso ? 'cal' : 'check', x.acao+' · '+x.numero, x.titulo, x.prazo, "abrirReg("+x.id+")", x.aviso ? x.id : 0); });
+      if(mod === 'aud'){
+        var ja = (m.registros || []).map(function(x){ return +x.id; });
+        return audProximas(ja, S.eu.id).then(function(px){ mostrar(h + px, 'Nenhuma auditoria com você.'); });
+      }
     } else {
       m.aprovar.forEach(function(d){ h += pend('file', d.acao+' · '+d.codigo+(d.versao ? ' rev. '+d.versao : ''), d.titulo, d.prazo, (d.acao === 'Elaborar' ? 'abrirElaboracao(' : 'verDoc(')+d.id+")"); });
       m.ciencia.forEach(function(d){ h += pend('eye', 'Ler e dar ciência: '+d.codigo, d.titulo+' · rev. '+d.versao_vigente, '', "verDoc("+d.id+")"); });

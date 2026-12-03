@@ -1610,8 +1610,9 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
   /* Pendências de todos (só gestor): a mesma lista do Início, com quem
      está segurando cada uma. Calculada na hora, como as minhas. */
   case 'pendencias_todos': {
-    sgi_exige($me, 'gestor');
     $mod = sgi_escolha($b, 'modulo', array('nc','doc','aud','cal','risco','oport','forn','agd'));
+    /* Gestor, ou quem tem "Ver pendências dos outros" no módulo. */
+    if(!(!empty($me['nivel_id']) && in_array($mod, array('aud','cal','risco','oport','forn','agd'), true) && sgi_pode($me, $mod.'.pendencia_outros'))) sgi_exige($me, 'gestor');
     sgi_exige_modulo($me, $mod);
     list($in, $pin) = sgi_in($me['empresas']);
     if(!empty($b['empresa'])){ sgi_empresa_ok($me, $b['empresa']); list($in, $pin) = sgi_in(array((int)$b['empresa'])); }

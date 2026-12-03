@@ -968,7 +968,13 @@ $det = api(3, 'reg_detalhe', array('id'=>$a30['id']));
 confere('responsável realiza: concluída com a data informada', $det['registro']['status'] === 'concluida' && $det['registro']['dados']['realizada_em'] === date('Y-m-d', strtotime('-1 day'))
   && $det['itens'][0]['tipo'] === 'realizacao' && $det['itens'][0]['data'] === date('Y-m-d', strtotime('-1 day')));
 confere('realizada sai das pendências', count($minhasAud(3, 'Aud aviso 30')) === 0);
-confere('não realiza duas vezes', erro(3, 'reg_aud_realizar', array('id'=>$a30['id'], 'data'=>date('Y-m-d'), 'texto'=>'x')) !== null);
+$permU = $db->valor("SELECT permissoes FROM sgi_niveis WHERE id=?", array($nid['Usuário']));
+$permL = json_decode($permU ?: '[]', true) ?: array();
+$db->q("UPDATE sgi_niveis SET permissoes=? WHERE id=?", array(json_encode(array_values(array_unique(array_merge($permL, array('aud._modulo', 'aud.pendencia_outros'))))), $nid['Usuário']));
+confere('quem tem "ver pendências dos outros" vê as de todos em Auditorias', erro(9, 'pendencias_todos', array('modulo'=>'aud')) === null);
+$db->q("UPDATE sgi_niveis SET permissoes=? WHERE id=?", array(json_encode(array_values(array_unique(array_merge(array_diff($permL, array('aud.pendencia_outros')), array('aud._modulo'))))), $nid['Usuário']));
+confere('sem a permissão não vê as de todos', erro(9, 'pendencias_todos', array('modulo'=>'aud')) !== null);
+confere('não realiza duas vezes',erro(3, 'reg_aud_realizar', array('id'=>$a30['id'], 'data'=>date('Y-m-d'), 'texto'=>'x')) !== null);
 
 echo "Observações do indicador\n";
 $cObs = date('Y-m', strtotime('first day of last month'));
