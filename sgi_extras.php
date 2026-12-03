@@ -31,6 +31,13 @@ function sgi_extras_estrutura(SgiDb $db){
     UNIQUE KEY uk_numero (numero),
     KEY idx_mod (modulo, empresa_id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+  /* Participantes da reunião: cada um vê o compromisso na sua agenda. */
+  $db->ddl("CREATE TABLE IF NOT EXISTS sgi_agd_pessoas (
+    reg_id INT NOT NULL,
+    usuario_id INT NOT NULL,
+    KEY idx_reg (reg_id),
+    KEY idx_usu (usuario_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
   $db->ddl("CREATE TABLE IF NOT EXISTS sgi_reg_itens (
     id INT AUTO_INCREMENT PRIMARY KEY,
     reg_id INT NOT NULL,
@@ -147,8 +154,9 @@ function sgi_mods_def(){
           'Treinamento', 'Auditoria interna', 'Auditoria externa', 'Visita / inspeção', 'Outro')),
         'hora_ini'=>array('Início', 'hora'),
         'hora_fim'=>array('Término', 'hora'),
-        'local'=>array('Local', 'texto'),
-        'participantes'=>array('Participantes', 'texto'),
+        'local'=>array('Local', 'sala'),
+        'pessoas'=>array('Participantes', 'pessoas'),
+        'participantes'=>array('Convidados de fora (opcional)', 'texto'),
         'pauta'=>array('Pauta', 'longo')),
       'lista'=>array('tipo', 'hora_ini', 'local'),
       'item'=>array('tipo'=>'ata', 'titulo'=>'Atas', 'botao'=>'Registrar ata', 'data'=>'Data da reunião', 'anexo'=>true,
@@ -230,8 +238,33 @@ function sgi_reg_carregar(SgiDb $db, $me, $id, $mod = null){
   $r = $db->linha("SELECT * FROM sgi_reg WHERE id=?", array((int)$id));
   if(!$r || ($mod && $r['modulo'] !== $mod)) sgi_erro('Registro não encontrado.');
   sgi_exige_modulo($me, $r['modulo']);
+  if($r['modulo'] === 'agd' && sgi_agd_participa($db, $r, $me['id'])) return $r;
   sgi_empresa_ok($me, $r['empresa_id']);
   return $r;
+}
+function sgi_agd_participa(SgiDb $db, $r, $uid){
+  return (int)$r['responsavel_id'] === (int)$uid || (bool)$db->valor("SELECT reg_id FROM sgi_agd_pessoas WHERE reg_id=? AND usuario_id=?", array((int)$r['id'], (int)$uid));
+}
+function sgi_agd_ligar(SgiDb $db, $regId, $ids){
+  $db->q("DELETE FROM sgi_agd_pessoas WHERE reg_id=?", array((int)$regId));
+  foreach($ids as $u) $db->q("INSERT INTO sgi_agd_pessoas (reg_id, usuario_id) VALUES (?, ?)", array((int)$regId, (int)$u));
+}
+/* Salas de reunião (Configurações → lista; "+ Nova sala" no cadastro). */
+function sgi_agd_salas(SgiDb $db){
+  $l = json_decode(sgi_cfg($db)['agd_salas'] ?? '[]', true);
+  return is_array($l) ? array_values(array_filter(array_map('strval', $l))) : array();
+}
+/* A mesma sala no mesmo dia com horário que encosta: devolve o conflito. */
+function sgi_agd_conflito(SgiDb $db, $local, $data, $ini, $fim, $ignorar = 0){
+  if(!$local || !$data || !$ini) return null;
+  $fim = $fim ?: date('H:i', strtotime($data.' '.$ini.' +1 hour'));
+  foreach($db->q("SELECT id, numero, titulo, dados FROM sgi_reg WHERE modulo='agd' AND status IN ('agendada','adiada') AND data_ref=? AND id<>?", array($data, (int)$ignorar)) as $x){
+    $d = json_decode($x['dados'] ?: '{}', true) ?: array();
+    if(mb_strtolower(trim($d['local'] ?? ''), 'UTF-8') !== mb_strtolower(trim($local), 'UTF-8') || empty($d['hora_ini'])) continue;
+    $xf = !empty($d['hora_fim']) ? $d['hora_fim'] : date('H:i', strtotime($data.' '.$d['hora_ini'].' +1 hour'));
+    if($ini < $xf && $d['hora_ini'] < $fim) return $x + array('ini'=>$d['hora_ini'], 'fim'=>$xf);
+  }
+  return null;
 }
 function sgi_reg_perm($me, $mod, $item){ sgi_exige_perm($me, $mod.'.'.$item, $item === 'pendencia_outros' ? 'leitor' : ($item === 'excluir' ? 'gestor' : 'membro')); }
 
@@ -239,7 +272,12 @@ function sgi_reg_perm($me, $mod, $item){ sgi_exige_perm($me, $mod.'.'.$item, $it
 function sgi_reg_limpar(SgiDb $db, $campos, $entrada){
   $out = array();
   foreach($campos as $k => $c){
-    $v = isset($entrada[$k]) ? trim((string)$entrada[$k]) : '';
+    if($c[1] === 'pessoas'){
+      $ids = array_values(array_unique(array_filter(array_map('intval', (array)($entrada[$k] ?? array())))));
+      foreach($ids as $u) if(!$db->valor("SELECT id FROM sgi_usuarios WHERE id=? AND ativo=1", array($u))) sgi_erro($c[0].': pessoa não encontrada.');
+      $out[$k] = $ids; continue;
+    }
+    $v = isset($entrada[$k]) && !is_array($entrada[$k]) ? trim((string)$entrada[$k]) : '';
     if($v === ''){ $out[$k] = null; continue; }
     switch($c[1]){
       case 'longo': $v = mb_substr($v, 0, 4000, 'UTF-8'); break;
@@ -374,8 +412,14 @@ function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
       'dados'=>json_encode($dados, JSON_UNESCAPED_UNICODE), 'atualizado_em'=>sgi_agora());
     if(!empty($def['matriz'])) $c['nota'] = ($dados['probabilidade'] && $dados['impacto']) ? $dados['probabilidade'] * $dados['impacto'] : null;
     if($mod === 'cal' && !$c['data_ref'] && $id === 0) $c['data_ref'] = null;
+    if($mod === 'agd'){
+      if($dados['hora_ini'] && $dados['hora_fim'] && $dados['hora_fim'] <= $dados['hora_ini']) sgi_erro('O término precisa ser depois do início.');
+      $cf = sgi_agd_conflito($db, $dados['local'], $c['data_ref'], $dados['hora_ini'], $dados['hora_fim'], $id);
+      if($cf) sgi_erro($dados['local'].' já está reservada em '.date('d/m/Y', strtotime($c['data_ref'])).' das '.$cf['ini'].' às '.$cf['fim'].' ('.$cf['numero'].' · '.$cf['titulo'].').');
+    }
     if($id){
       $db->atualizar('sgi_reg', $c, $id);
+      if($mod === 'agd') sgi_agd_ligar($db, $id, $dados['pessoas']);
       sgi_hist($db, 'reg', $id, $me, 'Dados atualizados.');
       return array('id'=>$id);
     }
@@ -391,15 +435,21 @@ function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
       if($ate < $c['data_ref']) sgi_erro('A data final da repetição está antes da primeira reunião.');
       if($ate > date('Y-m-d', strtotime($c['data_ref'].' +2 years'))) sgi_erro('Repita por no máximo 2 anos.');
       $datas = sgi_agd_repeticoes($c['data_ref'], (string)$b['repetir'], $ate);
+      foreach($datas as $dt){
+        $cf = sgi_agd_conflito($db, $dados['local'], $dt, $dados['hora_ini'], $dados['hora_fim']);
+        if($cf) sgi_erro($dados['local'].' já está reservada em '.date('d/m/Y', strtotime($dt)).' das '.$cf['ini'].' às '.$cf['fim'].' ('.$cf['numero'].'). Mude o horário ou a sala.');
+      }
     }
     $db->inicio();
     try {
       $novo = $db->inserir('sgi_reg', $c);
+      if($mod === 'agd') sgi_agd_ligar($db, $novo, $dados['pessoas']);
       sgi_hist($db, 'reg', $novo, $me, ucfirst($def['singular']).' cadastrado como '.$c['numero'].'.');
       $primeiro = $c['numero'];
       foreach($datas as $dt){
         $c['numero'] = sgi_reg_numero($db, $def); $c['data_ref'] = $dt;
         $x = $db->inserir('sgi_reg', $c);
+        sgi_agd_ligar($db, $x, $dados['pessoas']);
         sgi_hist($db, 'reg', $x, $me, 'Cadastrado como '.$c['numero'].' (repetição de '.$primeiro.').');
       }
       $db->fim();
@@ -514,15 +564,32 @@ function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
     if(sgi_pode_modulo($me, 'aud')) $mods[] = 'aud';
     list($inM, $pM) = sgi_in($mods);
     $n = sgi_nomes($db); $def = sgi_mods_def(); $out = array();
-    foreach($db->q("SELECT * FROM sgi_reg WHERE modulo IN $inM AND empresa_id IN $in AND data_ref >= ? AND data_ref <= ? ORDER BY data_ref, numero",
-                   array_merge($pM, $p, array($ano.'-01-01', $ano.'-12-31'))) as $r){
+    $part = array_map('intval', array_column($db->q("SELECT reg_id FROM sgi_agd_pessoas WHERE usuario_id=?", array($me['id'])), 'reg_id'));
+    $extra = '';
+    if($part){ list($inP, $pP) = sgi_in($part); $extra = " OR id IN $inP"; } else $pP = array();
+    foreach($db->q("SELECT * FROM sgi_reg WHERE modulo IN $inM AND (empresa_id IN $in$extra) AND data_ref >= ? AND data_ref <= ? ORDER BY data_ref, numero",
+                   array_merge($pM, $p, $pP, array($ano.'-01-01', $ano.'-12-31'))) as $r){
       $d = json_decode($r['dados'] ?: '{}', true) ?: array();
+      $pes = array_map('intval', (array)($d['pessoas'] ?? array()));
+      $minha = (int)$r['responsavel_id'] === $me['id'] || in_array((int)$r['id'], $part, true) || ($r['modulo'] === 'agd' && (int)$r['criado_por'] === $me['id']);
       $out[] = array('id'=>(int)$r['id'], 'modulo'=>$r['modulo'], 'numero'=>$r['numero'], 'titulo'=>$r['titulo'], 'status'=>$r['status'],
         'data'=>$r['data_ref'], 'tipo'=>$r['modulo'] === 'aud' ? 'Auditoria '.mb_strtolower(preg_replace('/ \(.*$/', '', $d['tipo'] ?? 'interna'), 'UTF-8') : ($d['tipo'] ?? ''),
         'hora'=>$d['hora_ini'] ?? '', 'hora_fim'=>$d['hora_fim'] ?? '', 'local'=>$d['local'] ?? '', 'empresa_id'=>(int)$r['empresa_id'],
-        'responsavel'=>$r['responsavel_id'] ? ($n[(int)$r['responsavel_id']] ?? '?') : null, 'situacao'=>sgi_reg_situacao($r, $def[$r['modulo']]));
+        'responsavel'=>$r['responsavel_id'] ? ($n[(int)$r['responsavel_id']] ?? '?') : null, 'situacao'=>sgi_reg_situacao($r, $def[$r['modulo']]),
+        'minha'=>$minha, 'n_pessoas'=>count($pes));
     }
     return array('itens'=>$out, 'ano'=>$ano, 'com_auditorias'=>in_array('aud', $mods, true));
+  }
+
+  /* Nova sala de reunião (quem cadastra compromissos pode incluir). */
+  case 'reg_agd_sala': {
+    sgi_exige_modulo($me, 'agd'); sgi_reg_perm($me, 'agd', 'cadastrar');
+    $nome = sgi_txt($b, 'nome', 80, true, 'nome da sala');
+    $l = sgi_agd_salas($db);
+    foreach($l as $x) if(mb_strtolower($x, 'UTF-8') === mb_strtolower($nome, 'UTF-8')) sgi_erro('Essa sala já está na lista.');
+    $l[] = $nome;
+    sgi_cfg_gravar($db, 'agd_salas', json_encode($l, JSON_UNESCAPED_UNICODE));
+    return array('salas'=>$l);
   }
 
   case 'reg_excluir': {
@@ -533,6 +600,7 @@ function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
       $db->q("DELETE FROM sgi_anexos WHERE ref_tipo='reg_item' AND ref_id=?", array((int)$x['id']));
     $db->q("DELETE FROM sgi_reg_itens WHERE reg_id=?", array((int)$r['id']));
     $db->q("DELETE FROM sgi_reg WHERE id=?", array((int)$r['id']));
+    $db->q("DELETE FROM sgi_agd_pessoas WHERE reg_id=?", array((int)$r['id']));
     sgi_hist($db, 'reg', $r['id'], $me, 'Excluído: '.$r['numero'].' · '.$r['titulo']);
     return array();
   }
@@ -554,6 +622,15 @@ function sgi_reg_pendencias(SgiDb $db, $me){
     if(!$r['situacao']) continue;
     $acao = array('aud'=>'Realizar auditoria', 'cal'=>'Calibrar', 'risco'=>'Reavaliar risco', 'oport'=>'Revisar oportunidade', 'forn'=>'Avaliar fornecedor', 'agd'=>'Reunião')[$r['modulo']];
     $out[] = array('id'=>(int)$r['id'], 'modulo'=>$r['modulo'], 'numero'=>$r['numero'], 'titulo'=>$r['titulo'], 'acao'=>$acao, 'prazo'=>$r['data_ref']);
+  }
+  /* Quem foi chamado para a reunião vê o convite até o dia dela. */
+  if(sgi_pode_modulo($me, 'agd')){
+    $ja = array_column($out, 'id');
+    foreach($db->q("SELECT r.id, r.numero, r.titulo, r.data_ref FROM sgi_reg r JOIN sgi_agd_pessoas p ON p.reg_id=r.id
+                    WHERE p.usuario_id=? AND r.modulo='agd' AND r.status='agendada' AND r.data_ref >= ? AND r.data_ref <= ? ORDER BY r.data_ref",
+                   array($me['id'], sgi_hoje(), date('Y-m-d', strtotime('+7 days')))) as $r)
+      if(!in_array((int)$r['id'], $ja, true))
+        $out[] = array('id'=>(int)$r['id'], 'modulo'=>'agd', 'numero'=>$r['numero'], 'titulo'=>$r['titulo'], 'acao'=>'Participar da reunião', 'prazo'=>$r['data_ref']);
   }
   return $out;
 }

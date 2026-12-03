@@ -36,7 +36,7 @@ date_default_timezone_set('America/Sao_Paulo');
    (testes/sgi_teste.php).
    ============================================================ */
 
-define('SGI_SCHEMA', 19);
+define('SGI_SCHEMA', 20);
 /* Senha de primeiro acesso (e de quando o gestor reseta). Quem entra com
    ela é obrigado a criar a própria senha antes de continuar. */
 define('SGI_SENHA_INICIAL', '12345678');
@@ -878,6 +878,7 @@ function sgi_cfg(SgiDb $db){
     'ishikawa'=>'Método|Máquina|Mão de obra|Material|Meio ambiente|Medição', 'doc_revisao'=>'numero',
     'doc_restricao_obrigatoria'=>'0', 'ind_dias_pendencia'=>'0', 'ind_bsc'=>'0',
     'doc_prefixos'=>json_encode(sgi_prefixos_padrao(), JSON_UNESCAPED_UNICODE),
+    'agd_salas'=>json_encode(array('Sala Angelo Gulin', 'Sala João Gulin'), JSON_UNESCAPED_UNICODE),
     'mod_doc'=>'1', 'mod_ind'=>'1', 'mod_nc'=>'1', 'mod_aud'=>'1', 'mod_cal'=>'1', 'mod_risco'=>'1', 'mod_oport'=>'1', 'mod_forn'=>'1');
 }
 

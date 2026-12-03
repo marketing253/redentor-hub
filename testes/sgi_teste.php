@@ -897,6 +897,29 @@ confere('mensagem para si mesmo barrada', erro(2, 'chat_enviar', array('para'=>2
 confere('pessoa inexistente barrada', erro(2, 'chat_enviar', array('para'=>9999, 'texto'=>'oi')) !== null);
 confere('quem não participa não lê a conversa dos outros', count(array_filter(api(4, 'chat_conversa', array('com'=>2))['msgs'], function($m){ return strpos($m['texto'], 'Bom dia') !== false; })) === 0);
 
+echo "Agenda: participantes e salas\n";
+$dReu = date('Y-m-d', strtotime('+3 days'));
+$rq1 = api(2, 'reg_salvar', array('modulo'=>'agd', 'empresa_id'=>$A, 'titulo'=>'Reunião com a manutenção', 'data_ref'=>$dReu,
+  'dados'=>array('tipo'=>'Reunião de equipe', 'hora_ini'=>'14:00', 'hora_fim'=>'15:00', 'local'=>'Sala Angelo Gulin', 'pessoas'=>array(3, 5))));
+$cal5 = api(5, 'reg_agenda', array('ano'=>substr($dReu, 0, 4)))['itens'];
+confere('participante de outra empresa vê a reunião na agenda dele', count(array_filter($cal5, function($x) use ($rq1){ return $x['id'] === $rq1['id'] && $x['minha']; })) === 1);
+confere('participante abre a reunião', api(5, 'reg_detalhe', array('id'=>$rq1['id']))['registro']['numero'] === $rq1['numero']);
+$pend5 = api(5, 'painel', array())['minhas']['registros'] ?? array();
+confere('reunião aparece nas pendências do participante', count(array_filter($pend5, function($x) use ($rq1){ return $x['id'] === $rq1['id']; })) === 1);
+confere('sala ocupada no mesmo horário é barrada', strpos((string)erro(2, 'reg_salvar', array('modulo'=>'agd', 'empresa_id'=>$A, 'titulo'=>'Outra', 'data_ref'=>$dReu,
+  'dados'=>array('hora_ini'=>'14:30', 'local'=>'Sala Angelo Gulin'))), 'já está reservada') !== false);
+confere('outra sala no mesmo horário pode', isset(api(2, 'reg_salvar', array('modulo'=>'agd', 'empresa_id'=>$A, 'titulo'=>'Outra', 'data_ref'=>$dReu,
+  'dados'=>array('hora_ini'=>'14:30', 'local'=>'Sala João Gulin')))['id']));
+confere('mesma sala logo depois pode', isset(api(2, 'reg_salvar', array('modulo'=>'agd', 'empresa_id'=>$A, 'titulo'=>'Depois', 'data_ref'=>$dReu,
+  'dados'=>array('hora_ini'=>'15:00', 'hora_fim'=>'16:00', 'local'=>'Sala Angelo Gulin')))['id']));
+confere('término antes do início barrado', erro(2, 'reg_salvar', array('modulo'=>'agd', 'empresa_id'=>$A, 'titulo'=>'x', 'data_ref'=>$dReu, 'dados'=>array('hora_ini'=>'10:00', 'hora_fim'=>'09:00'))) !== null);
+$sl = api(2, 'reg_agd_sala', array('nome'=>'Auditório'))['salas'];
+confere('nova sala entra na lista com as duas de fábrica', $sl === array('Sala Angelo Gulin', 'Sala João Gulin', 'Auditório'));
+confere('sala repetida barrada', erro(2, 'reg_agd_sala', array('nome'=>'auditório')) !== null);
+api(2, 'reg_salvar', array('id'=>$rq1['id'], 'empresa_id'=>$A, 'titulo'=>'Reunião com a manutenção', 'data_ref'=>$dReu,
+  'dados'=>array('tipo'=>'Reunião de equipe', 'hora_ini'=>'14:00', 'hora_fim'=>'15:00', 'local'=>'Sala Angelo Gulin', 'pessoas'=>array(3))));
+confere('tirar o participante tira da agenda dele', erro(5, 'reg_detalhe', array('id'=>$rq1['id'])) !== null);
+
 echo "Observações do indicador\n";
 $cObs = date('Y-m', strtotime('first day of last month'));
 $o1 = api(3, 'ind_obs_salvar', array('indicador'=>$ip, 'competencia'=>$cObs, 'empresa_id'=>$A, 'texto'=>'7 atendimentos, 1 condução inadequada.'));

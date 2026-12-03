@@ -731,6 +731,27 @@ html[data-tema="escuro"] .mod-btn{color:var(--info)}
 .obs-pe .lk{margin-left:auto}
 .perigo-lk{color:var(--ruim)!important}
 .obs-pe .lk{border:0;background:none;padding:0;font:inherit;font-size:12px;cursor:pointer}
+.ag-irmes{border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer}
+.ag-irmes:hover{color:var(--azul);text-decoration:underline}
+.ag-grande{padding:0;overflow:hidden}
+.ag-gcal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.ag-gsem{padding:8px;font-size:11px;font-weight:600;color:var(--txt3);text-transform:uppercase;border-bottom:1px solid var(--borda);text-align:center}
+.ag-gdia{min-height:110px;border-right:1px solid var(--borda);border-bottom:1px solid var(--borda);padding:4px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.ag-gdia:nth-child(7n){border-right:0}
+.ag-gdia.fora{background:var(--sup2)}
+.ag-gdia.cl{cursor:pointer}
+.ag-gdia.cl:hover{background:var(--sup2)}
+.ag-gn{font:600 12px/1 var(--mono);color:var(--txt2);padding:3px 4px}
+.ag-gdia.hoje .ag-gn{background:var(--azul);color:#fff;border-radius:10px;align-self:flex-start;padding:3px 7px}
+.ag-chip{display:block;width:100%;text-align:left;border:0;border-left:3px solid var(--k);background:color-mix(in srgb, var(--k) 12%, var(--sup));border-radius:4px;padding:3px 5px;font:inherit;font-size:11.5px;line-height:1.25;color:var(--txt);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ag-chip:hover{background:color-mix(in srgb, var(--k) 22%, var(--sup))}
+.ag-chip b{font-family:var(--mono);font-weight:600}
+.ag-chip.canc{text-decoration:line-through;opacity:.6}
+.ag-mais{font-size:11px;color:var(--txt3);padding:0 4px}
+@media(max-width:700px){ .ag-gdia{min-height:64px} .ag-chip{font-size:0;height:6px;padding:0} .ag-chip b{display:none} }
+.campo .sala-ln{display:flex;gap:6px;align-items:center;margin:0;font-size:inherit;color:inherit}
+.campo .sala-ln select{flex:1;min-width:0}
+.campo .sala-ln .btn{flex:none;height:38px}
 .sino{position:relative}
 .sino-btn{position:relative;width:38px;height:36px;display:flex;align-items:center;justify-content:center;border:none;background:none;border-radius:8px;cursor:pointer;color:var(--txt2)}
 .sino-btn:hover{background:var(--sup2)}
@@ -3635,7 +3656,8 @@ function seloReg(mod, st){ return '<span class="selo s-'+(STATUS_COR[st] || 'ras
 function seloSit(s){ return s === 'vencido' ? '<span class="selo s-vencida">vencido</span>' : s === 'vencendo' ? '<span class="selo s-pendente">vence em 30 dias</span>' : ''; }
 function seloNivel(n, nota){ return n ? '<span class="selo nv-'+n+'">'+NIVEL_ROT[n]+(nota != null ? ' · '+numBR(nota, 0) : '')+'</span>' : '<span class="mudo">—</span>'; }
 function opsDe(o){ return Array.isArray(o) ? o.map(function(x){ return [x, x]; }) : paresObj(o); }
-function rotOp(c, v){ if(v == null || v === '') return ''; if(c[1] === 'data') return dt(v); if(!c[2] || Array.isArray(c[2])) return v; return c[2][v] || v; }
+function rotOp(c, v){ if(v == null || v === '') return '';
+  if(c[1] === 'pessoas') return (v || []).map(function(id){ var u = (S.usuarios || []).filter(function(x){ return x.id === +id; })[0]; return u ? u.nome : '?'; }).join(', '); if(c[1] === 'data') return dt(v); if(!c[2] || Array.isArray(c[2])) return v; return c[2][v] || v; }
 
 function telaReg(mod){
   var def = S.mods[mod], c = $('conteudo');
@@ -3710,56 +3732,98 @@ function agTipoClasse(x){
 }
 function atualizaReg(mod){ if(S.aba === 'reg_'+mod) carregarReg(mod); if(S.aba === 'agenda') telaAgenda(); }
 function telaAgenda(){
-  var f = S.filtros.agenda = S.filtros.agenda || {ano:+S.hoje.slice(0, 4), ver:''};
-  var c = $('conteudo');
-  c.innerHTML = '<div class="barra ag-barra"><div class="ag-ano"><button class="btn sm" id="agAnt" aria-label="Ano anterior">‹</button><b>'+f.ano+'</b><button class="btn sm" id="agProx" aria-label="Próximo ano">›</button>'+
-      (f.ano !== +S.hoje.slice(0, 4) ? '<button class="btn sm" id="agHoje">Hoje</button>' : '')+'</div>'+
+  var f = S.filtros.agenda = S.filtros.agenda || {ano:+S.hoje.slice(0, 4), mes:+S.hoje.slice(5, 7), ver:'', modo:'ano', minha:false};
+  var c = $('conteudo'), mesModo = f.modo === 'mes';
+  var noHoje = mesModo ? (f.ano === +S.hoje.slice(0, 4) && f.mes === +S.hoje.slice(5, 7)) : f.ano === +S.hoje.slice(0, 4);
+  c.innerHTML = '<div class="barra ag-barra">'+
+    '<div class="chips" id="agModo"><button class="chip'+(mesModo ? '' : ' on')+'" data-m="ano">Ano</button><button class="chip'+(mesModo ? ' on' : '')+'" data-m="mes">Mês</button></div>'+
+    '<div class="ag-ano"><button class="btn sm" id="agAnt" aria-label="Anterior">‹</button><b>'+(mesModo ? MESES_NOME[f.mes - 1]+' '+f.ano : f.ano)+'</b><button class="btn sm" id="agProx" aria-label="Próximo">›</button>'+
+      (noHoje ? '' : '<button class="btn sm" id="agHoje">Hoje</button>')+'</div>'+
     '<div class="chips" id="agVer">'+[['', 'Tudo'], ['reu', 'Reuniões'], ['aud', 'Auditorias'], ['out', 'Outros']].map(function(x){
       return '<button class="chip'+(f.ver === x[0] ? ' on' : '')+'" data-v="'+x[0]+'">'+x[1]+'</button>'; }).join('')+'</div>'+
+    '<label class="peq" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="agMinha"'+(f.minha ? ' checked' : '')+'> Só a minha agenda</label>'+
     '<span style="flex:1"></span><div class="ag-leg"><span><i class="k-reu"></i>Reunião</span><span><i class="k-aud"></i>Auditoria</span><span><i class="k-tre"></i>Treinamento</span><span><i class="k-out"></i>Outro</span></div></div>'+
     '<div id="agCorpo"><div class="vazio">Carregando…</div></div>';
-  $('agAnt').onclick = function(){ f.ano--; telaAgenda(); };
-  $('agProx').onclick = function(){ f.ano++; telaAgenda(); };
-  if($('agHoje')) $('agHoje').onclick = function(){ f.ano = +S.hoje.slice(0, 4); telaAgenda(); };
+  var passo = function(d){
+    if(!mesModo){ f.ano += d; return; }
+    f.mes += d; if(f.mes < 1){ f.mes = 12; f.ano--; } if(f.mes > 12){ f.mes = 1; f.ano++; }
+  };
+  $('agAnt').onclick = function(){ passo(-1); telaAgenda(); };
+  $('agProx').onclick = function(){ passo(1); telaAgenda(); };
+  if($('agHoje')) $('agHoje').onclick = function(){ f.ano = +S.hoje.slice(0, 4); f.mes = +S.hoje.slice(5, 7); telaAgenda(); };
+  $('agMinha').onchange = function(){ f.minha = this.checked; telaAgenda(); };
+  Array.prototype.forEach.call(c.querySelectorAll('#agModo .chip'), function(b){ b.onclick = function(){ f.modo = b.getAttribute('data-m'); telaAgenda(); }; });
   Array.prototype.forEach.call(c.querySelectorAll('#agVer .chip'), function(b){ b.onclick = function(){ f.ver = b.getAttribute('data-v'); telaAgenda(); }; });
   api('reg_agenda', {ano:f.ano, empresa:S.empresa}).then(function(r){
     var itens = r.itens.filter(function(x){
       var k = agTipoClasse(x);
+      if(f.minha && !x.minha) return false;
       return !f.ver || (f.ver === 'reu' && k === 'k-reu') || (f.ver === 'aud' && k === 'k-aud') || (f.ver === 'out' && (k === 'k-out' || k === 'k-tre'));
     });
     var porDia = {};
     itens.forEach(function(x){ (porDia[x.data] = porDia[x.data] || []).push(x); });
     var podeNovo = podeReg('agd', 'cadastrar');
-    var h = '<div class="ag-grade">';
-    for(var m = 0; m < 12; m++){
-      var mm = (m < 9 ? '0' : '') + (m + 1), pref = f.ano+'-'+mm+'-';
-      var doMes = itens.filter(function(x){ return x.data.slice(0, 8) === pref; });
-      var dias = new Date(f.ano, m + 1, 0).getDate(), ini = new Date(f.ano, m, 1).getDay();
-      var cal = ['D','S','T','Q','Q','S','S'].map(function(d){ return '<span class="ag-sem">'+d+'</span>'; }).join('');
-      for(var b = 0; b < ini; b++) cal += '<span></span>';
-      for(var d = 1; d <= dias; d++){
-        var data = pref + (d < 10 ? '0' : '') + d, ev = porDia[data] || [];
-        var cls = 'ag-dia' + (data === S.hoje ? ' hoje' : '') + (ev.length ? ' tem ' + agTipoClasse(ev[0]) : '') + (ev.length || podeNovo ? ' cl' : '');
-        cal += '<button type="button" class="'+cls+'" data-dia="'+data+'"'+(ev.length ? ' title="'+esc(ev.map(function(x){ return (x.hora ? x.hora+' ' : '')+x.titulo; }).join('\n'))+'"' : (podeNovo ? ' title="Marcar compromisso"' : ' tabindex="-1"'))+'>'+d+
-          (ev.length > 1 ? '<i class="ag-n">'+ev.length+'</i>' : '')+'</button>';
-      }
-      h += '<div class="cartao ag-mes'+(f.ano+'-'+mm === S.hoje.slice(0, 7) ? ' atual' : '')+'"><h3>'+MESES_NOME[m]+(doMes.length ? ' <small>'+doMes.length+'</small>' : '')+'</h3>'+
-        '<div class="ag-cal">'+cal+'</div>'+
-        (doMes.length ? '<div class="ag-lista">'+doMes.map(agLinha).join('')+'</div>' : '<div class="ag-vazio mudo peq">Nada marcado</div>')+'</div>';
-    }
-    h += '</div>';
+    var h = mesModo ? agMes(itens, porDia, f.ano, f.mes - 1, podeNovo) : agAno(itens, porDia, f.ano, podeNovo);
     if(!r.com_auditorias) h += '<p class="mudo peq">As auditorias aparecem aqui para quem tem acesso ao módulo Auditorias.</p>';
     $('agCorpo').innerHTML = h;
     Array.prototype.forEach.call($('agCorpo').querySelectorAll('[data-dia]'), function(b){
-      b.onclick = function(){ agDia(b.getAttribute('data-dia'), porDia[b.getAttribute('data-dia')] || [], podeNovo); };
+      b.onclick = function(e){
+        if(e.target.closest('[data-ev]')) return;
+        agDia(b.getAttribute('data-dia'), porDia[b.getAttribute('data-dia')] || [], podeNovo);
+      };
     });
+    Array.prototype.forEach.call($('agCorpo').querySelectorAll('[data-ev]'), function(b){ b.onclick = function(){ abrirReg(+b.getAttribute('data-ev')); }; });
+    Array.prototype.forEach.call($('agCorpo').querySelectorAll('[data-irmes]'), function(b){ b.onclick = function(){ f.modo = 'mes'; f.mes = +b.getAttribute('data-irmes'); telaAgenda(); }; });
   }).catch(function(e){ $('agCorpo').innerHTML = '<div class="erro-caixa">'+esc(e.message)+'</div>'; });
+}
+/* Ano: 12 calendários pequenos com a lista de cada mês. */
+function agAno(itens, porDia, ano, podeNovo){
+  var h = '<div class="ag-grade">';
+  for(var m = 0; m < 12; m++){
+    var mm = (m < 9 ? '0' : '') + (m + 1), pref = ano+'-'+mm+'-';
+    var doMes = itens.filter(function(x){ return x.data.slice(0, 8) === pref; });
+    var dias = new Date(ano, m + 1, 0).getDate(), ini = new Date(ano, m, 1).getDay();
+    var cal = ['D','S','T','Q','Q','S','S'].map(function(d){ return '<span class="ag-sem">'+d+'</span>'; }).join('');
+    for(var b = 0; b < ini; b++) cal += '<span></span>';
+    for(var d = 1; d <= dias; d++){
+      var data = pref + (d < 10 ? '0' : '') + d, ev = porDia[data] || [];
+      var cls = 'ag-dia' + (data === S.hoje ? ' hoje' : '') + (ev.length ? ' tem ' + agTipoClasse(ev[0]) : '') + (ev.length || podeNovo ? ' cl' : '');
+      cal += '<button type="button" class="'+cls+'" data-dia="'+data+'"'+(ev.length ? ' title="'+esc(ev.map(function(x){ return (x.hora ? x.hora+' ' : '')+x.titulo; }).join('\n'))+'"' : (podeNovo ? ' title="Marcar compromisso"' : ' tabindex="-1"'))+'>'+d+
+        (ev.length > 1 ? '<i class="ag-n">'+ev.length+'</i>' : '')+'</button>';
+    }
+    h += '<div class="cartao ag-mes'+(ano+'-'+mm === S.hoje.slice(0, 7) ? ' atual' : '')+'"><h3><button type="button" class="ag-irmes" data-irmes="'+(m + 1)+'" title="Ver o mês">'+MESES_NOME[m]+'</button>'+(doMes.length ? ' <small>'+doMes.length+'</small>' : '')+'</h3>'+
+      '<div class="ag-cal">'+cal+'</div>'+
+      (doMes.length ? '<div class="ag-lista">'+doMes.map(agLinha).join('')+'</div>' : '<div class="ag-vazio mudo peq">Nada marcado</div>')+'</div>';
+  }
+  return h + '</div>';
+}
+/* Mês: calendário grande, com os compromissos dentro de cada dia. */
+function agMes(itens, porDia, ano, m, podeNovo){
+  var mm = (m < 9 ? '0' : '') + (m + 1), pref = ano+'-'+mm+'-';
+  var dias = new Date(ano, m + 1, 0).getDate(), ini = new Date(ano, m, 1).getDay();
+  var h = '<div class="cartao ag-grande"><div class="ag-gcal">'+SEMANA_NOME.map(function(s){ return '<div class="ag-gsem">'+s.slice(0, 3)+'</div>'; }).join('');
+  for(var b = 0; b < ini; b++) h += '<div class="ag-gdia fora"></div>';
+  for(var d = 1; d <= dias; d++){
+    var data = pref + (d < 10 ? '0' : '') + d, ev = porDia[data] || [];
+    h += '<div class="ag-gdia'+(data === S.hoje ? ' hoje' : '')+(podeNovo || ev.length ? ' cl' : '')+'" data-dia="'+data+'"'+(podeNovo && !ev.length ? ' title="Marcar compromisso"' : '')+'><span class="ag-gn">'+d+'</span>'+
+      ev.slice(0, 3).map(function(x){
+        return '<button type="button" class="ag-chip '+agTipoClasse(x)+(x.status === 'cancelada' ? ' canc' : '')+'" data-ev="'+x.id+'" title="'+esc([x.hora, x.titulo, x.local].filter(Boolean).join(' · '))+'">'+
+          (x.hora ? '<b>'+esc(x.hora)+'</b> ' : '')+esc(x.titulo)+'</button>';
+      }).join('')+(ev.length > 3 ? '<span class="ag-mais">+'+(ev.length - 3)+' mais</span>' : '')+'</div>';
+  }
+  var resto = (7 - (ini + dias) % 7) % 7;
+  for(var e = 0; e < resto; e++) h += '<div class="ag-gdia fora"></div>';
+  h += '</div></div>';
+  var doMes = itens.filter(function(x){ return x.data.slice(0, 8) === pref; });
+  h += '<div class="cartao"><h3>Compromissos de '+MESES_NOME[m].toLowerCase()+' <small>'+doMes.length+'</small></h3>'+
+    (doMes.length ? '<div class="ag-lista">'+doMes.map(agLinha).join('')+'</div>' : '<div class="mudo">Nada marcado neste mês.</div>')+'</div>';
+  return h;
 }
 function agLinha(x){
   var d = new Date(x.data+'T12:00:00');
   return '<button type="button" class="ag-it '+agTipoClasse(x)+(x.status === 'cancelada' ? ' canc' : '')+(x.status === 'realizada' || x.status === 'concluida' ? ' feita' : '')+'" onclick="abrirReg('+x.id+')">'+
     '<span class="ag-d"><b>'+d.getDate()+'</b>'+SEMANA_NOME[d.getDay()].slice(0, 3)+'</span>'+
-    '<span class="ag-t"><b>'+esc(x.titulo)+'</b><span class="mudo peq">'+esc([x.hora ? x.hora+(x.hora_fim ? '–'+x.hora_fim : '') : '', x.tipo, x.local].filter(Boolean).join(' · '))+'</span></span>'+
+    '<span class="ag-t"><b>'+esc(x.titulo)+'</b><span class="mudo peq">'+esc([x.hora ? x.hora+(x.hora_fim ? '–'+x.hora_fim : '') : '', x.tipo, x.local, x.n_pessoas ? x.n_pessoas+' participante'+(x.n_pessoas > 1 ? 's' : '') : ''].filter(Boolean).join(' · '))+'</span></span>'+
     (x.status !== 'agendada' && x.status !== 'planejada' ? seloReg(x.modulo, x.status) : (x.situacao === 'vencido' ? '<span class="selo s-vencida">passou</span>' : ''))+'</button>';
 }
 function agDia(data, ev, podeNovo){
@@ -3778,9 +3842,30 @@ function campoReg(prefixo, k, c, v){
   if(c[1] === 'numero') return '<label class="campo">'+lab+'<input type="number" step="any" min="0" id="'+id+'" value="'+esc(v)+'"></label>';
   if(c[1] === 'data') return '<label class="campo">'+lab+'<input type="date" id="'+id+'" value="'+esc(v)+'"></label>';
   if(c[1] === 'hora') return '<label class="campo">'+lab+'<input type="time" id="'+id+'" value="'+esc(v)+'"></label>';
+  if(c[1] === 'pessoas') return '<div class="campo" style="grid-column:1/-1"><span>'+esc(c[0])+' <small class="mudo">(a reunião entra na agenda de cada um)</small></span>'+caixaPessoas(id, v || [])+'</div>';
+  if(c[1] === 'sala'){
+    var salas = salasAgenda(); if(v && salas.indexOf(v) < 0) salas = salas.concat([v]);
+    return '<label class="campo">'+lab+'<span class="sala-ln"><select id="'+id+'">'+opcoes(salas.map(function(x){ return [x, x]; }), v || '', 'Escolha a sala…')+'</select>'+
+      (podeReg('agd', 'cadastrar') ? '<button type="button" class="btn sm" data-novasala="'+id+'" title="Cadastrar nova sala">+ Nova</button>' : '')+'</span></label>';
+  }
   return '<label class="campo">'+lab+'<input type="text" maxlength="300" id="'+id+'" value="'+esc(v)+'"></label>';
 }
-function lerCampos(prefixo, campos){ var o = {}; Object.keys(campos).forEach(function(k){ o[k] = val(prefixo+k); }); return o; }
+function lerCampos(prefixo, campos){ var o = {}; Object.keys(campos).forEach(function(k){ o[k] = campos[k][1] === 'pessoas' ? marcados(prefixo+k) : val(prefixo+k); }); return o; }
+function salasAgenda(){ try { var l = JSON.parse((S.cfg || {}).agd_salas || '[]'); return Array.isArray(l) ? l : []; } catch(e){ return []; } }
+/* "+ Nova sala": grava na lista e já deixa escolhida. */
+function ligarNovaSala(){
+  Array.prototype.forEach.call(document.querySelectorAll('[data-novasala]'), function(b){
+    b.onclick = function(){
+      var nome = (prompt('Nome da nova sala de reunião:') || '').trim(); if(!nome) return;
+      api('reg_agd_sala', {nome:nome}).then(function(r){
+        S.cfg.agd_salas = JSON.stringify(r.salas);
+        var sel = $(b.getAttribute('data-novasala'));
+        sel.insertAdjacentHTML('beforeend', '<option value="'+esc(nome)+'">'+esc(nome)+'</option>'); sel.value = nome;
+        avisar('Sala '+nome+' cadastrada.');
+      }).catch(function(e){ avisar(e.message, true); });
+    };
+  });
+}
 
 function formReg(mod, r){
   var def = S.mods[mod]; r = r || {dados:{}};
@@ -3807,7 +3892,7 @@ function formReg(mod, r){
           fecharModal(); avisar(x.numero ? 'Cadastrado como '+x.numero+(x.repetidos ? ' e mais '+x.repetidos+' data'+(x.repetidos > 1 ? 's' : '') : '')+'.' : 'Salvo.'); atualizaReg(mod); abrirReg(x.id); });
     }}]);
   $('modalF').querySelector('.modal').style.maxWidth = '760px';
-
+  ligarBuscas(); ligarNovaSala();
 }
 
 function abrirReg(id){
