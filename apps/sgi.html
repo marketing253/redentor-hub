@@ -833,6 +833,52 @@ html[data-tema="escuro"] .sub button.on{color:var(--info)}
 .usu-menu .pp{padding:8px 12px 10px;font-size:12px;color:var(--txt3);border-bottom:1px solid var(--borda);margin-bottom:4px}
 .usu-menu .pp b{display:block;font-size:14px;font-weight:500;color:var(--txt)}
 body.solo .mfaixa{display:block;background:var(--sup);border-bottom:1px solid var(--borda)}
+/* Cor de cada módulo: a faixa com o nome do módulo vem pintada na cor
+   dele, e a barra de cima e a aba ativa acompanham. */
+body{--mod:#3B4192;--mod2:#2A2F6C}
+body[data-mod="nc"]{--mod:#c62828;--mod2:#8e1b1b}
+body[data-mod="doc"]{--mod:#1d5fd1;--mod2:#163f8f}
+body[data-mod="ind"]{--mod:#178a4c;--mod2:#0f5c33}
+body[data-mod="aud"]{--mod:#6d3fd1;--mod2:#4a2896}
+body[data-mod="cal"]{--mod:#0e8a84;--mod2:#095c58}
+body[data-mod="risco"]{--mod:#d9601a;--mod2:#9c4210}
+body[data-mod="oport"]{--mod:#b8860b;--mod2:#7f5d06}
+body[data-mod="forn"]{--mod:#0b7fb3;--mod2:#075679}
+body[data-mod="agd"]{--mod:#c0307a;--mod2:#861f54}
+body[data-mod="cfg"]{--mod:#4b5563;--mod2:#2d343e}
+body.solo .mbar{box-shadow:inset 0 -3px 0 var(--mod)}
+body.solo .mod-btn,body.solo .sub button.on{color:var(--mod)}
+body.solo .sub button.on{border-bottom-color:var(--mod)}
+html[data-tema="escuro"] body.solo .mod-btn,html[data-tema="escuro"] body.solo .sub button.on{color:#fff}
+body.solo .mfaixa{position:relative;overflow:hidden;border-bottom:0;
+  background:radial-gradient(120% 160% at 100% 0%,rgba(255,255,255,.16),transparent 55%),linear-gradient(120deg,var(--mod) 0%,var(--mod2) 100%);transition:background .3s var(--ease)}
+body.solo .mfaixa::after{content:"";position:absolute;right:-40px;bottom:-70px;width:220px;height:220px;border-radius:50%;border:28px solid rgba(255,255,255,.07);pointer-events:none}
+body.solo .mfaixa h1{color:#fff;font-weight:600}
+body.solo .mfaixa p{color:rgba(255,255,255,.82)}
+body.solo .faixa-ic{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.28);color:#fff;backdrop-filter:blur(2px)}
+body.solo .faixa-acao .btn{background:#fff;color:var(--mod2);border-color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+body.solo .faixa-acao .btn:hover{background:#f3f4f6;color:var(--mod2)}
+body.solo .faixa-in{position:relative;z-index:1}
+/* Pendência vencida ou vencendo: a linha inteira chama atenção, não só a data. */
+.pend.atrasada,.pend.perto{position:relative;margin:6px 0;padding:12px 14px 12px 16px;border:1px solid transparent;border-radius:10px;border-bottom-width:1px}
+.pend.atrasada{background:linear-gradient(90deg,var(--ruim-bg),transparent 85%);border-color:color-mix(in srgb,var(--ruim) 22%,transparent)}
+.pend.perto{background:linear-gradient(90deg,var(--alerta-bg),transparent 85%);border-color:color-mix(in srgb,var(--alerta) 22%,transparent)}
+.pend.atrasada::before,.pend.perto::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:4px;border-radius:0 4px 4px 0;background:var(--ruim)}
+.pend.perto::before{background:var(--alerta)}
+.pend.atrasada .pi{background:var(--ruim);color:#fff}
+.pend.perto .pi{background:var(--alerta);color:#fff}
+.pend.atrasada:hover{box-shadow:0 4px 16px color-mix(in srgb,var(--ruim) 18%,transparent);transform:translateY(-1px)}
+.pend.perto:hover{box-shadow:0 4px 16px color-mix(in srgb,var(--alerta) 18%,transparent);transform:translateY(-1px)}
+.pend.atrasada,.pend.perto{transition:box-shadow .2s var(--ease),transform .2s var(--ease)}
+.prazo-tag{display:inline-flex;align-items:center;gap:6px;padding:3px 10px 3px 8px;border-radius:999px;font:600 11px/16px "IBM Plex Sans","Segoe UI",system-ui,sans-serif;letter-spacing:.2px;white-space:nowrap}
+.prazo-tag.atrasada{background:var(--ruim);color:#fff}
+.prazo-tag.perto{background:var(--alerta);color:#fff}
+.prazo-tag i{width:7px;height:7px;border-radius:50%;background:#fff;flex:none}
+.prazo-tag.atrasada i{animation:pulsoPrazo 1.6s ease-out infinite}
+.pend .pd small{font:11px var(--mono);color:var(--txt3)}
+.pend.atrasada .pd small{color:var(--ruim)}
+@keyframes pulsoPrazo{0%{box-shadow:0 0 0 0 rgba(255,255,255,.9)}70%{box-shadow:0 0 0 6px rgba(255,255,255,0)}100%{box-shadow:0 0 0 0 rgba(255,255,255,0)}}
+@media (prefers-reduced-motion:reduce){.prazo-tag.atrasada i{animation:none}.pend.atrasada:hover,.pend.perto:hover{transform:none}}
 .faixa-in{max-width:1240px;margin:0 auto;padding:20px 32px;display:flex;align-items:center;gap:16px}
 .faixa-ic{width:48px;height:48px;border-radius:12px;background:var(--sup);border:1px solid var(--borda2);display:flex;align-items:center;justify-content:center;color:var(--azul);flex:none}
 .faixa-ic svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
@@ -1023,7 +1069,7 @@ tbody tr{transition:background-color .15s var(--ease)}
 .esq-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
 .esq-kpis .esq{height:104px}
 .esq-linha{height:14px;border-radius:6px;margin:10px 0}
-#barraTopo{position:fixed;top:0;left:0;height:2px;width:0;z-index:200;background:linear-gradient(90deg,var(--azul),var(--ouro-cl));opacity:0;pointer-events:none;
+#barraTopo{position:fixed;top:0;left:0;height:2px;width:0;z-index:200;background:linear-gradient(90deg,var(--mod,var(--azul)),var(--ouro-cl));opacity:0;pointer-events:none;
   transition:width .25s ease,opacity .3s ease}
 #barraTopo.on{opacity:1;width:80%;transition:width 3s cubic-bezier(.1,.6,.2,1),opacity .15s}
 #barraTopo.fim{opacity:0;width:100%;transition:width .2s ease,opacity .35s .15s}
@@ -1049,7 +1095,7 @@ tbody tr{transition:background-color .15s var(--ease)}
 .graf .g-linha{stroke-dasharray:1;stroke-dashoffset:1;animation:sgiTraca .9s .1s cubic-bezier(.6,.1,.2,1) forwards}
 .graf .g-pt,.graf .g-val{transform-box:fill-box;transform-origin:center;animation:sgiPonto .3s cubic-bezier(.2,.7,.2,1) both}
 .sub{position:relative}
-.sub-marca{position:absolute;bottom:0;height:2px;background:var(--ouro-cl);border-radius:2px;pointer-events:none;transition:left .32s cubic-bezier(.2,.7,.2,1),width .32s cubic-bezier(.2,.7,.2,1)}
+.sub-marca{position:absolute;bottom:0;height:2px;background:var(--mod,var(--ouro-cl));border-radius:2px;pointer-events:none;transition:left .32s cubic-bezier(.2,.7,.2,1),width .32s cubic-bezier(.2,.7,.2,1)}
 .sub.com-marca button.on{border-bottom-color:transparent}
 @keyframes sgiTroca{0%{transform:scale(.85);opacity:.3}60%{transform:scale(1.06);opacity:1}100%{transform:none}}
 .selo.troca{animation:sgiTroca .45s cubic-bezier(.2,.7,.2,1)}
@@ -1260,9 +1306,33 @@ function falha(e){ if(SOLO && e && e.sessao){ mostrarEntrada('Sua sessão expiro
 /* Botão que chama a API: trava enquanto espera, mostra o erro sem fechar. */
 function executar(botao, promessa, depois){
   if(botao){ botao.disabled = true; }
-  return promessa.then(function(r){ if(depois) depois(r); return r; })
+  return promessa.then(function(r){ if(depois) depois(r); atualizarTela(); return r; })
     .catch(falha).then(function(r){ if(botao) botao.disabled = false; return r; });
 }
+/* Depois de gravar qualquer coisa (e ao voltar para a aba do navegador)
+   a tela atual se atualiza sozinha, sem o F5: busca os dados de novo
+   mantendo filtros e a posição da rolagem. Não mexe se a pessoa está
+   digitando num campo da tela. */
+var AUTO = {t:null, saiu:0};
+function atualizarTela(){
+  clearTimeout(AUTO.t);
+  AUTO.t = setTimeout(function(){
+    if(!S.eu || document.body.classList.contains('fora')) return;
+    if(typeof sinoAtualizar === 'function') sinoAtualizar();
+    if(/^(config|novidades)$/.test(S.aba)) return;
+    var foco = document.activeElement, cc = $('conteudo');
+    if(foco && cc && cc.contains(foco) && /^(INPUT|TEXTAREA|SELECT)$/.test(foco.tagName) && foco.type !== 'checkbox') return;
+    var y = window.scrollY, alt = cc ? cc.offsetHeight : 0;
+    if(cc) cc.style.minHeight = alt+'px';
+    desenharAba(S.aba);
+    [60, 350, 900].forEach(function(ms){ setTimeout(function(){ window.scrollTo(0, y); }, ms); });
+    setTimeout(function(){ if(cc) cc.style.minHeight = ''; }, 1500);
+  }, 350);
+}
+document.addEventListener('visibilitychange', function(){
+  if(document.hidden){ AUTO.saiu = Date.now(); return; }
+  if(AUTO.saiu && Date.now() - AUTO.saiu > 30000 && !$('modalF').classList.contains('on')) atualizarTela();
+});
 
 /* O servidor achou cadastro parecido e não gravou: mostra no topo do
    formulário e troca o botão para gravar mesmo assim. */
@@ -1361,6 +1431,7 @@ function desenharAbas(){
 }
 function irPara(aba){
   S.aba = aba; desenharAbas();
+  document.body.setAttribute('data-mod', moduloDe(aba).k);
   S.trocouEm = Date.now(); /* o conteúdo novo desta tela entra com movimento (observador abaixo) */
   /* Esqueleto: blocos cinza no formato da tela enquanto os dados chegam. */
   var cc0 = $('conteudo');
@@ -1378,6 +1449,9 @@ function irPara(aba){
     window.scrollTo(0, 0);
   }
   try { sessionStorage.setItem('sgi_aba', aba); } catch(e){}
+  desenharAba(aba);
+}
+function desenharAba(aba){
   if(/^reg_/.test(aba)){ telaReg(aba.slice(4)); return; }
   if(/^(aud|cal|risco|oport|forn)_inicio$/.test(aba)){ telaPendencias(aba.split('_')[0]); return; }
   ({painel:telaPainel, nc_inicio:function(){ telaPendencias('nc'); }, doc_inicio:function(){ telaPendencias('doc'); }, ocorrencias:telaOcorrencias, acoes:telaAcoes, documentos:telaDocumentos,
@@ -2089,9 +2163,19 @@ function hojeExtenso(){
     ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'][d.getMonth()];
 }
 function kpi(v, r, d, cls, fn){ return '<div class="kpi '+cls+'" onclick="'+fn+'"><div class="v">'+v+'</div><div class="r">'+esc(r)+'</div><div class="d">'+esc(d)+'</div></div>'; }
+/* Quantos dias faltam para o prazo (negativo: já venceu). */
+function diasPara(prazo){ return Math.round((Date.parse(prazo.slice(0, 10)+'T12:00:00') - Date.parse(S.hoje+'T12:00:00')) / 864e5); }
+function prazoTag(prazo){
+  if(!prazo) return '';
+  var n = diasPara(prazo);
+  if(n < 0) return '<span class="prazo-tag atrasada"><i></i>'+(n === -1 ? 'Venceu ontem' : 'Vencida há '+(-n)+' dias')+'</span><small>venceu '+dt(prazo)+'</small>';
+  if(n <= 3) return '<span class="prazo-tag perto"><i></i>'+(n === 0 ? 'Vence hoje' : n === 1 ? 'Vence amanhã' : 'Vence em '+n+' dias')+'</span><small>até '+dt(prazo)+'</small>';
+  return 'até '+dt(prazo);
+}
 function pend(ic, t, d, prazo, fn, ciente){
-  return '<div class="pend" onclick="'+fn+'"><span class="pi">'+IC(ic)+'</span><div><div class="pt">'+esc(t)+'</div><div class="mudo peq">'+esc(d)+'</div></div>'+
-    (prazo || ciente ? '<span class="pd '+(prazo && vencido(prazo) ? 'venc' : 'mudo')+'">'+(prazo ? (vencido(prazo) ? 'venceu ' : 'até ')+dt(prazo) : '')+
+  var n = prazo ? diasPara(prazo) : 99, cl = n < 0 ? ' atrasada' : n <= 3 ? ' perto' : '';
+  return '<div class="pend'+cl+'" onclick="'+fn+'"><span class="pi">'+IC(ic)+'</span><div><div class="pt">'+esc(t)+'</div><div class="mudo peq">'+esc(d)+'</div></div>'+
+    (prazo || ciente ? '<span class="pd'+(cl ? '' : ' mudo')+'">'+prazoTag(prazo)+
       (ciente ? '<button type="button" class="btn sm pri pend-ciente" onclick="event.stopPropagation();cienteAgd('+(+ciente)+', this)">Ciente</button>' : '')+'</span>' : '')+'</div>';
 }
 /* "Ciente" direto na lista de pendências (só reuniões da Agenda). */

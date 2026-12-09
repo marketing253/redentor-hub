@@ -1284,6 +1284,18 @@ $ef = api(1, 'email_fila');
 confere('administrador vê o que falhou', ($ef['contagem']['falhou'] ?? 0) >= 1 && in_array($fid, array_map('intval', array_column($ef['problemas'], 'id')), true));
 confere('só administrador vê a fila', erro(8, 'email_fila') !== null);
 
+echo "Documento publicado: aviso aos envolvidos\n";
+$db->q("UPDATE sgi_usuarios SET email_ok=? WHERE id IN (7, 8)", array(sgi_agora()));
+$db->q("UPDATE sgi_usuarios SET email='oito@x.com' WHERE id=8");
+$db->q("DELETE FROM sgi_email_fila"); $GLOBALS['sgi_emails'] = array();
+$np = sgi_doc_aviso_publicado($db, $fa, array('versao'=>1, 'enviado_por'=>9), sgi_eu($db, 8));
+$fp = $db->q("SELECT para, assunto, texto, status FROM sgi_email_fila ORDER BY para");
+confere('publicado: avisa elaborador e consensador, não quem aprovou', $np === 2 && array_column($fp, 'para') === array('nove@x.com', 'sete@x.com'));
+confere('publicado: assunto e texto dizem o documento e o papel', strpos($fp[0]['assunto'], 'documento publicado') !== false && strpos($fp[0]['assunto'], 'PO-AVI-001 rev. 1') !== false
+  && strpos($fp[0]['texto'], 'elaborou') !== false && strpos($fp[1]['texto'], 'deu consenso') !== false);
+confere('publicado: vai pela fila, sem segurar a tela', $fp[0]['status'] === 'pendente' && count($GLOBALS['sgi_emails']) === 0);
+$db->q("UPDATE sgi_usuarios SET email_ok=NULL WHERE id IN (7, 8)"); $db->q("DELETE FROM sgi_email_fila");
+
 echo "Avisos por e-mail: Agenda\n";
 $db->q("UPDATE sgi_usuarios SET email='tres@x.com', email_ok=? WHERE id=3", array(sgi_agora()));
 $db->q("UPDATE sgi_usuarios SET email='dois@x.com', email_ok=? WHERE id=2", array(sgi_agora()));

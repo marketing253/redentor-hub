@@ -2447,6 +2447,9 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
         'usuario_id'=>$me['id'], 'decisao'=>$aprovar ? 'aprovado' : 'devolvido', 'texto'=>$parecer, 'em'=>sgi_agora()));
       $db->fim();
     } catch(Exception $e){ $db->desfaz(); throw $e; }
+    if($aprovar){
+      try { sgi_doc_aviso_publicado($db, $d['id'], $v, $me); } catch(Throwable $e){ error_log('[sgi] aviso de publicação: '.$e->getMessage()); }
+    }
     return array();
   }
 
@@ -3480,6 +3483,40 @@ function sgi_aviso_email_docs($u, $itens){
     'Você recebe este aviso porque confirmou o seu e-mail no SGI. Os avisos saem quando a tarefa chega para você, quando faltam '.SGI_AVISO_DIAS.' dias para o prazo e quando ele vence.', $lista);
   $texto = "Olá, $nome.\n\nEstas tarefas de Documentos estão esperando por você no SGI:\n".$txt."\nAbrir o SGI: $link";
   return array($assunto, $texto, $html);
+}
+/* Documento publicado: avisa por e-mail quem participou da revisão
+   (elaborador, quem enviou, consensadores e aprovador), menos quem
+   acabou de aprovar. Só para quem confirmou o e-mail. Vai pela fila,
+   sem segurar a resposta da tela. */
+function sgi_doc_aviso_publicado(SgiDb $db, $doc_id, $v, $me){
+  $d = $db->linha("SELECT * FROM sgi_documentos WHERE id=?", array((int)$doc_id));
+  if(!$d) return 0;
+  $ids = array_merge(array((int)$d['elaborador_id'], (int)$d['aprovador_id'], (int)($v['enviado_por'] ?? 0), (int)$d['criado_por']), sgi_doc_ids($d['consensadores']));
+  $ids = array_values(array_diff(array_unique(array_filter($ids)), array((int)$me['id'])));
+  if(!$ids) return 0;
+  $h = function($x){ return htmlspecialchars((string)$x, ENT_QUOTES, 'UTF-8'); };
+  $quem = $me['nome'] ?? '';
+  $doc = $d['codigo'].' rev. '.$v['versao'];
+  $link = sgi_url_base().'/apps/sgi.html';
+  $n = 0;
+  foreach($db->q("SELECT id, name, username, email FROM sgi_usuarios WHERE ativo=1 AND email_ok IS NOT NULL AND email IS NOT NULL AND email<>'' AND id IN (".implode(',', array_map('intval', $ids)).")") as $u){
+    $nome = $u['name'] ?: $u['username'];
+    $papeis = array();
+    if((int)$u['id'] === (int)$d['elaborador_id'] || (int)$u['id'] === (int)($v['enviado_por'] ?? 0)) $papeis[] = 'elaborou';
+    if(in_array((int)$u['id'], sgi_doc_ids($d['consensadores']), true)) $papeis[] = 'deu consenso';
+    if((int)$u['id'] === (int)$d['aprovador_id']) $papeis[] = 'é o aprovador';
+    $papel = $papeis ? 'Você '.implode(' e ', $papeis).' nesta revisão.' : 'Você participou deste documento.';
+    $cartao = sgi_email_cartao('#047857', '<b>'.$h($doc).'</b><br><span style="color:#4b5563">'.$h($d['titulo']).'</span>'.
+      '<br><span style="font-size:12px;color:#047857">Publicado em '.date('d/m/Y').($quem ? ' · aprovado por '.$h($quem) : '').'</span>');
+    $intro = 'O documento abaixo foi aprovado e já está publicado (vigente) no SGI. '.$papel.
+      (!empty($d['exige_ciencia']) ? ' Este documento pede ciência de leitura: abra o SGI, leia e clique em Dar ciência.' : '');
+    $html = sgi_email_molde($nome, $intro, 'Abrir o SGI', $link,
+      'Você recebe este aviso porque participou da revisão do documento e confirmou o seu e-mail no SGI.', $cartao);
+    $texto = "Olá, $nome.\n\n$intro\n\n$doc — ".$d['titulo']."\nPublicado em ".date('d/m/Y').($quem ? " · aprovado por $quem" : '')."\n\nAbrir o SGI: $link";
+    sgi_email_fila_add($db, $u['email'], 'SGI: documento publicado — '.$doc, $texto, $html, array(), '', false);
+    $n++;
+  }
+  return $n;
 }
 function sgi_email_cartao($cor, $conteudo){
   return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px"><tr>'.
