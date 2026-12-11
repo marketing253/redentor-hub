@@ -36,7 +36,7 @@ date_default_timezone_set('America/Sao_Paulo');
    (testes/sgi_teste.php).
    ============================================================ */
 
-define('SGI_SCHEMA', 26);
+define('SGI_SCHEMA', 27);
 /* Senha de primeiro acesso (e de quando o gestor reseta). Quem entra com
    ela é obrigado a criar a própria senha antes de continuar. */
 define('SGI_SENHA_INICIAL', '12345678');
@@ -569,6 +569,24 @@ function sgi_estrutura(SgiDb $db){
     }
   }
 
+  /* Esquema 27: salas por pessoa. A lista da empresa volta a ter só as duas
+     de fábrica; cada sala extra vai para a lista de quem já marcou reunião
+     nela (as nunca usadas saem). */
+  if((int)$db->valor("SELECT valor FROM sgi_config WHERE chave='schema'") < 27){
+    $padrao = array('Sala Angelo Gulin', 'Sala João Gulin');
+    $todas = sgi_agd_salas($db);
+    $extras = array_values(array_filter($todas, function($x) use ($padrao){ return !in_array($x, $padrao, true); }));
+    if($extras){
+      foreach($extras as $sala){
+        foreach($db->q("SELECT DISTINCT criado_por FROM sgi_reg WHERE modulo='agd' AND dados LIKE ?", array('%'.json_encode($sala, JSON_UNESCAPED_UNICODE).'%')) as $u){
+          if(!(int)$u['criado_por']) continue;
+          $l = sgi_agd_salas_minhas($db, (int)$u['criado_por']);
+          if(!in_array($sala, $l, true)){ $l[] = $sala; sgi_agd_salas_gravar($db, (int)$u['criado_por'], $l); }
+        }
+      }
+      sgi_cfg_gravar($db, 'agd_salas', json_encode(array_values(array_filter($todas, function($x) use ($padrao){ return in_array($x, $padrao, true); })) ?: $padrao, JSON_UNESCAPED_UNICODE));
+    }
+  }
   if($db->valor("SELECT valor FROM sgi_config WHERE chave='schema'") === null)
     $db->q("INSERT INTO sgi_config (chave, valor) VALUES ('schema', ?)", array((string)SGI_SCHEMA));
   else
@@ -1626,7 +1644,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     $proc = $db->q("SELECT id, nome, ativo, tipo FROM sgi_processos ORDER BY ordem, nome");
     $meuEmail = $db->linha("SELECT email, email_ok FROM sgi_usuarios WHERE id=?", array((int)$me['id']));
     $me['email'] = $meuEmail['email'] ?? null; $me['email_ok'] = !empty($meuEmail['email_ok']);
-    return array('eu'=>$me, 'empresas'=>$emp, 'usuarios'=>$usuarios, 'listas'=>$L, 'hoje'=>$hoje,
+    return array('eu'=>$me, 'empresas'=>$emp, 'usuarios'=>$usuarios, 'listas'=>$L, 'hoje'=>$hoje, 'salas_agd'=>sgi_agd_salas($db, $me['id']),
                  'processos'=>$proc, 'cfg'=>sgi_cfg($db),
                  'niveis'=>$db->q("SELECT id, nome FROM sgi_niveis ORDER BY ordem, nome"),
                  'mods'=>sgi_mods_def(), 'modulos'=>sgi_modulos_lista());
@@ -1730,7 +1748,8 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       'docs'=>array('revisao_vencida'=>$docRevVencida, 'revisao_30'=>$docRev30, 'pendentes'=>$docPend),
       'indicadores'=>$ind, 'por_empresa'=>$porEmpresa,
       'minhas'=>array('acoes'=>$minhasAcoes, 'ocorrencias'=>$minhasOc, 'ciencia'=>$ciencia,
-                      'aprovar'=>$aprovar, 'verificar'=>$verificar, 'registros'=>sgi_reg_pendencias($db, $me)));
+                      'aprovar'=>$aprovar, 'verificar'=>$verificar, 'registros'=>sgi_reg_pendencias($db, $me),
+                      'lembretes'=>sgi_pode_modulo($me, 'agd') ? sgi_agd_lembretes($db, $me['id']) : array()));
   }
 
   /* Pendências de todos (só gestor): a mesma lista do Início, com quem

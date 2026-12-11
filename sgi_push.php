@@ -94,6 +94,9 @@ function sgi_push_itens($m){
   foreach($m['ocorrencias'] ?? array() as $o) $add('oc', $o['id'], $o['numero'].' · '.$o['titulo'], 'Você é o responsável', $o['prazo'] ?? '');
   foreach($m['ciencia'] ?? array() as $d) $add('cie', $d['id'], 'Ler e dar ciência · '.$d['codigo'], $d['titulo'].' · rev. '.$d['versao_vigente'], '');
   foreach($m['registros'] ?? array() as $x) $add('reg', $x['id'], $x['acao'].' · '.$x['numero'], $x['titulo'], $x['prazo'] ?? '', !empty($x['aviso']));
+  /* Lembrete 10 minutos antes da reunião (sai uma vez: a chave muda por reunião). */
+  foreach($m['lembretes'] ?? array() as $x) $add('lem', $x['id'], 'Reunião às '.$x['hora'].' · '.$x['titulo'],
+    trim(($x['min'] ? 'Começa em '.$x['min'].' min' : 'Começando agora').($x['local'] ? ' · '.$x['local'] : '')), '');
   return $out;
 }
 

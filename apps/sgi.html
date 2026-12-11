@@ -1104,6 +1104,9 @@ tbody tr{transition:background-color .15s var(--ease)}
   .graf .g-linha,.graf .g-pt,.graf .g-val,.selo.troca{animation:none!important;stroke-dashoffset:0!important}
   .sub-marca,#barraTopo{transition:none}
 }
+
+.lem-agd{display:flex;gap:16px;align-items:center}
+.lem-agd .lem-h{font:500 22px/1 var(--mono);color:var(--azul);background:var(--info-bg);border-radius:10px;padding:14px 16px;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -1712,9 +1715,39 @@ function sinoDesenhar(itens){
 }
 function sinoAtualizar(){
   if(!S.eu || !S.eu.papel) return;
-  api('painel', {}).then(function(p){ sinoDesenhar(itensMinhas(p.minhas)); }).catch(function(){});
+  api('painel', {}).then(function(p){ sinoDesenhar(itensMinhas(p.minhas)); lembretesAgd(p.minhas.lembretes); }).catch(function(){});
+}
+/* Lembrete da reunião: o painel traz as reuniões da pessoa que começam nos
+   próximos 10 minutos. Cada uma avisa uma vez: som, janela na tela e, se os
+   avisos do Windows estiverem ligados, notificação. Confere a cada minuto,
+   mesmo com a aba escondida. */
+function lembretesAgd(l){
+  (l || []).forEach(function(x){
+    var k = 'sgi_lem_'+x.id+'_'+S.hoje;
+    try { if(localStorage.getItem(k)) return; localStorage.setItem(k, '1'); } catch(e){ if(LEMB[x.id]) return; }
+    LEMB[x.id] = 1;
+    var quando = x.min ? 'Começa em '+x.min+' minuto'+(x.min > 1 ? 's' : '') : 'Começando agora';
+    tocarAviso();
+    try {
+      if('Notification' in window && Notification.permission === 'granted'){
+        var o = {body:quando+' · '+x.hora+(x.local ? ' · '+x.local : ''), tag:'sgi-lem-'+x.id, icon:'sgi-icon-192.png'};
+        if(APP.reg && APP.reg.showNotification) APP.reg.showNotification('Reunião: '+x.titulo, o); else new Notification('Reunião: '+x.titulo, o);
+      }
+    } catch(e){}
+    if($('modalF').classList.contains('on')){ avisar('Reunião às '+x.hora+': '+x.titulo+' ('+quando.toLowerCase()+').'); return; }
+    modal('Lembrete de reunião',
+      '<div class="lem-agd"><div class="lem-h">'+esc(x.hora)+(x.hora_fim ? '–'+esc(x.hora_fim) : '')+'</div><div><b>'+esc(x.titulo)+'</b>'+
+      '<div class="mudo">'+esc(quando)+(x.local ? ' · '+esc(x.local) : '')+'</div></div></div>',
+      [{t:'Fechar', fn:fecharModal}, {t:'Abrir a reunião', cls:'pri', fn:function(){ fecharModal(); abrirReg(x.id); }}]);
+  });
+}
+var LEMB = {};
+function lembretesLigar(){
+  if(LEMB.timer) return;
+  LEMB.timer = setInterval(function(){ if(document.hidden && S.eu && S.eu.papel) api('painel', {}).then(function(p){ lembretesAgd(p.minhas.lembretes); }).catch(function(){}); }, 60000);
 }
 function sinoLigar(){
+  lembretesLigar();
   if(SINO.timer) return;
   SINO.timer = setInterval(function(){ if(!document.hidden) sinoAtualizar(); }, 60000);
   document.addEventListener('visibilitychange', function(){ if(!document.hidden) sinoAtualizar(); });
@@ -2054,7 +2087,7 @@ function iniciar(){
   tema();
   api('eu').then(function(r){
     S.eu = r.eu; S.empresas = r.empresas; S.usuarios = r.usuarios; S.L = r.listas; S.hoje = r.hoje;
-    S.processos = r.processos || []; S.cfg = r.cfg || {}; S.niveis = r.niveis || []; S.mods = r.mods || {}; S.modulos = r.modulos || {}; aplicarCfg();
+    S.processos = r.processos || []; S.salasAgd = r.salas_agd || null; S.cfg = r.cfg || {}; S.niveis = r.niveis || []; S.mods = r.mods || {}; S.modulos = r.modulos || {}; aplicarCfg();
     faixaEmail();
     if(SOLO){ $('quemPp').textContent = S.eu.nivel || {gestor:'Gestor do SGI', membro:'Membro', leitor:'Consulta'}[S.eu.papel] || 'Sem acesso'; $('usuPp').textContent = $('quemPp').textContent; }
     $('btnNovo').style.display = pode('nc.nova') && pode('nc._modulo') ? '' : 'none';
@@ -4238,14 +4271,14 @@ function campoReg(prefixo, k, c, v){
   return '<label class="campo">'+lab+'<input type="text" maxlength="300" id="'+id+'" value="'+esc(v)+'"></label>';
 }
 function lerCampos(prefixo, campos){ var o = {}; Object.keys(campos).forEach(function(k){ o[k] = campos[k][1] === 'pessoas' ? marcados(prefixo+k) : val(prefixo+k); }); return o; }
-function salasAgenda(){ try { var l = JSON.parse((S.cfg || {}).agd_salas || '[]'); return Array.isArray(l) ? l : []; } catch(e){ return []; } }
+function salasAgenda(){ if(Array.isArray(S.salasAgd)) return S.salasAgd; try { var l = JSON.parse((S.cfg || {}).agd_salas || '[]'); return Array.isArray(l) ? l : []; } catch(e){ return []; } }
 /* "+ Nova sala": grava na lista e já deixa escolhida. */
 function ligarNovaSala(){
   Array.prototype.forEach.call(document.querySelectorAll('[data-novasala]'), function(b){
     b.onclick = function(){
-      var nome = (prompt('Nome da nova sala de reunião:') || '').trim(); if(!nome) return;
+      var nome = (prompt('Nome da nova sala (fica só na sua lista):') || '').trim(); if(!nome) return;
       api('reg_agd_sala', {nome:nome}).then(function(r){
-        S.cfg.agd_salas = JSON.stringify(r.salas);
+        S.salasAgd = r.salas;
         var sel = $(b.getAttribute('data-novasala'));
         sel.insertAdjacentHTML('beforeend', '<option value="'+esc(nome)+'">'+esc(nome)+'</option>'); sel.value = nome;
         avisar('Sala '+nome+' cadastrada.');
@@ -4272,12 +4305,26 @@ function formReg(mod, r){
       '<p class="mudo peq" style="margin:0">Repetindo, cada data vira um compromisso, que pode ser remarcado ou cancelado sozinho. As auditorias do módulo Auditorias já aparecem no calendário.</p>' : '')+
     (mod === 'cal' ? '<p class="mudo peq" style="margin:0">Ao registrar uma calibração, a próxima data é calculada pela periodicidade.</p>' : '')+
     (def.matriz ? '<p class="mudo peq" style="margin:0">Nível = '+esc(def.campos.probabilidade[0].toLowerCase())+' × '+esc(def.campos.impacto[0].toLowerCase())+'. Reavaliar atualiza o nível e marca a próxima revisão para daqui a 12 meses.</p>' : ''),
-    [{t:'Cancelar', fn:fecharModal}, {t:'Salvar', cls:'pri', fn:function(b){
+    [{t:'Cancelar', fn:fecharModal}, {t:'Salvar', cls:'pri', fn:function(b){ salvarReg(b, 0); }}]);
+  /* Agenda: se alguém já tem reunião no horário, o servidor devolve a lista
+     sem gravar; o aviso aparece no alto do formulário com "Agendar mesmo assim". */
+  function salvarReg(b, ignorar){
       executar(b, api('reg_salvar', {id:r.id || 0, modulo:mod, empresa_id:val('rgEmp'), titulo:val('rgTit'), responsavel_id:val('rgResp'),
-        processo:val('rgProc'), data_ref:val('rgData'), dados:lerCampos('rgC_', def.campos),
+        processo:val('rgProc'), data_ref:val('rgData'), dados:lerCampos('rgC_', def.campos), ignorar_ocupados:ignorar,
         repetir:$('rgRep') ? val('rgRep') : '', repetir_ate:$('rgRepAte') ? val('rgRepAte') : ''}), function(x){
+          if(x.ocupados){
+            var old = $('rgOcup'); if(old) old.remove();
+            $('modalC').insertAdjacentHTML('afterbegin', '<div class="aviso-caixa" id="rgOcup"><b>Já tem compromisso neste horário:</b><ul>'+
+              x.ocupados.map(function(o){ return '<li>'+esc(o.nome)+' · '+dt(o.data)+' das '+esc(o.ini)+' às '+esc(o.fim)+'</li>'; }).join('')+'</ul>'+
+              '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button type="button" class="btn sm" id="rgOcupMudar">Mudar o horário</button>'+
+              '<button type="button" class="btn sm pri" id="rgOcupSim">Agendar mesmo assim</button></div></div>');
+            $('modalC').scrollTop = 0;
+            $('rgOcupMudar').onclick = function(){ $('rgOcup').remove(); var h = $('rgC_hora_ini'); if(h) h.focus(); };
+            $('rgOcupSim').onclick = function(){ salvarReg(this, 1); };
+            return;
+          }
           fecharModal(); avisar(x.numero ? 'Cadastrado como '+x.numero+(x.repetidos ? ' e mais '+x.repetidos+' data'+(x.repetidos > 1 ? 's' : '') : '')+(x.modulo && x.modulo !== mod ? ', no módulo '+S.mods[x.modulo].titulo : '')+'.' : 'Salvo.'); atualizaReg(mod); abrirReg(x.id); });
-    }}]);
+  }
   $('modalF').querySelector('.modal').style.maxWidth = '760px';
   ligarBuscas(); ligarNovaSala();
 }

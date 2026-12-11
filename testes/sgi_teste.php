@@ -1392,6 +1392,58 @@ confere('novidades saem primeiro pela caixa de novidades', sgi_smtps('novidades'
 putenv('SGI_SMTP_SENHA'); putenv('SGI_SMTP2_USUARIO'); putenv('SGI_SMTP2_SENHA');
 $db->q("UPDATE sgi_usuarios SET email_ok=NULL WHERE id IN (2, 3)");
 
+echo "Agenda: só envolvidos, salas por pessoa, quem está livre e lembrete\n";
+$dAg = date('Y-m-d', strtotime('+20 days'));
+$rv = api(2, 'reg_salvar', array('modulo'=>'agd', 'empresa_id'=>$A, 'titulo'=>'Reunião privada de teste', 'data_ref'=>$dAg,
+  'dados'=>array('tipo'=>'Reunião de equipe', 'hora_ini'=>'10:00', 'hora_fim'=>'11:00', 'pessoas'=>array(3))));
+$naLista = function($u, $id){ foreach(api($u, 'reg_lista', array('modulo'=>'agd'))['itens'] as $x) if((int)$x['id'] === (int)$id) return true; return false; };
+$noCal = function($u, $id) use ($dAg){ foreach(api($u, 'reg_agenda', array('ano'=>substr($dAg, 0, 4)))['itens'] as $x) if($x['modulo'] === 'agd' && (int)$x['id'] === (int)$id) return true; return false; };
+confere('quem marcou e o participante veem a reunião', $naLista(2, $rv['id']) && $naLista(3, $rv['id']) && $noCal(2, $rv['id']) && $noCal(3, $rv['id']));
+confere('quem não está na reunião não vê na lista nem no calendário', !$naLista(1, $rv['id']) && !$noCal(1, $rv['id']));
+confere('quem não está na reunião não abre o detalhe', erro(1, 'reg_detalhe', array('id'=>$rv['id'])) !== null && erro(3, 'reg_detalhe', array('id'=>$rv['id'])) === null);
+confere('tipo Compromisso pessoal existe', in_array('Compromisso pessoal', sgi_mods_def()['agd']['campos']['tipo'][2], true));
+
+$oc = api(1, 'reg_salvar', array('modulo'=>'agd', 'empresa_id'=>$A, 'titulo'=>'Outra reunião', 'data_ref'=>$dAg,
+  'dados'=>array('tipo'=>'Reunião de equipe', 'hora_ini'=>'10:30', 'hora_fim'=>'11:30', 'pessoas'=>array(3, 4))));
+confere('pessoa ocupada no horário: avisa sem gravar', isset($oc['ocupados']) && !isset($oc['id']) && $oc['ocupados'][0]['nome'] === 'Bruno Membro A'
+  && $oc['ocupados'][0]['ini'] === '10:00' && count($oc['ocupados']) === 1);
+$oc2 = api(1, 'reg_salvar', array('modulo'=>'agd', 'empresa_id'=>$A, 'titulo'=>'Outra reunião', 'data_ref'=>$dAg, 'ignorar_ocupados'=>1,
+  'dados'=>array('tipo'=>'Reunião de equipe', 'hora_ini'=>'10:30', 'hora_fim'=>'11:30', 'pessoas'=>array(3, 4))));
+confere('agendar mesmo assim grava', !empty($oc2['id']));
+$oc3 = api(1, 'reg_salvar', array('modulo'=>'agd', 'empresa_id'=>$A, 'titulo'=>'Depois', 'data_ref'=>$dAg,
+  'dados'=>array('tipo'=>'Reunião de equipe', 'hora_ini'=>'11:30', 'hora_fim'=>'12:00', 'pessoas'=>array(3))));
+confere('horário livre (encostado) grava direto', !empty($oc3['id']) && !isset($oc3['ocupados']));
+confere('editar a própria reunião não acusa ela mesma', !isset(api(2, 'reg_salvar', array('id'=>$rv['id'], 'empresa_id'=>$A, 'titulo'=>'Reunião privada de teste', 'data_ref'=>$dAg,
+  'dados'=>array('tipo'=>'Reunião de equipe', 'hora_ini'=>'09:00', 'hora_fim'=>'09:30', 'pessoas'=>array(3))))['ocupados']));
+
+$s2 = api(2, 'reg_agd_sala', array('nome'=>'Sala do Teste'))['salas'];
+confere('sala nova fica na lista de quem criou, com as de fábrica', in_array('Sala do Teste', $s2, true) && in_array('Sala João Gulin', $s2, true) && in_array('Sala Angelo Gulin', $s2, true));
+confere('sala nova não aparece para os outros', !in_array('Sala do Teste', api(3, 'eu')['salas_agd'], true) && in_array('Sala João Gulin', api(3, 'eu')['salas_agd'], true));
+confere('sala repetida na própria lista é barrada', erro(2, 'reg_agd_sala', array('nome'=>'sala do teste')) !== null);
+/* Esquema 27: sala extra da lista antiga vai para quem já usou. */
+sgi_cfg_gravar($db, 'agd_salas', json_encode(array('Sala Angelo Gulin', 'Sala João Gulin', 'Sala Antiga Usada', 'Sala Antiga Nunca Usada'), JSON_UNESCAPED_UNICODE));
+api(1, 'reg_salvar', array('modulo'=>'agd', 'empresa_id'=>$A, 'titulo'=>'Usou a sala antiga', 'data_ref'=>date('Y-m-d', strtotime('+40 days')),
+  'dados'=>array('tipo'=>'Outro', 'local'=>'Sala Antiga Usada')));
+$db->q("UPDATE sgi_config SET valor='26' WHERE chave='schema'");
+sgi_estrutura($db);
+confere('esquema 27: lista da empresa volta às duas de fábrica', sgi_agd_salas($db) === array('Sala Angelo Gulin', 'Sala João Gulin'));
+confere('esquema 27: sala usada fica com quem usou, a nunca usada sai', in_array('Sala Antiga Usada', sgi_agd_salas($db, 1), true) && !in_array('Sala Antiga Usada', sgi_agd_salas($db, 3), true)
+  && !in_array('Sala Antiga Nunca Usada', sgi_agd_salas($db, 1), true));
+
+if(date('H:i') < '23:40' && date('H:i') > '00:05'){
+  $em5 = date('H:i', time() + 300); $em30 = date('H:i', time() + 1800);
+  $lm = api(2, 'reg_salvar', array('modulo'=>'agd', 'empresa_id'=>$A, 'titulo'=>'Reunião daqui a pouco', 'data_ref'=>date('Y-m-d'), 'ignorar_ocupados'=>1,
+    'dados'=>array('tipo'=>'Reunião de equipe', 'hora_ini'=>$em5, 'local'=>'Sala João Gulin', 'pessoas'=>array(3))));
+  api(2, 'reg_salvar', array('modulo'=>'agd', 'empresa_id'=>$A, 'titulo'=>'Reunião mais tarde', 'data_ref'=>date('Y-m-d'), 'ignorar_ocupados'=>1,
+    'dados'=>array('tipo'=>'Reunião de equipe', 'hora_ini'=>$em30, 'pessoas'=>array(3))));
+  $l3 = sgi_agd_lembretes($db, 3);
+  confere('lembrete: reunião em até 10 min aparece para o participante', count($l3) === 1 && $l3[0]['id'] === $lm['id'] && $l3[0]['min'] >= 4 && $l3[0]['min'] <= 5);
+  confere('lembrete: não aparece para quem não está nem para reunião em 30 min', !sgi_agd_lembretes($db, 4) && count(sgi_agd_lembretes($db, 2)) === 1);
+  confere('lembrete vem no painel', count(api(3, 'painel')['minhas']['lembretes']) === 1);
+  $itP = sgi_push_itens(api(3, 'painel')['minhas']);
+  confere('lembrete vira aviso do Windows', (bool)array_filter($itP, function($i){ return strpos($i['k'], 'lem') === 0 && strpos($i['t'], 'Reunião às') === 0; }));
+}
+
 echo "\n$ok ok, ".count($falhas)." falha(s)\n";
 array_map('unlink', glob(SGI_PASTA.'/*') ?: array()); @unlink(SGI_PASTA.'/.htaccess'); @rmdir(SGI_PASTA);
 exit($falhas ? 1 : 0);
