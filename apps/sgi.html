@@ -813,6 +813,9 @@ html[data-tema="escuro"] .mod-btn{color:var(--info)}
 .aviso-ab .aviso-txt{margin:0 0 12px;color:var(--txt2)}
 .aviso-ab .aviso-venc{background:var(--ruim-bg);color:var(--ruim);border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:13px;font-weight:500}
 body.trava #modalX{display:none}
+/* Aviso de pendências: X no canto esquerdo, que fecha mesmo com vencida. */
+#modalF.x-esq .modal-t .x{order:-1;margin:0 8px 0 -8px}
+body.trava #modalF.x-esq #modalX{display:inline-block}
 .mod-menu button,.usu-menu button{display:flex;align-items:center;gap:10px;width:100%;height:40px;padding:0 12px;border:none;background:none;border-radius:6px;text-align:left;font-family:inherit;font-size:14px;color:var(--txt);cursor:pointer}
 .mod-menu button:hover,.usu-menu button:hover{background:var(--sup2)}
 .mod-menu button.on{color:var(--azul);font-weight:600}
@@ -1359,6 +1362,7 @@ function tema(){
 /* ═════════ Modal ═════════ */
 function modal(titulo, html, botoes){
   $('modalT').textContent = titulo; $('modalC').innerHTML = html; $('modalR').innerHTML = '';
+  $('modalF').classList.remove('x-esq');
   $('modalF').querySelector('.modal').style.maxWidth = '';
   (botoes || []).forEach(function(b){
     var el = document.createElement('button'); el.className = 'btn ' + (b.cls || ''); el.textContent = b.t;
@@ -1402,7 +1406,7 @@ var ABAS = [
   {k:'novidades', t:'Novidades do sistema', st:'O que mudou no SGI, módulo por módulo', ic:'<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>'},
   {k:'nc_inicio', t:'Minhas pendências', st:'O que depende de você em não conformidades', solo:true, ic:'<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>'},
   {k:'doc_inicio', t:'Minhas pendências', st:'Documentos para elaborar, avaliar, aprovar ou ler', solo:true, ic:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>'},
-  {k:'ocorrencias', t:'Ocorrências', st:'Não conformidades, reclamações e melhorias', ic:'<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>'},
+  {k:'ocorrencias', t:'Ocorrências', st:'Não conformidades e melhorias', ic:'<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>'},
   {k:'acoes', t:'Plano de ação', st:'Ações corretivas e de melhoria por prazo', ic:'<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>'},
   {k:'documentos', t:'Documentos', st:'Lista mestra, revisões e ciência de leitura', ic:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>'},
   {k:'indicadores', t:'Indicadores', st:'Metas e resultados mês a mês', ic:'<path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-6"/>'},
@@ -1898,16 +1902,17 @@ function appDesenharOferta(msg, erro){
   };
 }
 
-/* Ao abrir o sistema. Com pendência vencida não dá para só fechar:
-   é preciso abrir uma delas. */
+/* Ao abrir o sistema. Com pendência vencida o "Ver depois" some, mas o X
+   no canto esquerdo sempre fecha o aviso. */
 function avisoAbertura(itens, nv){
-  var h = '<div class="aviso-ab">'+(nv ? '<div class="aviso-venc">'+nv+' pendência'+(nv > 1 ? 's vencidas' : ' vencida')+'. Resolva para seguir.</div>' : '')+
+  var h = '<div class="aviso-ab">'+(nv ? '<div class="aviso-venc">'+nv+' pendência'+(nv > 1 ? 's vencidas' : ' vencida')+'. Resolva assim que puder.</div>' : '')+
     '<p class="aviso-txt">Estas tarefas estão esperando por você. Clique em uma para resolver.</p>'+
     itens.slice(0, 12).map(function(i){ return pend(i.ic, i.t, i.d, i.prazo, 'fecharModal();'+i.fn, i.ciente); }).join('')+
     (itens.length > 12 ? '<div class="mudo peq" style="margin-top:8px">E mais '+(itens.length - 12)+' na Visão geral.</div>' : '')+'</div>';
   var bts = [{t:'Resolver agora', cls:'pri', fn:function(){ var p = $('modalC').querySelector('.pend'); if(p) p.click(); else fecharModal(); }}];
   if(!nv) bts.push({t:'Ver depois', fn:fecharModal});
   modal('Você tem '+itens.length+' pendência'+(itens.length > 1 ? 's' : ''), h, bts);
+  $('modalF').classList.add('x-esq');
   if(nv) document.body.classList.add('trava');
 }
 
@@ -2132,7 +2137,7 @@ function telaPainel(){
     var sub = (S.empresa ? empNome(S.empresa) : 'Todas as empresas')+' · '+hojeExtenso();
     if($('cabSub')) $('cabSub').textContent = sub;
     if($('faixaSub')) $('faixaSub').textContent = sub;
-    var ab = p.abertas, rm = p.reclamacoes_mes, ra = p.reclamacoes_mes_anterior, ind = p.indicadores, m = p.minhas;
+    var ab = p.abertas, ind = p.indicadores, m = p.minhas;
 
     /* Com você: tudo que espera a pessoa, por urgência. */
     var itens = itensMinhas(m);
@@ -2155,13 +2160,11 @@ function telaPainel(){
       return '<li tabindex="0" role="link" onclick="'+fn+'" onkeydown="if(event.key===\'Enter\')'+fn.replace(/"/g, '&quot;')+'"><span class="sr">'+esc(rot)+(det ? '<span class="sd">'+esc(det)+'</span>' : '')+'</span>'+
         '<span class="sv'+(+v ? (ruim ? ' ruim' : '') : ' zero')+'">'+v+'</span></li>';
     };
-    var difRec = rm - ra;
     var situacao = '<section class="vg-sec a-sit" aria-labelledby="vgSit"><div class="vg-cab"><h2 id="vgSit">Situação</h2></div><ul class="sit">'+
       linha(p.acoes_vencidas, 'Ações vencidas', p.acoes_semana ? p.acoes_semana+' vencem nos próximos 7 dias' : 'nenhuma vence nos próximos 7 dias', "irAcoes('vencidas')", true)+
       linha(ab.nc, 'Não conformidades abertas', (p.nc_por_status.verificacao || 0)+' em verificação de eficácia', "irOc('nc')")+
       linha(p.docs.revisao_vencida, 'Documentos com revisão vencida', p.docs.revisao_30+' vencem em 30 dias · '+p.docs.pendentes+' em aprovação', "irPara('documentos')", true)+
       linha(ind.fora, 'Indicadores fora da meta', ind.competencia ? mesNome(ind.competencia)+' · '+ind.dentro+' dentro da meta' : 'nenhum mês lançado', "irPara('indicadores')", true)+
-      linha(rm, 'Reclamações no mês', ra || rm ? (difRec === 0 ? 'igual ao mês anterior' : (difRec > 0 ? '+' : '')+difRec+' em relação ao mês anterior') : 'nenhuma no mês anterior', "irOc('reclamacao')")+
       linha(ab.melhoria, 'Melhorias em andamento', '', "irOc('melhoria')")+
       '</ul></section>';
 
@@ -2183,8 +2186,8 @@ function telaPainel(){
     }).join('');
     var foraSec = fora ? '<section class="vg-sec a-fora"><div class="vg-cab"><h2>Indicadores fora da meta</h2><span class="q">'+mesNome(ind.competencia)+'</span></div>'+fora+'</section>' : '';
 
-    var porEmp = p.por_empresa.length ? '<section class="vg-sec a-emp"><div class="vg-cab"><h2>Por empresa</h2></div><div class="tab-wrap" style="box-shadow:none;border:0"><table><thead><tr><th>Empresa</th><th class="num">NCs abertas</th><th class="num">Ações vencidas</th><th class="num">Reclamações no mês</th></tr></thead><tbody>'+
-        p.por_empresa.map(function(e){ return '<tr class="cl" onclick="filtrarEmpresa('+e.id+')"><td>'+esc(e.nome)+'</td><td class="num">'+e.nc+'</td><td class="num'+(+e.acoes_vencidas ? ' venc' : '')+'">'+e.acoes_vencidas+'</td><td class="num">'+e.rec_mes+'</td></tr>'; }).join('')+
+    var porEmp = p.por_empresa.length ? '<section class="vg-sec a-emp"><div class="vg-cab"><h2>Por empresa</h2></div><div class="tab-wrap" style="box-shadow:none;border:0"><table><thead><tr><th>Empresa</th><th class="num">NCs abertas</th><th class="num">Ações vencidas</th></tr></thead><tbody>'+
+        p.por_empresa.map(function(e){ return '<tr class="cl" onclick="filtrarEmpresa('+e.id+')"><td>'+esc(e.nome)+'</td><td class="num">'+e.nc+'</td><td class="num'+(+e.acoes_vencidas ? ' venc' : '')+'">'+e.acoes_vencidas+'</td></tr>'; }).join('')+
         '</tbody></table></div></section>' : '';
 
     c.innerHTML = '<div class="vg">'+comVoce+situacao+barra+foraSec+porEmp+'</div>';
@@ -2238,7 +2241,7 @@ function rncDeIndicador(x){
 /* ═════════ OCORRÊNCIAS ═════════ */
 function telaOcorrencias(){
   var f = S.filtros.oc, c = $('conteudo');
-  var chips = [['','Todas'],['nc','Não conformidades'],['reclamacao','Reclamações'],['melhoria','Melhorias']];
+  var chips = [['','Todas'],['nc','Não conformidades'],['melhoria','Melhorias']];
   c.innerHTML = '<div class="barra"><div class="chips" id="ocChips">'+chips.map(function(x){ return '<button class="chip'+(f.tipo === x[0] ? ' on' : '')+'" data-v="'+x[0]+'">'+x[1]+'</button>'; }).join('')+'</div>'+
     '<select id="ocStatus">'+opcoes([['ativas','Em andamento'],['todas','Todas as fases']].concat(paresObj(S.L.status)), f.status)+'</select>'+
     '<label class="peq" style="display:flex;gap:5px;align-items:center"><input type="checkbox" id="ocMeu"'+(f.meu ? ' checked' : '')+'> Minhas</label>'+
@@ -2291,7 +2294,7 @@ function formOcorrencia(o, depois){
   if(!o.data_fato) o.data_fato = S.hoje;
   var h = '';
   if(!editar){
-    h += '<label class="campo"><span>O que você quer registrar?</span><select id="fTipo">'+opcoes(paresObj(S.L.tipos_ocorrencia), tipo, 'Escolha…')+'</select></label>';
+    h += '<label class="campo"><span>O que você quer registrar?</span><select id="fTipo">'+opcoes(paresObj(S.L.tipos_ocorrencia).filter(function(x){ return x[0] !== 'reclamacao'; }), tipo, 'Escolha…')+'</select></label>';
   }
   h += '<div id="fCorpo"></div>';
   modal(editar ? 'Editar '+o.numero : 'Registrar ocorrência', h, [
@@ -4523,7 +4526,7 @@ var IMP_CAMPOS = {
     {k:'numero', t:'Número', s:['numero','codigo','id','n.','nº','protocolo']},
     {k:'titulo', t:'Título', obr:1, s:['titulo','assunto','resumo','nao conformidade','nome']},
     {k:'descricao', t:'Descrição', s:['descricao','detalhe','relato','ocorrencia']},
-    {k:'tipo', t:'Tipo (NC, reclamação, melhoria)', s:['tipo','classificacao','natureza']},
+    {k:'tipo', t:'Tipo (NC, melhoria)', s:['tipo','classificacao','natureza']},
     {k:'origem', t:'Origem', s:['origem','fonte']},
     {k:'processo', t:'Processo', s:['processo','area','setor']},
     {k:'local', t:'Local ou unidade', s:['local','unidade','garagem','filial']},
