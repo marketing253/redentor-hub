@@ -76,3 +76,13 @@ Options -Indexes
     Header set Cache-Control "no-cache, must-revalidate"
   </IfModule>
 </FilesMatch>
+
+# ------------------------------------------------------------
+#  SGI dos clientes da 8ON: /c/<slug>/ abre o SGI daquela empresa,
+#  com banco, arquivos e marca dela (sgi_cliente.php). O SGI da
+#  Redentor não passa por aqui.
+# ------------------------------------------------------------
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^c/[a-z0-9-]{1,40}(/.*)?$ /sgi_cliente.php [L,QSA]
+</IfModule>

@@ -196,3 +196,23 @@ Depois, no navegador:
 - uma TV pegando a playlist
 - upload de mídia no TV Indoor (o limite foi para 512 MB)
 - o endereço curto `redentorhub.com.br/t/CODIGO`
+
+## SGI para clientes da 8ON (multiempresa)
+
+O mesmo repositório serve o SGI vendido pela 8ON. Cada cliente abre em
+`<endereço>/c/<slug>/`, com banco SQLite, arquivos, nome, logo e cores
+dele. O SGI da Redentor (MySQL, sgi.redentorhub.com.br) não passa por
+essa parte: sem `/c/<slug>` no endereço nada muda.
+
+Serviço próprio no EasyPanel (mesmo Dockerfile), com:
+
+| Variável | Para quê |
+|---|---|
+| `SGI_CENTRAL_CHAVE` | chave (24+ caracteres) que o precificador manda em `X-Central-Chave` para `POST /central.php`. Igual a `SGI_CHAVE` no precificador. |
+| `SGI_CLIENTES_DADOS` | pasta dos clientes (padrão `uploads/sgi_clientes`). Tem de ser volume. |
+| `SGI_ENDERECO` | opcional: endereço público (ex.: `https://sgi.8ondigital.com.br`) usado nos links que a central devolve. |
+| `SGI_SMTP_*` | caixa que envia os e-mails dos clientes (o remetente sai como "SGI <cliente>"). |
+
+No precificador: `SGI_URL` = endereço deste serviço e `SGI_CHAVE` = a mesma chave.
+Cliente excluído vai para `<SGI_CLIENTES_DADOS>/excluidos/<slug>-<data>` (não é apagado).
+Testes: `php testes/sgi_clientes_teste.php`; no PC, `php -S 127.0.0.1:8091 testes/servidor_clientes.php`.

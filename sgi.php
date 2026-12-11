@@ -48,6 +48,35 @@ require_once __DIR__.'/sgi_extras.php';
 require_once __DIR__.'/sgi_chat.php';
 require_once __DIR__.'/sgi_app.php';
 require_once __DIR__.'/sgi_push.php';
+require_once __DIR__.'/sgi_central.php';
+
+/* ══════════════ CLIENTE DA 8ON ══════════════
+   Em /c/<slug>/ (sgi_cliente.php) o SGI roda para uma empresa cliente,
+   com banco e marca dela. Sem cliente (o SGI da Redentor), estas funções
+   devolvem exatamente o que sempre foi usado. */
+function sgi_cliente(){ return function_exists('sgic_atual') ? sgic_atual() : null; }
+function sgi_marca(){ $c = sgi_cliente(); return $c ? 'SGI '.$c['nome'] : 'SGI Redentor'; }
+function sgi_salas_padrao(){ return sgi_cliente() ? array('Sala de reuniões') : array('Sala Angelo Gulin', 'Sala João Gulin'); }
+/* Logo do cliente para o e-mail: só PNG ou JPG (o Outlook não mostra SVG). [bytes, tipo, largura, altura] */
+function sgi_cliente_logo_email(){
+  $c = sgi_cliente();
+  if(!$c || !preg_match('#^data:image/(png|jpeg);base64,(.+)$#s', sgic_logo($c['slug']), $m)) return null;
+  $b = base64_decode($m[2]); $d = @getimagesizefromstring($b);
+  if(!$d || !$d[0] || !$d[1]) return null;
+  return array($b, 'image/'.$m[1], min(200, max(24, (int)round(56 * $d[0] / $d[1]))), 56);
+}
+/* Texto, assunto ou HTML de e-mail com a marca do cliente no lugar da Redentor. */
+function sgi_marca_texto($t){
+  $c = sgi_cliente();
+  if(!$c) return $t;
+  $nome = htmlspecialchars($c['nome'], ENT_QUOTES, 'UTF-8');
+  $lg = sgi_cliente_logo_email();
+  if($lg) $t = str_replace(array('width="94" height="56" alt="Redentor"', 'width:94px;height:56px'),
+    array('width="'.$lg[2].'" height="56" alt="'.$nome.'"', 'width:'.$lg[2].'px;height:56px'), $t);
+  else $t = preg_replace('#<img src="cid:logo"[^>]*>#', '<span style="font-family:Segoe UI,Arial,sans-serif;font-size:18px;font-weight:bold;color:#3B4192">'.$nome.'</span>', $t);
+  $t = str_replace(array('SGI Redentor', 'alt="Redentor"'), array(sgi_marca(), 'alt="'.$nome.'"'), $t);
+  return sgic_trocar_cores($t, $c);
+}
 
 /* ══════════════ BANCO ══════════════ */
 
@@ -416,7 +445,18 @@ function sgi_estrutura(SgiDb $db){
   /* Indicadores de partida, comuns a quem opera ônibus urbano. As metas
      são ponto de partida: o gestor ajusta em Configurações. */
   if(!(int)$db->valor("SELECT COUNT(*) FROM sgi_indicadores")){
-    $base = array(
+    $base = sgi_cliente() ? array(
+      array('Satisfação dos clientes', '%', 'maior', 90, 1, '9001', 'Atendimento',
+            'Clientes satisfeitos ou muito satisfeitos ÷ clientes pesquisados × 100'),
+      array('Reclamações de clientes', 'qtd', 'menor', 5, 0, '9001', 'Atendimento',
+            'Reclamações recebidas no mês'),
+      array('Ações corretivas no prazo', '%', 'maior', 90, 1, '9001', 'Qualidade',
+            'Ações concluídas até o prazo ÷ ações com prazo no mês × 100'),
+      array('Taxa de frequência de acidentes de trabalho', 'índice', 'menor', 10, 2, '45001', 'SST',
+            'Acidentes com afastamento × 1.000.000 ÷ horas-homem trabalhadas'),
+      array('Horas de treinamento por colaborador', 'h', 'maior', 2, 1, '9001', 'RH',
+            'Horas de treinamento no mês ÷ colaboradores ativos'),
+    ) : array(
       array('Pontualidade das viagens', '%', 'maior', 95, 1, '9001', 'Operação',
             'Viagens iniciadas no horário ÷ viagens programadas × 100'),
       array('Cumprimento de viagens', '%', 'maior', 98, 1, '9001', 'Operação',
@@ -523,7 +563,7 @@ function sgi_estrutura(SgiDb $db){
   /* Esquema 26: novidade por módulo e a lista do que já foi feito. */
   try { $db->ddl("ALTER TABLE sgi_novidades ADD COLUMN modulo VARCHAR(20) NULL"); } catch(Throwable $e){}
   if($db->valor("SELECT valor FROM sgi_config WHERE chave='novidades_iniciais'") === null){
-    if(!(int)$db->valor("SELECT COUNT(*) FROM sgi_novidades")) sgi_novidades_iniciais($db);
+    if(!sgi_cliente() && !(int)$db->valor("SELECT COUNT(*) FROM sgi_novidades")) sgi_novidades_iniciais($db);
     $db->q("INSERT INTO sgi_config (chave, valor) VALUES ('novidades_iniciais', '1')");
   }
   /* Convites da Agenda só para reuniões marcadas daqui para frente
@@ -573,7 +613,7 @@ function sgi_estrutura(SgiDb $db){
      de fábrica; cada sala extra vai para a lista de quem já marcou reunião
      nela (as nunca usadas saem). */
   if((int)$db->valor("SELECT valor FROM sgi_config WHERE chave='schema'") < 27){
-    $padrao = array('Sala Angelo Gulin', 'Sala João Gulin');
+    $padrao = sgi_salas_padrao();
     $todas = sgi_agd_salas($db);
     $extras = array_values(array_filter($todas, function($x) use ($padrao){ return !in_array($x, $padrao, true); }));
     if($extras){
@@ -596,6 +636,15 @@ function sgi_estrutura(SgiDb $db){
 /* ══════════════ LISTAS FIXAS ══════════════ */
 
 function sgi_listas(){
+  $l = sgi_listas_base();
+  /* Cliente da 8ON não é, por padrão, empresa de ônibus. */
+  if(sgi_cliente()){
+    $l['tipos_ocorrencia']['reclamacao'] = 'Reclamação de cliente';
+    $l['canais'] = array_values(array_diff($l['canais'], array('156 / Prefeitura', 'URBS')));
+  }
+  return $l;
+}
+function sgi_listas_base(){
   return array(
     'normas' => array(
       '9001'  => 'ISO 9001 · Qualidade',
@@ -829,7 +878,7 @@ function sgi_sessao_usuario(SgiDb $db, $uid){
    EasyPanel), pelo mesmo PHPMailer do Auxílio. */
 function sgi_smtp(){
   return array('host'=>getenv('SGI_SMTP_HOST') ?: 'smtp.hostinger.com', 'porta'=>(int)(getenv('SGI_SMTP_PORTA') ?: 465),
-    'usuario'=>getenv('SGI_SMTP_USUARIO') ?: 'naoresponder@redentorhub.com.br', 'senha'=>(string)getenv('SGI_SMTP_SENHA'), 'nome'=>'SGI Redentor');
+    'usuario'=>getenv('SGI_SMTP_USUARIO') ?: 'naoresponder@redentorhub.com.br', 'senha'=>(string)getenv('SGI_SMTP_SENHA'), 'nome'=>sgi_marca());
 }
 /* Servidores de envio, na ordem: o principal (SGI_SMTP_*) e o reserva
    (SGI_SMTP2_*), que entra sozinho quando o principal falha. */
@@ -837,7 +886,7 @@ function sgi_smtps($canal = ''){
   $l = array(sgi_smtp());
   if(getenv('SGI_SMTP2_USUARIO') && getenv('SGI_SMTP2_SENHA'))
     $l[] = array('host'=>getenv('SGI_SMTP2_HOST') ?: 'smtp.hostinger.com', 'porta'=>(int)(getenv('SGI_SMTP2_PORTA') ?: 465),
-      'usuario'=>getenv('SGI_SMTP2_USUARIO'), 'senha'=>(string)getenv('SGI_SMTP2_SENHA'), 'nome'=>'SGI Redentor');
+      'usuario'=>getenv('SGI_SMTP2_USUARIO'), 'senha'=>(string)getenv('SGI_SMTP2_SENHA'), 'nome'=>sgi_marca());
   $l = array_values(array_filter($l, function($s){ return $s['senha'] !== ''; }));
   /* Novidades saem primeiro pela caixa reserva (novidades@); a principal
      fica livre para senha e pendências e só entra se a reserva falhar. */
@@ -847,6 +896,7 @@ function sgi_smtps($canal = ''){
 /* Manda pelo primeiro servidor que aceitar. Devolve [ok, erro/trilha, via].
    $anexos: [['nome'=>, 'tipo'=>, 'conteudo'=>], ...] */
 function sgi_mandar_email($para, $assunto, $texto, $html, $diag = false, $anexos = array(), $canal = ''){
+  if(sgi_cliente()){ $assunto = sgi_marca_texto($assunto); $texto = sgi_marca_texto($texto); $html = sgi_marca_texto($html); }
   if(defined('SGI_TESTE')){
     if(!empty($GLOBALS['sgi_email_falhar'])) return array(false, 'falha simulada', '');
     $GLOBALS['sgi_emails'][] = array('para'=>$para, 'assunto'=>$assunto, 'texto'=>$texto, 'html'=>$html, 'anexos'=>$anexos); @file_put_contents(sys_get_temp_dir().'/sgi_ultimo_email.txt', $para."
@@ -882,7 +932,8 @@ function sgi_smtp_enviar($s, $para, $assunto, $texto, $html, $diag, $anexos){
     $m->Subject = $assunto;
     $m->isHTML(true); $m->Body = $html; $m->AltBody = $texto;
     $logo = __DIR__.'/img/redentor@2x.png';
-    if(strpos($html, 'cid:logo') !== false && is_file($logo)) $m->addEmbeddedImage($logo, 'logo', 'redentor.png', 'base64', 'image/png');
+    if(sgi_cliente()){ $lg = sgi_cliente_logo_email(); if($lg && strpos($html, 'cid:logo') !== false) $m->addStringEmbeddedImage($lg[0], 'logo', 'logo.'.($lg[1] === 'image/png' ? 'png' : 'jpg'), 'base64', $lg[1]); }
+    elseif(strpos($html, 'cid:logo') !== false && is_file($logo)) $m->addEmbeddedImage($logo, 'logo', 'redentor.png', 'base64', 'image/png');
     foreach((array)$anexos as $a) $m->addStringAttachment($a['conteudo'], $a['nome'], 'base64', $a['tipo']);
     $m->send();
     return array(true, $diag ? $trilha : '');
@@ -906,6 +957,7 @@ function sgi_trilha_segura($t){
   return implode("\n", $out);
 }
 function sgi_url_base(){
+  if(defined('SGI_CLIENTE_URL')) return SGI_CLIENTE_URL;
   if(getenv('SGI_URL')) return rtrim(getenv('SGI_URL'), '/');
   $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
   $host = preg_replace('/[^A-Za-z0-9.:-]/', '', (string)($_SERVER['HTTP_HOST'] ?? 'localhost'));
@@ -1053,13 +1105,13 @@ function sgi_email_confirmar(SgiDb $db, $tk){
 
 /* Página que abre ao clicar no link do e-mail. */
 function sgi_email_pagina($ok, $msg){
-  return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Confirmação de e-mail · SGI Redentor</title></head>'.
+  return sgi_marca_texto('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Confirmação de e-mail · SGI Redentor</title></head>'.
         '<body style="margin:0;font-family:Segoe UI,Arial,sans-serif;background:#f4f6f9;color:#1f2937;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:16px;box-sizing:border-box">'.
         '<div style="max-width:440px;width:100%;background:#fff;border:1px solid #dde3ea;border-radius:12px;overflow:hidden;text-align:center">'.
         '<div style="background:#3B4192;border-bottom:3px solid #D9A93F;padding:14px;color:#fff;font-weight:600">SGI Redentor</div>'.
         '<div style="padding:28px 22px"><div style="font-size:40px;line-height:1;color:'.($ok ? '#15803d' : '#b91c1c').'">'.($ok ? '&#10003;' : '!').'</div>'.
         '<p style="font-size:16px;margin:14px 0 22px">'.htmlspecialchars($msg, ENT_QUOTES, 'UTF-8').'</p>'.
-        '<a href="apps/sgi.html" style="background:#3B4192;color:#fff;text-decoration:none;padding:11px 20px;border-radius:8px;display:inline-block;font-weight:600">Abrir o SGI</a></div></div></body></html>';
+        '<a href="apps/sgi.html" style="background:#3B4192;color:#fff;text-decoration:none;padding:11px 20px;border-radius:8px;display:inline-block;font-weight:600">Abrir o SGI</a></div></div></body></html>');
 }
 
 /* ══════════════ QUEM ESTÁ PEDINDO ══════════════ */
@@ -1245,7 +1297,7 @@ function sgi_cfg(SgiDb $db){
     'ishikawa'=>'Método|Máquina|Mão de obra|Material|Meio ambiente|Medição', 'doc_revisao'=>'numero',
     'doc_restricao_obrigatoria'=>'0', 'ind_dias_pendencia'=>'0', 'ind_bsc'=>'0',
     'doc_prefixos'=>json_encode(sgi_prefixos_padrao(), JSON_UNESCAPED_UNICODE),
-    'agd_salas'=>json_encode(array('Sala Angelo Gulin', 'Sala João Gulin'), JSON_UNESCAPED_UNICODE),
+    'agd_salas'=>json_encode(sgi_salas_padrao(), JSON_UNESCAPED_UNICODE),
     'mod_doc'=>'1', 'mod_ind'=>'1', 'mod_nc'=>'1', 'mod_aud'=>'1', 'mod_cal'=>'1', 'mod_risco'=>'1', 'mod_oport'=>'1', 'mod_forn'=>'1');
 }
 
@@ -2003,7 +2055,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     } else if($para === 'encerrada'){
       if($pend) sgi_erro('Ainda há '.$pend.' ação(ões) pendente(s).');
       if($o['tipo'] === 'reclamacao'){
-        if(!trim((string)$o['resposta'])) sgi_erro('Registre a resposta dada ao passageiro antes de encerrar.');
+        if(!trim((string)$o['resposta'])) sgi_erro('Registre a resposta dada ao '.(sgi_cliente() ? 'cliente' : 'passageiro').' antes de encerrar.');
         $mud['respondida_em'] = $o['respondida_em'] ?: sgi_agora();
       }
       $mud['encerrada_em'] = sgi_agora();
@@ -3594,7 +3646,7 @@ function sgi_agd_hora($d){ return preg_match('/^\d{2}:\d{2}$/', (string)$d) ? $d
 function sgi_agd_ics(SgiDb $db, $regs, $cancelar = false, $seq = 0){
   $esc = function($t){ return str_replace(array('\\', ';', ',', "\r\n", "\n"), array('\\\\', '\;', '\,', '\n', '\n'), (string)$t); };
   $dom = parse_url(sgi_url_base(), PHP_URL_HOST) ?: 'sgi.redentorhub.com.br';
-  $l = array('BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Redentor//SGI//PT-BR', 'CALSCALE:GREGORIAN', 'METHOD:'.($cancelar ? 'CANCEL' : 'PUBLISH'),
+  $l = array('BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//'.(sgi_cliente() ? '8ON' : 'Redentor').'//SGI//PT-BR', 'CALSCALE:GREGORIAN', 'METHOD:'.($cancelar ? 'CANCEL' : 'PUBLISH'),
     'BEGIN:VTIMEZONE', 'TZID:America/Sao_Paulo', 'BEGIN:STANDARD', 'DTSTART:19700101T000000', 'TZOFFSETFROM:-0300', 'TZOFFSETTO:-0300', 'TZNAME:-03', 'END:STANDARD', 'END:VTIMEZONE');
   foreach($regs as $r){
     $d = json_decode((string)$r['dados'], true) ?: array();
@@ -3644,7 +3696,7 @@ function sgi_agd_resumo(SgiDb $db, $r, $d){
   if($pes) $t[] = 'Participantes: '.implode(', ', $pes);
   if(!empty($d['participantes'])) $t[] = 'Convidados de fora: '.$d['participantes'];
   if(!empty($d['pauta'])) $t[] = "Pauta:\n".$d['pauta'];
-  $t[] = 'SGI Redentor · '.$r['numero'];
+  $t[] = sgi_marca().' · '.$r['numero'];
   return implode("\n", $t);
 }
 /* Link assinado para baixar o .ics (o botão do e-mail abre sem login). */
@@ -3914,7 +3966,8 @@ function sgi_alertas(SgiDb $db){
 
 /* ══════════════ ENTRADA HTTP ══════════════ */
 
-if(!defined('SGI_TESTE')){
+/* SGI_BIBLIOTECA: central.php usa as funções sem atender pedido nenhum. */
+if(!defined('SGI_TESTE') && !defined('SGI_BIBLIOTECA')){
   error_reporting(E_ALL);
   ini_set('display_errors', '0');
   if(function_exists('mysqli_report')) mysqli_report(MYSQLI_REPORT_OFF);
@@ -3932,6 +3985,8 @@ if(!defined('SGI_TESTE')){
 
   /* Servidor local de teste (testes/servidor_local.php) entrega um SQLite. */
   if(isset($GLOBALS['sgi_dev_pdo'])) $db = new SgiDb($GLOBALS['sgi_dev_pdo']);
+  /* Cliente da 8ON (sgi_cliente.php): o SQLite da empresa. */
+  elseif(isset($GLOBALS['sgi_cliente_pdo'])) $db = new SgiDb($GLOBALS['sgi_cliente_pdo']);
   else {
     require __DIR__.'/db_config.php';
     $cx = portal_db();
