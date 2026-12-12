@@ -874,20 +874,27 @@ function sgi_sessao_usuario(SgiDb $db, $uid){
 
 /* ══════════════ CONFIRMAÇÃO DO E-MAIL ══════════════
    Quem tem e-mail cadastrado recebe um link; ao clicar, o e-mail fica
-   confirmado. O envio usa o SMTP da Hostinger (variáveis SGI_SMTP_* no
-   EasyPanel), pelo mesmo PHPMailer do Auxílio. */
-function sgi_smtp(){
-  return array('host'=>getenv('SGI_SMTP_HOST') ?: 'smtp.hostinger.com', 'porta'=>(int)(getenv('SGI_SMTP_PORTA') ?: 465),
-    'usuario'=>getenv('SGI_SMTP_USUARIO') ?: 'naoresponder@redentorhub.com.br', 'senha'=>(string)getenv('SGI_SMTP_SENHA'), 'nome'=>sgi_marca());
+   confirmado. O envio usa SMTP, pelo mesmo PHPMailer do Auxílio.
+   Duas famílias de variáveis no EasyPanel:
+   - SGI da Redentor: SGI_SMTP_* (principal) e SGI_SMTP2_* (reserva);
+   - clientes da 8ON (/c/<slug>): SGI_CLIENTES_SMTP_* e SGI_CLIENTES_SMTP2_*,
+     a caixa da 8ON. Cliente nunca cai na caixa da Redentor: sem essas
+     variáveis, o e-mail do cliente simplesmente não sai. */
+function sgi_smtp_prefixo(){ return sgi_cliente() ? 'SGI_CLIENTES_SMTP' : 'SGI_SMTP'; }
+function sgi_smtp_ler($p){
+  $u = (string)getenv($p.'_USUARIO');
+  if($u === '' && $p === 'SGI_SMTP') $u = 'naoresponder@redentorhub.com.br';
+  return array('host'=>getenv($p.'_HOST') ?: 'smtp.hostinger.com', 'porta'=>(int)(getenv($p.'_PORTA') ?: 465),
+    'usuario'=>$u, 'senha'=>(string)getenv($p.'_SENHA'), 'nome'=>sgi_marca());
 }
-/* Servidores de envio, na ordem: o principal (SGI_SMTP_*) e o reserva
-   (SGI_SMTP2_*), que entra sozinho quando o principal falha. */
+function sgi_smtp(){ return sgi_smtp_ler(sgi_smtp_prefixo()); }
+/* Servidores de envio, na ordem: o principal e o reserva (…SMTP2_*),
+   que entra sozinho quando o principal falha. */
 function sgi_smtps($canal = ''){
+  $p = sgi_smtp_prefixo();
   $l = array(sgi_smtp());
-  if(getenv('SGI_SMTP2_USUARIO') && getenv('SGI_SMTP2_SENHA'))
-    $l[] = array('host'=>getenv('SGI_SMTP2_HOST') ?: 'smtp.hostinger.com', 'porta'=>(int)(getenv('SGI_SMTP2_PORTA') ?: 465),
-      'usuario'=>getenv('SGI_SMTP2_USUARIO'), 'senha'=>(string)getenv('SGI_SMTP2_SENHA'), 'nome'=>sgi_marca());
-  $l = array_values(array_filter($l, function($s){ return $s['senha'] !== ''; }));
+  if(getenv($p.'2_USUARIO') && getenv($p.'2_SENHA')) $l[] = sgi_smtp_ler($p.'2');
+  $l = array_values(array_filter($l, function($s){ return $s['senha'] !== '' && $s['usuario'] !== ''; }));
   /* Novidades saem primeiro pela caixa reserva (novidades@); a principal
      fica livre para senha e pendências e só entra se a reserva falhar. */
   if($canal === 'novidades' && count($l) > 1) $l = array_reverse($l);
@@ -902,7 +909,7 @@ function sgi_mandar_email($para, $assunto, $texto, $html, $diag = false, $anexos
     $GLOBALS['sgi_emails'][] = array('para'=>$para, 'assunto'=>$assunto, 'texto'=>$texto, 'html'=>$html, 'anexos'=>$anexos); @file_put_contents(sys_get_temp_dir().'/sgi_ultimo_email.txt', $para."
 ".$texto); return array(true, $diag ? 'teste' : ''); }
   $lista = sgi_smtps($canal);
-  if(!$lista) return array(false, 'O envio de e-mail ainda não foi configurado (falta a senha SGI_SMTP_SENHA no servidor).', '');
+  if(!$lista) return array(false, 'O envio de e-mail ainda não foi configurado (faltam '.sgi_smtp_prefixo().'_USUARIO e '.sgi_smtp_prefixo().'_SENHA no servidor).', '');
   $erros = array();
   foreach($lista as $s){
     $r = sgi_smtp_enviar($s, $para, $assunto, $texto, $html, $diag, $anexos);
@@ -3003,15 +3010,15 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     if(!empty($b['caixas'])){
       $res = array();
       foreach(sgi_smtps() as $cx){
-        $msg = 'Se você recebeu esta mensagem, a caixa '.$cx['usuario'].' do SGI está enviando normalmente.';
-        $r = sgi_smtp_enviar($cx, $para, 'Teste da caixa '.$cx['usuario'].' (SGI Redentor)', $msg,
+        $msg = 'Se você recebeu esta mensagem, a caixa '.$cx['usuario'].' do '.sgi_marca().' está enviando normalmente.';
+        $r = sgi_smtp_enviar($cx, $para, 'Teste da caixa '.$cx['usuario'].' ('.sgi_marca().')', $msg,
           '<p style="font-family:Segoe UI,Arial,sans-serif">'.htmlspecialchars($msg, ENT_QUOTES, 'UTF-8').'</p>', false, array());
         $res[] = array('caixa'=>$cx['usuario'], 'ok'=>(bool)$r[0], 'erro'=>$r[0] ? '' : strtok(sgi_trilha_segura((string)$r[1]), "\n"));
       }
       if(!$res) sgi_erro('Nenhuma caixa de envio configurada.');
       return array('para'=>$para, 'caixas'=>$res);
     }
-    list($ok, $trilha) = sgi_mandar_email($para, 'Teste de envio do SGI Redentor', "Se você recebeu esta mensagem, o envio de e-mail do SGI está funcionando.",
+    list($ok, $trilha) = sgi_mandar_email($para, 'Teste de envio do '.sgi_marca(), "Se você recebeu esta mensagem, o envio de e-mail do SGI está funcionando.",
       '<p style="font-family:Segoe UI,Arial,sans-serif">Se você recebeu esta mensagem, o envio de e-mail do SGI está funcionando.</p>', true);
     return array('config'=>array('host'=>$s['host'], 'porta'=>$s['porta'], 'usuario'=>$s['usuario'], 'senha_definida'=>$s['senha'] !== '', 'url'=>sgi_url_base()),
       'para'=>$para, 'enviado'=>$ok, 'trilha'=>sgi_trilha_segura($trilha));
