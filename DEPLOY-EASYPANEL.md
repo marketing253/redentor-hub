@@ -211,7 +211,7 @@ Serviço próprio no EasyPanel (mesmo Dockerfile), com:
 | `SGI_CENTRAL_CHAVE` | chave (24+ caracteres) que o precificador manda em `X-Central-Chave` para `POST /central.php`. Igual a `SGI_CHAVE` no precificador. |
 | `SGI_CLIENTES_DADOS` | pasta dos clientes (padrão `uploads/sgi_clientes`). Tem de ser volume. |
 | `SGI_ENDERECO` | opcional: endereço público (ex.: `https://sgi.8ondigital.com.br`) usado nos links que a central devolve. |
-| `SGI_CLIENTES_SMTP_HOST`, `_PORTA`, `_USUARIO`, `_SENHA` | caixa **da 8ON** que envia os e-mails dos clientes (o remetente sai como "SGI <cliente>"). Padrão: `smtp.hostinger.com`, porta 465. Reserva opcional: `SGI_CLIENTES_SMTP2_*`. Cliente nunca usa a caixa da Redentor (`SGI_SMTP_*`): sem estas variáveis o e-mail do cliente não sai. |
+| `SGI_SMTP_*` | caixa que envia os e-mails dos clientes (o remetente sai como "SGI <cliente>"). |
 
 No precificador: `SGI_URL` = endereço deste serviço e `SGI_CHAVE` = a mesma chave.
 Cliente excluído vai para `<SGI_CLIENTES_DADOS>/excluidos/<slug>-<data>` (não é apagado).
