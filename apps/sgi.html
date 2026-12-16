@@ -362,6 +362,16 @@ html[data-tema="escuro"] .nv-baixo,html[data-tema="escuro"] .nv-medio,html[data-
 .passo.feito{color:var(--ok)} .passo.feito::before{background:var(--ok);border-color:var(--ok)} .passo.feito::after{background:var(--ok)}
 .passo.agora{color:var(--azul)} .passo.agora::before{background:var(--azul);border-color:var(--azul);box-shadow:0 0 0 4px var(--info-bg)}
 .passo.agora::after{background:var(--ok)}
+.passo.agora{display:block;border-top:0}  /* a regra .agora (barra de ações) não vale aqui: fazia um risco acima da fase atual */
+/* Ocorrência por fase: aberta, mostra só o que se faz agora; "Ver tudo" abre o resto. */
+.oc-foco .oc-mais{display:none}
+.oc-agora{display:flex;gap:10px;align-items:flex-start;margin:0 0 14px;padding:12px 14px;border-radius:10px;background:var(--info-bg);color:var(--txt);font-size:13.5px;line-height:1.5}
+.oc-agora b{display:block;font-size:14px;color:var(--azul)}
+html[data-tema="escuro"] .oc-agora b{color:var(--info)}
+.oc-sobre{margin:0 0 14px;padding:12px 14px;border:1px solid var(--borda);border-radius:10px;background:var(--sup);font-size:13px;line-height:1.5}
+.oc-sobre .mudo{font-size:12px}
+.oc-ver{margin-left:auto}
+.oc-mais-dica{text-align:center;margin:4px 0 8px}
 html[data-tema="escuro"] .passo.agora{color:var(--info)}
 html[data-tema="escuro"] .passo.agora::before{background:var(--info);border-color:var(--info)}
 .def{display:grid;grid-template-columns:150px 1fr;gap:8px 12px;font-size:13.5px}
@@ -2581,6 +2591,7 @@ function indicadoresCcq(atual){
 
 var PASSOS = { nc:['aberta','analise','acao','verificacao','encerrada'], outro:['aberta','acao','encerrada'] };
 function abrirOc(id){
+  if(!(gavAtual && gavAtual.tipo === 'oc' && gavAtual.id === id)) S.ocTudo = false;   /* outra ocorrência: abre na fase atual */
   gavAtual = {tipo:'oc', id:id};
   $('gavTopo').innerHTML = '<div class="mudo">Carregando…</div>'; $('gavCorpo').innerHTML = ''; abrirGaveta();
   api('oc_detalhe', {id:id}).then(function(r){ if(gavAtual && gavAtual.id === id) desenharOc(r); })
@@ -2593,9 +2604,26 @@ function desenharOc(r){
   var membro = nivel() >= 2, gestor = S.eu.papel === 'gestor';
   $('gavTopo').innerHTML = '<div class="tipo">'+esc(S.L.tipos_ocorrencia[o.tipo]).toUpperCase()+' · '+esc(empNome(o.empresa_id))+'</div>'+
     '<span class="placa">'+esc(o.numero)+'</span><h2>'+esc(o.titulo)+'</h2><div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">'+selo(o.status, rotStatus(o))+gravSelo(o.gravidade)+
-    (o.norma ? '<span class="selo s-cancelada">ISO '+esc(o.norma)+'</span>' : '')+'</div>';
+    (o.norma ? '<span class="selo s-cancelada">ISO '+esc(o.norma)+'</span>' : '')+
+    '<button type="button" class="btn sm oc-ver" id="ocVer">'+(S.ocTudo ? 'Ver só a fase atual' : 'Ver todos os detalhes')+'</button></div>';
 
   var passos = nc ? PASSOS.nc : PASSOS.outro, iAt = passos.indexOf(o.status);
+  /* O que aparece em cada fase (o resto fica em "Ver todos os detalhes"). */
+  var foco = {aberta:['registro'], analise:['analise'], acao:rec ? ['resposta', 'plano'] : ['plano'], verificacao:['plano'],
+    encerrada:o.eficacia ? ['eficacia'] : ['registro'], cancelada:['registro']}[o.status] || ['registro'];
+  if(!nc && o.status === 'acao' && !rec && o.causa_raiz) foco = ['analise', 'plano'];
+  var mais = function(k){ return foco.indexOf(k) < 0 ? ' oc-mais' : ''; };
+  var pend = r.acoes.filter(function(a){ return a.status === 'pendente'; }).length;
+  var agora = {
+    aberta: nc ? ['Ocorrência registrada', 'Confira os dados abaixo. O próximo passo é iniciar a análise de causa.']
+               : ['Ocorrência registrada', 'Confira os dados abaixo e inicie o tratamento.'],
+    analise: ['Análise de causa', 'Descubra por que o problema aconteceu (5 porquês ou 6M) e registre a causa raiz. Depois, aprove a causa e monte o plano.'],
+    acao: [rec ? 'Tratamento' : 'Plano de ação', pend ? pend+' ação(ões) pendente(s). Quando todas forem concluídas, '+(nc ? 'envie para a verificação de eficácia.' : 'encerre.')
+               : (r.acoes.length ? 'Todas as ações foram concluídas. '+(nc ? 'Envie para a verificação de eficácia.' : 'Pode encerrar.') : 'Cadastre as ações que vão eliminar a causa.')],
+    verificacao: ['Verificação de eficácia', 'As ações foram concluídas (veja abaixo o que foi feito). Confira se o problema deixou de acontecer e registre em "Verificar eficácia".'],
+    encerrada: ['Encerrada', o.eficacia ? 'Veja abaixo o resultado da verificação de eficácia.' : 'Ocorrência concluída.'],
+    cancelada: ['Cancelada', 'Esta ocorrência foi cancelada.']
+  }[o.status];
   var h = o.status === 'cancelada' ? '<div class="erro-caixa">Ocorrência cancelada.</div>' :
     '<div class="passos">'+passos.map(function(p, i){
       var rot = !nc && p === 'acao' ? 'Tratamento' : S.L.status[p];
@@ -2616,6 +2644,11 @@ function desenharOc(r){
   if(r.pode_editar && !fechada) bt += '<button class="btn sm" id="btEditarOc">Editar dados</button>';
   bt += '<button class="btn sm" onclick="window.print()">Imprimir</button>';
   h += '<div class="botoes" style="margin-bottom:16px">'+bt+'</div>';
+  if(agora) h += '<div class="oc-agora">'+IC('flag')+'<div><b>Agora: '+esc(agora[0])+'</b>'+esc(agora[1])+'</div></div>';
+  if(foco.indexOf('registro') < 0)
+    h += '<div class="oc-sobre oc-so-foco"><div class="mudo">Sobre esta ocorrência</div>'+esc(o.descricao || o.titulo)+
+      '<div class="mudo" style="margin-top:4px">'+[o.responsavel ? 'Responsável: '+esc(o.responsavel) : '', o.prazo ? 'Prazo: '+dt(o.prazo)+(vencido(o.prazo) && !fechada ? ' (vencido)' : '') : '']
+        .filter(Boolean).join(' · ')+'</div></div>';
 
   /* Dados */
   var dados = [['Tipo', nc && o.classificacao ? (S.L.classificacoes_nc || {})[o.classificacao] : ''], ['Descrição', o.descricao],
@@ -2623,19 +2656,19 @@ function desenharOc(r){
     ['Responsável', o.responsavel], ['Prazo', o.prazo ? dt(o.prazo) + (vencido(o.prazo) && !fechada ? ' (vencido)' : '') : ''],
     ['Ação imediata', o.acao_imediata], ['Aberta por', (o.aberta_por_nome || '') + ' em ' + dth(o.criado_em)]];
   if(rec) dados.splice(1, 0, ['Canal', o.canal], ['Protocolo', o.protocolo_externo], ['Linha', o.linha], ['Veículo', o.veiculo], ['Reclamante', o.reclamante], ['Contato', o.contato]);
-  h += '<div class="cartao"><h3>Registro</h3><dl class="def">'+dados.filter(function(x){ return x[1]; }).map(function(x){ return '<dt>'+esc(x[0])+'</dt><dd>'+esc(x[1])+'</dd>'; }).join('')+'</dl>'+
+  h += '<div class="cartao'+mais('registro')+'"><h3>Registro</h3><dl class="def">'+dados.filter(function(x){ return x[1]; }).map(function(x){ return '<dt>'+esc(x[0])+'</dt><dd>'+esc(x[1])+'</dd>'; }).join('')+'</dl>'+
     (r.ligadas.length ? '<div style="margin-top:10px" class="peq">Ligada a: '+r.ligadas.map(function(x){ return '<a href="#" onclick="abrirOc('+x.id+');return false">'+esc(x.numero)+'</a>'; }).join(', ')+'</div>' : '')+'</div>';
 
   /* Análise (NC/melhoria) ou tratamento (reclamação) */
   if(rec){
-    h += '<div class="cartao"><h3>Resposta ao passageiro</h3>'+
+    h += '<div class="cartao'+mais('resposta')+'"><h3>Resposta ao passageiro</h3>'+
       (membro && !fechada ? '<textarea id="anResp" placeholder="O que foi respondido e por qual canal">'+esc(o.resposta)+'</textarea><div style="margin-top:8px"><button class="btn pri sm" id="btSalvarResp">Salvar resposta</button></div>'
         : '<div class="texto">'+(esc(o.resposta) || '<span class="mudo">Ainda sem resposta.</span>')+'</div>')+
       (o.respondida_em ? '<div class="mudo peq" style="margin-top:6px">Respondida em '+dth(o.respondida_em)+'</div>' : '')+'</div>';
   } else if(nc || o.causa_raiz){
     var cd = o.causa_dados || {}, met = o.causa_metodo || '5porques';
     var edita = membro && ['aberta','analise'].indexOf(o.status) >= 0;
-    h += '<div class="cartao"><h3>Análise de causa</h3>';
+    h += '<div class="cartao'+mais('analise')+'"><h3>Análise de causa</h3>';
     if(edita){
       h += '<label class="campo"><span>Método</span><select id="anMet">'+opcoes(paresObj(S.L.metodos_causa), met)+'</select></label><div id="anCampos"></div>'+
         '<label class="campo"><span>Causa raiz</span><textarea id="anRaiz" placeholder="A causa que, eliminada, impede o problema de voltar">'+esc(o.causa_raiz)+'</textarea></label>'+
@@ -2648,25 +2681,34 @@ function desenharOc(r){
 
   /* Plano de ação */
   var planoAberto = membro && ['encerrada','cancelada','verificacao'].indexOf(o.status) < 0;
-  h += '<div class="cartao"><h3>Plano de ação <small>'+r.acoes.length+' ação(ões)</small></h3>'+
+  h += '<div class="cartao'+mais('plano')+'"><h3>Plano de ação <small>'+r.acoes.length+' ação(ões)</small></h3>'+
     (r.acoes.length ? r.acoes.map(acaoHtml).join('') : '<div class="mudo" style="margin-bottom:10px">Nenhuma ação ainda.</div>')+
     (planoAberto ? '<button class="btn sm" id="btNovaAcao">+ Nova ação</button>' : '')+'</div>';
 
   /* Eficácia */
   if(o.eficacia){
-    h += '<div class="cartao"><h3>Verificação de eficácia</h3><dl class="def"><dt>Resultado</dt><dd>'+(o.eficacia === 'eficaz' ? selo('encerrada','Eficaz') : selo('reprovada','Ineficaz'))+'</dd>'+
+    h += '<div class="cartao'+mais('eficacia')+'"><h3>Verificação de eficácia</h3><dl class="def"><dt>Resultado</dt><dd>'+(o.eficacia === 'eficaz' ? selo('encerrada','Eficaz') : selo('reprovada','Ineficaz'))+'</dd>'+
       '<dt>Evidência</dt><dd>'+esc(o.eficacia_obs)+'</dd><dt>Verificado por</dt><dd>'+esc(o.verificado_por_nome)+' em '+dth(o.verificado_em)+'</dd></dl></div>';
   }
 
   /* Anexos */
-  h += '<div class="cartao"><h3>Anexos</h3>'+(r.anexos.length ? r.anexos.map(anexoLink).join('') : '<div class="mudo" style="margin-bottom:8px">Nenhum anexo.</div>')+
+  h += '<div class="cartao oc-mais"><h3>Anexos</h3>'+(r.anexos.length ? r.anexos.map(anexoLink).join('') : '<div class="mudo" style="margin-bottom:8px">Nenhum anexo.</div>')+
     (r.pode_editar || +o.responsavel_id === S.eu.id ? '<div style="margin-top:8px"><label class="btn sm">'+IC('clip')+' Anexar arquivo<input type="file" id="anArq" hidden></label></div>' : '')+'</div>';
 
   /* Histórico */
-  h += '<div class="cartao"><h3>Histórico e comentários</h3><div style="display:flex;gap:8px;margin-bottom:12px"><input type="text" id="comTxt" placeholder="Escreva um comentário…"><button class="btn sm" id="btCom">Enviar</button></div>'+
+  h += '<div class="oc-mais-dica oc-so-foco"><button type="button" class="btn sm" id="ocVer2">Ver todos os detalhes (registro, anexos, histórico…)</button></div>';
+  h += '<div class="cartao oc-mais"><h3>Histórico e comentários</h3><div style="display:flex;gap:8px;margin-bottom:12px"><input type="text" id="comTxt" placeholder="Escreva um comentário…"><button class="btn sm" id="btCom">Enviar</button></div>'+
     '<div class="hist">'+r.historico.map(function(x){ return '<div class="h'+(x.tipo === 'comentario' ? ' com' : '')+'"><b>'+esc(x.usuario)+'</b> <span class="mudo">'+dth(x.em)+'</span><div class="texto">'+esc(x.texto)+'</div></div>'; }).join('')+'</div></div>';
 
   $('gavCorpo').innerHTML = h;
+  var aplicaVer = function(){
+    $('gavCorpo').classList.toggle('oc-foco', !S.ocTudo);
+    $('ocVer').textContent = S.ocTudo ? 'Ver só a fase atual' : 'Ver todos os detalhes';
+    Array.prototype.forEach.call($('gavCorpo').querySelectorAll('.oc-so-foco'), function(e){ e.style.display = S.ocTudo ? 'none' : ''; });
+  };
+  $('ocVer').onclick = function(){ S.ocTudo = !S.ocTudo; aplicaVer(); };
+  $('ocVer2').onclick = function(){ S.ocTudo = true; aplicaVer(); $('ocVer').scrollIntoView({block:'nearest'}); };
+  aplicaVer();
 
   /* Ligações */
   Array.prototype.forEach.call($('gavCorpo').querySelectorAll('[data-para]'), function(b){ b.onclick = function(){ mudarFase(o, b.getAttribute('data-para')); }; });
