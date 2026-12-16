@@ -1237,6 +1237,7 @@ $para = function($e){ return array_values(array_filter($GLOBALS['sgi_emails'], f
 $fa = api(8, 'doc_salvar', array('codigo'=>'PO-AVI-001', 'titulo'=>'Aviso por e-mail', 'elaborador_id'=>9, 'consensadores'=>array(7), 'aprovador_id'=>8) + $base)['id'];
 $r1 = sgi_avisos_docs($db); $e9 = $para('nove@x.com');
 confere('pendência nova vai por e-mail', count($e9) === 1 && strpos($e9[0]['texto'], 'PO-AVI-001') !== false && strpos($e9[0]['assunto'], 'nova') !== false);
+confere('assunto diz a tarefa e o documento (e-mails não se juntam numa conversa)', $e9[0]['assunto'] === 'SGI: nova pendência — Elaborar · PO-AVI-001');
 confere('e-mail traz o botão para o SGI e a logo', strpos($e9[0]['html'], '/apps/sgi.html') !== false && strpos($e9[0]['html'], 'cid:logo') !== false);
 confere('e-mail não confirmado não recebe', count($para('sete@x.com')) === 0);
 sgi_avisos_docs($db);

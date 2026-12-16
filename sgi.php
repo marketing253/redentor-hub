@@ -3559,8 +3559,15 @@ function sgi_aviso_email_docs($u, $itens){
     }
   }
   $n = count($itens);
-  $assunto = $nv ? 'SGI: '.$nv.' pendência'.($nv > 1 ? 's vencidas' : ' vencida').' em Documentos'
-    : ($nb ? 'SGI: pendência'.($nb > 1 ? 's' : '').' de Documentos vencendo' : 'SGI: '.($n > 1 ? $n.' novas pendências' : 'nova pendência').' em Documentos');
+  /* O assunto diz a tarefa e o documento: assim cada aviso vira um e-mail
+     separado (o Gmail junta numa conversa só os de assunto igual). */
+  $assunto = $nv ? 'SGI: '.$nv.' pendência'.($nv > 1 ? 's vencidas' : ' vencida')
+    : ($nb ? 'SGI: pendência'.($nb > 1 ? 's' : '').' vencendo' : 'SGI: '.($n > 1 ? $n.' novas pendências' : 'nova pendência'));
+  if($n === 1) $assunto .= ' — '.$itens[0]['acao'].' · '.$itens[0]['doc'];
+  else {
+    $docs = array_values(array_unique(array_map(function($i){ return $i['doc']; }, $itens)));
+    $assunto .= ' — '.implode(', ', array_slice($docs, 0, 3)).(count($docs) > 3 ? ' e mais '.(count($docs) - 3) : '');
+  }
   $link = sgi_url_base().'/apps/sgi.html';
   $html = sgi_email_molde($nome, 'Estas tarefas de Documentos estão esperando por você no SGI:', 'Abrir o SGI', $link,
     'Você recebe este aviso porque confirmou o seu e-mail no SGI. Os avisos saem quando a tarefa chega para você, quando faltam '.SGI_AVISO_DIAS.' dias para o prazo e quando ele vence.', $lista);
