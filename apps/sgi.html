@@ -262,6 +262,7 @@ html[data-tema="escuro"] .parada.gargalo b{color:var(--info)}
 .etapas{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:relative;margin:4px 0 12px}
 .etapas::before{content:'';position:absolute;left:10%;right:10%;top:8px;height:4px;background:var(--sup2);border-radius:2px}
 .etapas .parada i{margin:0 auto 8px}
+.etapas .parada{z-index:1} /* bolinha e check sempre acima da linha */
 /* Etapa concluída: bolinha verde com check e a linha verde até onde o
    processo está (a largura vem do --prog, posto na tela). */
 .etapas::after{content:'';position:absolute;left:10%;top:8px;height:4px;width:var(--prog,0);background:var(--ok);border-radius:2px;transform-origin:left center}
