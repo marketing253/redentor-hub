@@ -36,7 +36,7 @@ date_default_timezone_set('America/Sao_Paulo');
    (testes/sgi_teste.php).
    ============================================================ */
 
-define('SGI_SCHEMA', 27);
+define('SGI_SCHEMA', 28);
 /* Senha de primeiro acesso (e de quando o gestor reseta). Quem entra com
    ela é obrigado a criar a própria senha antes de continuar. */
 define('SGI_SENHA_INICIAL', '12345678');
@@ -562,6 +562,8 @@ function sgi_estrutura(SgiDb $db){
   try { $db->ddl("ALTER TABLE sgi_usuarios ADD COLUMN novidade_vista INT NULL"); } catch(Throwable $e){}
   /* Esquema 26: novidade por módulo e a lista do que já foi feito. */
   try { $db->ddl("ALTER TABLE sgi_novidades ADD COLUMN modulo VARCHAR(20) NULL"); } catch(Throwable $e){}
+  /* Esquema 28: imagens (prints) da novidade: lista JSON [{arquivo, nome, mime}]. */
+  try { $db->ddl("ALTER TABLE sgi_novidades ADD COLUMN imagens TEXT NULL"); } catch(Throwable $e){}
   if($db->valor("SELECT valor FROM sgi_config WHERE chave='novidades_iniciais'") === null){
     if(!sgi_cliente() && !(int)$db->valor("SELECT COUNT(*) FROM sgi_novidades")) sgi_novidades_iniciais($db);
     $db->q("INSERT INTO sgi_config (chave, valor) VALUES ('novidades_iniciais', '1')");
@@ -934,7 +936,15 @@ function sgi_smtp_enviar($s, $para, $assunto, $texto, $html, $diag, $anexos){
     $logo = __DIR__.'/img/redentor@2x.png';
     if(sgi_cliente()){ $lg = sgi_cliente_logo_email(); if($lg && strpos($html, 'cid:logo') !== false) $m->addStringEmbeddedImage($lg[0], 'logo', 'logo.'.($lg[1] === 'image/png' ? 'png' : 'jpg'), 'base64', $lg[1]); }
     elseif(strpos($html, 'cid:logo') !== false && is_file($logo)) $m->addEmbeddedImage($logo, 'logo', 'redentor.png', 'base64', 'image/png');
-    foreach((array)$anexos as $a) $m->addStringAttachment($a['conteudo'], $a['nome'], 'base64', $a['tipo']);
+    foreach((array)$anexos as $a){
+      /* Imagem embutida no corpo (cid): guardada na pasta do SGI. */
+      if(!empty($a['cid'])){
+        $bin = isset($a['arquivo']) ? @file_get_contents(sgi_pasta().'/'.basename($a['arquivo'])) : ($a['conteudo'] ?? '');
+        if($bin !== false && $bin !== '') $m->addStringEmbeddedImage($bin, $a['cid'], $a['nome'], 'base64', $a['tipo']);
+        continue;
+      }
+      $m->addStringAttachment($a['conteudo'], $a['nome'], 'base64', $a['tipo']);
+    }
     $m->send();
     return array(true, $diag ? $trilha : '');
   } catch(\Throwable $e){
@@ -3034,11 +3044,12 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
   /* ── Novidades do sistema ── */
   case 'novidades_lista': {
     $l = array();
-    foreach($db->q("SELECT n.id, n.titulo, n.texto, n.empresas, n.modulo, n.em, n.emails, u.name por_nome FROM sgi_novidades n
+    foreach($db->q("SELECT n.id, n.titulo, n.texto, n.empresas, n.modulo, n.em, n.emails, n.imagens, u.name por_nome FROM sgi_novidades n
                     LEFT JOIN sgi_usuarios u ON u.id=n.por ORDER BY n.em DESC, n.id DESC LIMIT 300") as $n){
       if(!sgi_novidade_ve($me, $n)) continue;
       $n['id'] = (int)$n['id']; $n['emails'] = (int)$n['emails']; $n['modulo'] = $n['modulo'] ?: 'geral';
       $n['empresas'] = $n['empresas'] ? array_map('intval', (array)json_decode($n['empresas'], true)) : array();
+      $n['imagens'] = count(sgi_novidade_imagens($n));
       $l[] = $n;
     }
     return array('novidades'=>$l, 'vista'=>(int)$db->valor("SELECT novidade_vista FROM sgi_usuarios WHERE id=?", array((int)$me['id'])),
@@ -3057,11 +3068,14 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     if($txt === '') sgi_erro('Escreva o texto da novidade.');
     if(mb_strlen($txt, 'UTF-8') > 5000) sgi_erro('Texto: no máximo 5000 caracteres.');
     $validas = array_map('intval', array_column($db->q("SELECT id FROM sgi_empresas"), 'id'));
-    $emps = array_values(array_intersect($validas, array_map('intval', (array)($b['empresas'] ?? array()))));
+    $empsB = $b['empresas'] ?? array();
+    if(is_string($empsB)) $empsB = json_decode($empsB, true) ?: array();   /* vindo de formulário com imagens */
+    $emps = array_values(array_intersect($validas, array_map('intval', (array)$empsB)));
+    $imgs = sgi_novidade_guardar_imagens($arquivos['imagens'] ?? null);
     $mod = (string)($b['modulo'] ?? 'geral');
     if(!isset(sgi_novidade_modulos()[$mod])) sgi_erro('Escolha o módulo da novidade.');
     $id = $db->inserir('sgi_novidades', array('titulo'=>$tit, 'texto'=>$txt, 'modulo'=>$mod, 'empresas'=>$emps ? json_encode($emps) : null,
-      'por'=>(int)$me['id'], 'em'=>sgi_agora(), 'emails'=>0));
+      'por'=>(int)$me['id'], 'em'=>sgi_agora(), 'emails'=>0, 'imagens'=>$imgs ? json_encode($imgs, JSON_UNESCAPED_UNICODE) : null));
     $n = !empty($b['email']) ? sgi_novidade_emails($db, $id) : 0;
     /* Quem publica já viu. */
     $db->q("UPDATE sgi_usuarios SET novidade_vista=? WHERE id=?", array($id, (int)$me['id']));
@@ -3070,7 +3084,9 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
   case 'novidade_excluir': {
     if(empty($me['admin_hub'])) sgi_erro('Só o administrador do SGI exclui novidades.');
     $id = (int)($b['id'] ?? 0);
+    $nx = $db->linha("SELECT imagens FROM sgi_novidades WHERE id=?", array($id));
     $db->q("DELETE FROM sgi_novidades WHERE id=?", array($id));
+    if($nx) foreach(sgi_novidade_imagens($nx) as $im) @unlink(sgi_pasta().'/'.basename($im['arquivo']));
     return array();
   }
 
@@ -3384,6 +3400,32 @@ function sgi_novidade_ve($me, $n){
   $emps = $n['empresas'] ? array_map('intval', (array)json_decode($n['empresas'], true)) : array();
   return !$emps || !empty($me['admin_hub']) || (bool)array_intersect($emps, (array)$me['empresas']);
 }
+/* Imagens guardadas de uma novidade (linha do banco). */
+function sgi_novidade_imagens($n){
+  $l = json_decode((string)($n['imagens'] ?? ''), true);
+  return is_array($l) ? array_values(array_filter($l, function($x){ return is_array($x) && !empty($x['arquivo']); })) : array();
+}
+/* Recebe até 4 imagens (PNG, JPG, WEBP ou GIF, até 5 MB cada). */
+function sgi_novidade_guardar_imagens($f){
+  if(!$f || !isset($f['name'])) return array();
+  $lista = array();
+  if(is_array($f['name'])){
+    foreach($f['name'] as $i=>$nm) if(($f['error'][$i] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE)
+      $lista[] = array('name'=>$nm, 'tmp_name'=>$f['tmp_name'][$i], 'error'=>$f['error'][$i], 'size'=>$f['size'][$i]);
+  } elseif(($f['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) $lista[] = $f;
+  if(count($lista) > 4) sgi_erro('No máximo 4 imagens por novidade.');
+  $out = array();
+  foreach($lista as $x){
+    $ext = strtolower(pathinfo((string)$x['name'], PATHINFO_EXTENSION));
+    if(!in_array($ext, array('png','jpg','jpeg','webp','gif'), true)) sgi_erro('Imagem da novidade: use PNG, JPG, WEBP ou GIF.');
+    if((int)$x['size'] > 5 * 1024 * 1024) sgi_erro('Imagem da novidade: no máximo 5 MB cada.');
+    if(($x['error'] ?? 0) === UPLOAD_ERR_OK && !@getimagesize($x['tmp_name'])) sgi_erro('Um dos arquivos não é uma imagem válida.');
+    $g = sgi_guardar_arquivo($x);
+    if(strpos((string)$g['mime'], 'image/') !== 0){ @unlink(sgi_pasta().'/'.$g['arquivo']); sgi_erro('Um dos arquivos não é uma imagem válida.'); }
+    $out[] = array('arquivo'=>$g['arquivo'], 'nome'=>$g['nome_original'], 'mime'=>$g['mime']);
+  }
+  return $out;
+}
 function sgi_novidade_modulos(){ return array('geral'=>'Geral') + sgi_modulos_lista(); }
 
 /* O que já foi feito no SGI até a aba Novidades existir, módulo por módulo.
@@ -3470,6 +3512,14 @@ function sgi_novidade_emails(SgiDb $db, $id){
   $corpo = '<div style="font-family:Segoe UI,Arial,sans-serif;font-size:15px;line-height:22px;color:#1f2937">'
     .'<p style="margin:0 0 10px;font-size:18px;font-weight:bold;color:#3B4192">'.$h($n['titulo']).'</p>'
     .nl2br($h((string)$n['texto'])).'</div>';
+  /* Prints da novidade vão embutidos no e-mail (cid), sem depender de link. */
+  $anexos = array();
+  foreach(sgi_novidade_imagens($n) as $i=>$im){
+    if(!is_file(sgi_pasta().'/'.basename($im['arquivo']))) continue;
+    $cid = 'nov'.(int)$n['id'].'img'.$i;
+    $corpo .= '<img src="cid:'.$cid.'" alt="'.$h($im['nome']).'" width="520" style="display:block;width:100%;max-width:520px;height:auto;margin:16px 0 0;border:1px solid #e5e7eb;border-radius:8px">';
+    $anexos[] = array('cid'=>$cid, 'arquivo'=>$im['arquivo'], 'nome'=>$im['nome'], 'tipo'=>$im['mime']);
+  }
   $qtd = 0;
   foreach($db->q("SELECT id, name, username, email FROM sgi_usuarios WHERE ativo=1 AND email_ok IS NOT NULL AND email IS NOT NULL AND email<>'' ORDER BY id") as $u){
     try { $me = sgi_eu($db, $u['id']); } catch(Throwable $e){ continue; }
@@ -3478,7 +3528,7 @@ function sgi_novidade_emails(SgiDb $db, $id){
     $html = sgi_email_molde($nome, 'Tem novidade no SGI Redentor:', 'Abrir o SGI', $site,
       'Você recebe este e-mail porque tem acesso ao SGI Redentor. Não responda: esta caixa só envia.', $corpo);
     sgi_email_fila_add($db, $u['email'], 'Novidade no SGI: '.$n['titulo'],
-      "Olá, $nome.\n\nTem novidade no SGI Redentor:\n\n".$n['titulo']."\n\n".$n['texto']."\n\nAbrir o SGI: $site", $html, array(), 'novidades', false);
+      "Olá, $nome.\n\nTem novidade no SGI Redentor:\n\n".$n['titulo']."\n\n".$n['texto']."\n\nAbrir o SGI: $site", $html, $anexos, 'novidades', false);
     $qtd++;
   }
   $db->q("UPDATE sgi_novidades SET emails=? WHERE id=?", array($qtd, (int)$id));
@@ -3926,6 +3976,14 @@ function sgi_arquivo_permitido(SgiDb $db, $uid, $tipo, $id, $modo = 'ver'){
     $p = $db->linha("SELECT diagrama, diagrama_nome, diagrama_mime FROM sgi_processos WHERE id=?", array((int)$id));
     if(!$p || !$p['diagrama']) sgi_erro('Este processo não tem diagrama.');
     return array('arquivo'=>$p['diagrama'], 'nome_original'=>$p['diagrama_nome'], 'mime'=>$p['diagrama_mime']);
+  }
+  /* Imagem de novidade: quem vê a novidade vê a imagem. */
+  if($tipo === 'novidade'){
+    $n = $db->linha("SELECT * FROM sgi_novidades WHERE id=?", array((int)$id));
+    if(!$n || !sgi_novidade_ve($me, $n)) sgi_erro('Imagem não encontrada.');
+    $im = sgi_novidade_imagens($n)[(int)($_GET['i'] ?? 0)] ?? null;
+    if(!$im) sgi_erro('Imagem não encontrada.');
+    return array('arquivo'=>$im['arquivo'], 'nome_original'=>$im['nome'], 'mime'=>$im['mime']);
   }
   if($tipo === 'versao'){
     $v = $db->linha("SELECT * FROM sgi_doc_versoes WHERE id=?", array((int)$id));

@@ -90,6 +90,13 @@ label.campo>span{display:block;font-size:12.5px;font-weight:500;color:var(--txt2
 .nov-item + .nov-item{border-top:1px solid var(--borda)}
 .nov-item h4{margin:4px 0 6px;font-size:15px}
 .nov-txt{white-space:pre-wrap;line-height:1.55;font-size:14px}
+.nov-imgs{display:grid;gap:10px;margin-top:12px;max-width:760px}
+.nov-imgs a{display:block;border:1px solid var(--borda);border-radius:10px;overflow:hidden;background:var(--sup2)}
+.nov-imgs img{display:block;width:100%;height:auto}
+.nv-prev{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin-top:8px}
+.nv-prev div{position:relative;border:1px solid var(--borda2);border-radius:8px;overflow:hidden;background:var(--sup2);aspect-ratio:4/3}
+.nv-prev img{width:100%;height:100%;object-fit:cover;display:block}
+.nv-prev button{position:absolute;top:4px;right:4px;width:24px;height:24px;border-radius:50%;border:none;background:rgba(17,24,39,.7);color:#fff;cursor:pointer;line-height:1;font-size:15px}
 .chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--borda2);background:var(--sup);border-radius:8px;padding:6px 12px;cursor:pointer;font-size:13px;font-weight:500;color:var(--txt2);transition:background-color .15s var(--ease),color .15s var(--ease)}
 .chip:hover{color:var(--txt)}
 .chip.on{background:var(--info-bg);border-color:transparent;color:var(--azul)}
@@ -1425,7 +1432,7 @@ function origemDoClique(el, esq, topo){
 
 /* ═════════ Modal ═════════ */
 function modal(titulo, html, botoes){
-  $('modalT').textContent = titulo; $('modalC').innerHTML = html; $('modalR').innerHTML = '';
+  $('modalT').textContent = titulo; $('modalC').innerHTML = html; $('modalR').innerHTML = ''; $('modalC').onpaste = null;
   $('modalF').classList.remove('x-esq');
   $('modalF').querySelector('.modal').style.maxWidth = '';
   (botoes || []).forEach(function(b){
@@ -1846,7 +1853,11 @@ function novidadeHtml(n, adm){
   return '<article class="nov-item"><div class="mudo peq">'+dt(n.em)+emps+
       (adm ? ' · '+(n.emails ? 'por e-mail para '+n.emails+' pessoa'+(n.emails > 1 ? 's' : '') : 'sem e-mail')+
         ' · <a href="#" class="novExc" data-id="'+n.id+'">Excluir</a>' : '')+'</div>'+
-    '<h4>'+esc(n.titulo)+'</h4><div class="nov-txt">'+esc(n.texto)+'</div></article>';
+    '<h4>'+esc(n.titulo)+'</h4><div class="nov-txt">'+esc(n.texto)+'</div>'+
+    (n.imagens ? '<div class="nov-imgs">'+Array.apply(null, Array(+n.imagens)).map(function(_, i){
+      var u = API+'?action=baixar&tipo=novidade&id='+n.id+'&i='+i;
+      return '<a href="'+u+'" target="_blank" rel="noopener" title="Abrir a imagem em tamanho real"><img src="'+u+'" alt="Imagem '+(i+1)+' da novidade" loading="lazy"></a>'; }).join('')+'</div>' : '')+
+    '</article>';
 }
 /* Aba Novidades: tudo o que mudou no SGI, separado por módulo. */
 function telaNovidades(){
@@ -1888,13 +1899,39 @@ function novidadeNova(M){
     (emps.length > 1 ? '<div class="campo"><span>Para quem</span><div class="chips">'+emps.map(function(e){
       return '<label class="chip"><input type="checkbox" class="nvEmp" value="'+e.id+'"> '+esc(e.sigla || e.nome)+'</label>'; }).join('')+'</div>'+
       '<p class="mudo peq" style="margin:4px 0 0">Nenhuma marcada: vai para todas as empresas.</p></div>' : '')+
+    '<div class="campo"><span style="display:block;margin-bottom:6px">Imagens (prints) · até 4</span><label class="btn sm" style="width:auto">'+IC('plus')+' Escolher imagens<input type="file" id="nvImg" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden></label>'+
+      '<p class="mudo peq" style="margin:4px 0 0">Também dá para colar um print aqui com Ctrl+V. As imagens aparecem no SGI e vão dentro do e-mail.</p><div class="nv-prev" id="nvPrev"></div></div>'+
     '<label class="chip" style="margin-top:8px"><input type="checkbox" id="nvMail" checked> Mandar também por e-mail</label>'+
     '<p class="mudo peq" style="margin:4px 0 0">O e-mail sai pela caixa de novidades, aos poucos, para quem confirmou o e-mail no SGI e tem acesso ao módulo.</p>',
     [{t:'Cancelar', fn:fecharModal}, {t:'Publicar', cls:'pri', fn:function(b){
-      executar(b, api('novidade_salvar', {modulo:$('nvMod').value, titulo:val('nvTit'), texto:$('nvTxt').value.trim(), email:$('nvMail').checked ? 1 : 0,
-        empresas:Array.prototype.filter.call(document.querySelectorAll('.nvEmp'), function(x){ return x.checked; }).map(function(x){ return +x.value; })}),
+      var fd = new FormData();
+      fd.append('modulo', $('nvMod').value); fd.append('titulo', val('nvTit')); fd.append('texto', $('nvTxt').value.trim());
+      fd.append('email', $('nvMail').checked ? '1' : '0');
+      fd.append('empresas', JSON.stringify(Array.prototype.filter.call(document.querySelectorAll('.nvEmp'), function(x){ return x.checked; }).map(function(x){ return +x.value; })));
+      imgs.forEach(function(f, i){ fd.append('imagens[]', f, f.name || ('print-'+(i+1)+'.png')); });
+      executar(b, api('novidade_salvar', fd),
         function(r){ fecharModal(); avisar(r.emails ? 'Novidade publicada. '+r.emails+' e-mail'+(r.emails > 1 ? 's' : '')+' na fila de envio.' : 'Novidade publicada.'); irPara('novidades'); });
     }}]);
+  /* Imagens: escolher arquivos ou colar o print (Ctrl+V). */
+  var imgs = [];
+  var desenhar = function(){
+    $('nvPrev').innerHTML = imgs.map(function(f, i){ return '<div><img alt="" src="'+URL.createObjectURL(f)+'"><button type="button" data-i="'+i+'" aria-label="Tirar imagem">×</button></div>'; }).join('');
+    Array.prototype.forEach.call($('nvPrev').querySelectorAll('button'), function(bt){ bt.onclick = function(){ imgs.splice(+bt.getAttribute('data-i'), 1); desenhar(); }; });
+  };
+  var juntar = function(lista){
+    Array.prototype.forEach.call(lista, function(f){
+      if(!/^image\/(png|jpeg|webp|gif)$/.test(f.type)) return avisar('Use imagem PNG, JPG, WEBP ou GIF.', true);
+      if(f.size > 5 * 1024 * 1024) return avisar('Imagem acima de 5 MB.', true);
+      if(imgs.length >= 4) return avisar('No máximo 4 imagens por novidade.', true);
+      imgs.push(f);
+    });
+    desenhar();
+  };
+  $('nvImg').onchange = function(){ juntar(this.files); this.value = ''; };
+  $('modalC').onpaste = function(e){
+    var it = (e.clipboardData && e.clipboardData.files) || [];
+    if(it.length){ e.preventDefault(); juntar(it); }
+  };
 }
 /* Ao entrar: mostra uma vez as novidades que a pessoa ainda não viu (até 3). */
 function novidadesChecar(){

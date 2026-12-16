@@ -1430,6 +1430,33 @@ confere('novidade sem e-mail não entra na fila', $nvS['emails'] === 0);
 confere('só o administrador exclui', erro(2, 'novidade_excluir', array('id'=>$nvS['id'])) !== null);
 api(1, 'novidade_excluir', array('id'=>$nvS['id']));
 confere('novidade excluída some', !$db->valor("SELECT 1 FROM sgi_novidades WHERE id=?", array($nvS['id'])));
+/* Novidade com imagens (prints) */
+$png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+$img = function($nome, $bin) use ($png){ $t = tempnam(sys_get_temp_dir(), 'sgi'); file_put_contents($t, $bin); return array('name'=>$nome, 'tmp_name'=>$t, 'size'=>strlen($bin), 'error'=>0); };
+$varias = function($l){ $f = array('name'=>array(), 'tmp_name'=>array(), 'size'=>array(), 'error'=>array());
+  foreach($l as $x) foreach($x as $k=>$v) $f[$k][] = $v; return array('imagens'=>$f); };
+confere('imagem falsa é recusada', erro(1, 'novidade_salvar', array('titulo'=>'Com print', 'texto'=>'x'), $varias(array($img('print.png', 'não é imagem')))) !== null);
+confere('tipo que não é imagem é recusado', erro(1, 'novidade_salvar', array('titulo'=>'Com print', 'texto'=>'x'), $varias(array($img('a.pdf', '%PDF-1.4')))) !== null);
+confere('no máximo 4 imagens', erro(1, 'novidade_salvar', array('titulo'=>'Com print', 'texto'=>'x'),
+  $varias(array($img('1.png', $png), $img('2.png', $png), $img('3.png', $png), $img('4.png', $png), $img('5.png', $png)))) !== null);
+$db->q("UPDATE sgi_usuarios SET email_ok=? WHERE id=3", array(sgi_agora())); $db->q("DELETE FROM sgi_email_fila");
+$nvI = api(1, 'novidade_salvar', array('titulo'=>'Etapas verdes', 'texto'=>'Veja o print', 'email'=>'1', 'empresas'=>'[]'),
+  $varias(array($img('etapas.png', $png), $img('visor.png', $png))));
+$lI = array_values(array_filter(api(3, 'novidades_lista')['novidades'], function($n) use ($nvI){ return $n['id'] === $nvI['id']; }))[0];
+confere('novidade guarda as imagens e a lista diz quantas', $lI['imagens'] === 2);
+$_GET['i'] = 1; $fI = sgi_arquivo_permitido($db, 3, 'novidade', $nvI['id']);
+confere('quem vê a novidade abre a imagem', $fI['nome_original'] === 'visor.png' && $fI['mime'] === 'image/png' && is_file(SGI_PASTA.'/'.$fI['arquivo']));
+$_GET['i'] = 7;
+confere('imagem que não existe dá erro', (function() use ($db, $nvI){ try { sgi_arquivo_permitido($db, 3, 'novidade', $nvI['id']); return false; } catch(SgiErro $e){ return true; } })());
+unset($_GET['i']);
+$fI3 = $db->linha("SELECT html, anexos FROM sgi_email_fila WHERE para='tres@x.com' AND canal='novidades'");
+$anI = json_decode($fI3['anexos'], true);
+confere('e-mail da novidade leva os prints embutidos', substr_count($fI3['html'], 'src="cid:nov'.$nvI['id'].'img') === 2 && count($anI) === 2
+  && $anI[0]['cid'] === 'nov'.$nvI['id'].'img0' && $anI[1]['nome'] === 'visor.png');
+$arqI = $fI['arquivo'];
+api(1, 'novidade_excluir', array('id'=>$nvI['id']));
+confere('excluir a novidade apaga as imagens', !is_file(SGI_PASTA.'/'.$arqI));
+$db->q("DELETE FROM sgi_email_fila");
 putenv('SGI_SMTP_SENHA=a'); putenv('SGI_SMTP2_USUARIO=novidades@x.com'); putenv('SGI_SMTP2_SENHA=b');
 confere('novidades saem primeiro pela caixa de novidades', sgi_smtps('novidades')[0]['usuario'] === 'novidades@x.com' && sgi_smtps()[1]['usuario'] === 'novidades@x.com');
 putenv('SGI_SMTP_SENHA'); putenv('SGI_SMTP2_USUARIO'); putenv('SGI_SMTP2_SENHA');
