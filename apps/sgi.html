@@ -365,8 +365,17 @@ html[data-tema="escuro"] .nv-baixo,html[data-tema="escuro"] .nv-medio,html[data-
 .passo.agora{display:block;border-top:0}  /* a regra .agora (barra de ações) não vale aqui: fazia um risco acima da fase atual */
 /* Ocorrência por fase: aberta, mostra só o que se faz agora; "Ver tudo" abre o resto. */
 .oc-foco .oc-mais{display:none}
-.oc-agora{display:flex;gap:10px;align-items:flex-start;margin:0 0 14px;padding:12px 14px;border-radius:10px;background:var(--info-bg);color:var(--txt);font-size:13.5px;line-height:1.5}
-.oc-agora b{display:block;font-size:14px;color:var(--azul)}
+.oc-agora{margin:0 0 14px;padding:12px 14px;border-radius:10px;background:var(--info-bg);color:var(--txt);font-size:13.5px;line-height:1.5}
+.oc-agora-t{display:flex;gap:8px;align-items:center}
+.oc-agora b{font-size:14px;color:var(--azul)}
+.oc-agora-d{margin-left:26px}
+/* Com o próximo passo: tudo no centro e o botão grande. */
+.oc-agora.tem-cta{text-align:center;padding:20px 18px 22px;border:1px solid color-mix(in srgb, var(--azul) 22%, transparent)}
+.oc-agora.tem-cta .oc-agora-t{justify-content:center}
+.oc-agora.tem-cta b{font-size:16px}
+.oc-agora.tem-cta .oc-agora-d{margin:4px auto 0;max-width:560px;color:var(--txt2)}
+.oc-cta{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px}
+.oc-cta-bt{font-size:15px;padding:11px 26px;border-radius:10px;box-shadow:0 4px 14px color-mix(in srgb, var(--azul) 28%, transparent)}
 html[data-tema="escuro"] .oc-agora b{color:var(--info)}
 .oc-sobre{margin:0 0 14px;padding:12px 14px;border:1px solid var(--borda);border-radius:10px;background:var(--sup);font-size:13px;line-height:1.5}
 .oc-sobre .mudo{font-size:12px}
@@ -2639,7 +2648,7 @@ function desenharOc(r){
       return '<div class="passo'+(i < iAt || o.status === 'encerrada' ? ' feito' : (i === iAt ? ' agora' : ''))+'">'+esc(rot)+'</div>'; }).join('')+'</div>';
 
   /* Botões de fase */
-  var bt = '';
+  var bt = '', btPri = '';
   r.transicoes.forEach(function(p){
     if(!membro) return;
     if((p === 'cancelada' || fechada) && !gestor) return;
@@ -2647,13 +2656,18 @@ function desenharOc(r){
     var rot = {analise:'Iniciar análise de causa', acao:(nc ? (o.status === 'verificacao' ? 'Voltar ao plano' : (o.status === 'analise' ? 'Aprovar causa e montar plano' : 'Voltar ao plano')) : (o.status === 'aberta' ? 'Iniciar tratamento' : 'Reabrir tratamento')),
       verificacao:'Enviar para verificação de eficácia', encerrada:(nc ? 'Verificar eficácia' : 'Encerrar'), cancelada:'Cancelar', aberta:(fechada ? 'Reabrir' : 'Voltar para aberta')}[p];
     if(nc && p === 'analise' && o.status !== 'aberta') rot = fechada ? 'Reabrir (nova análise)' : 'Voltar para análise';
-    bt += '<button class="btn '+(p === 'cancelada' ? 'perigo' : (['aberta','analise'].indexOf(p) >= 0 && iAt > passos.indexOf(p) ? '' : 'pri'))+' sm" data-para="'+p+'">'+esc(rot)+'</button>';
+    var cls = p === 'cancelada' ? 'perigo' : (['aberta','analise'].indexOf(p) >= 0 && iAt > passos.indexOf(p) ? '' : 'pri');
+    /* O passo para frente vai para o centro do quadro "Agora", em destaque. */
+    /* Com ação pendente ainda não dá para mandar à verificação: fica sem destaque. */
+    if(cls === 'pri' && agora && !(p === 'verificacao' && pend)) btPri += '<button class="btn pri oc-cta-bt" data-para="'+p+'">'+esc(rot)+' &rarr;</button>';
+    else bt += '<button class="btn '+cls+' sm" data-para="'+p+'">'+esc(rot)+'</button>';
   });
   if(membro && !nc && !r.ligadas.some(function(x){ return x.numero.indexOf('RNC') === 0; })) bt += '<button class="btn sm" id="btGerarNc">Gerar RNC a partir desta</button>';
   if(r.pode_editar && !fechada) bt += '<button class="btn sm" id="btEditarOc">Editar dados</button>';
   bt += '<button class="btn sm" onclick="window.print()">Imprimir</button>';
   h += '<div class="botoes" style="margin-bottom:16px">'+bt+'</div>';
-  if(agora) h += '<div class="oc-agora">'+IC('flag')+'<div><b>Agora: '+esc(agora[0])+'</b>'+esc(agora[1])+'</div></div>';
+  if(agora) h += '<div class="oc-agora'+(btPri ? ' tem-cta' : '')+'"><div class="oc-agora-t">'+IC('flag')+'<b>Agora: '+esc(agora[0])+'</b></div>'+
+    '<div class="oc-agora-d">'+esc(agora[1])+'</div>'+(btPri ? '<div class="oc-cta">'+btPri+'</div>' : '')+'</div>';
   if(foco.indexOf('registro') < 0)
     h += '<div class="oc-sobre oc-so-foco"><div class="mudo">Sobre esta ocorrência</div>'+esc(o.descricao || o.titulo)+
       '<div class="mudo" style="margin-top:4px">'+[o.responsavel ? 'Responsável: '+esc(o.responsavel) : '', o.prazo ? 'Prazo: '+dt(o.prazo)+(vencido(o.prazo) && !fechada ? ' (vencido)' : '') : '']

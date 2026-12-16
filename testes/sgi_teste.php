@@ -1494,6 +1494,9 @@ confere('só um rascunho de 16/12 (o da versão nova)', (int)$db->valor("SELECT 
 confere('novidade de 16/12 entra como rascunho com os 4 prints, citados no texto', $rasc && count(sgi_novidade_imagens($rasc)) === 4
   && strpos($rasc['texto'], '[imagem 4]') !== false
   && is_file(SGI_PASTA.'/'.sgi_novidade_imagens($rasc)[0]['arquivo']));
+$rNc = $db->linha("SELECT * FROM sgi_novidades WHERE status='rascunho' AND modulo='nc'");
+confere('rascunho da novidade de Não conformidades, com os 3 prints', $rNc && count(sgi_novidade_imagens($rNc)) === 3
+  && strpos($rNc['texto'], '[imagem 3]') !== false && strpos($rNc['titulo'], 'Não conformidades') === 0);
 $ve = function($uid, $id){ return (bool)array_filter(api($uid, 'novidades_lista')['novidades'], function($n) use ($id){ return $n['id'] === (int)$id; }); };
 confere('rascunho: só o administrador vê', $ve(1, $rasc['id']) && !$ve(3, $rasc['id']));
 $_GET['i'] = 0;

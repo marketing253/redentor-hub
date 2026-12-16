@@ -36,7 +36,7 @@ date_default_timezone_set('America/Sao_Paulo');
    (testes/sgi_teste.php).
    ============================================================ */
 
-define('SGI_SCHEMA', 30);
+define('SGI_SCHEMA', 31);
 /* Senha de primeiro acesso (e de quando o gestor reseta). Quem entra com
    ela é obrigado a criar a própria senha antes de continuar. */
 define('SGI_SENHA_INICIAL', '12345678');
@@ -588,6 +588,12 @@ function sgi_estrutura(SgiDb $db){
       if(!$publicada) sgi_novidade_rascunho_20261216($db);
     }
     $db->q("INSERT INTO sgi_config (chave, valor) VALUES ('novidade_rascunho_20261216b', '1')");
+  }
+  /* Esquema 31: rascunho da novidade de Não conformidades (fase atual,
+     5 porquês e e-mail das ações), com os prints. */
+  if($db->valor("SELECT valor FROM sgi_config WHERE chave='novidade_rascunho_20261216nc'") === null){
+    if(!sgi_cliente()) sgi_novidade_rascunho_nc_20261216($db);
+    $db->q("INSERT INTO sgi_config (chave, valor) VALUES ('novidade_rascunho_20261216nc', '1')");
   }
   /* Convites da Agenda só para reuniões marcadas daqui para frente
      (não sai e-mail das reuniões que já existiam). */
@@ -3528,6 +3534,48 @@ Os avisos por e-mail só chegam para quem confirmou o e-mail no SGI. Quem não r
 TXT;
   $db->inserir('sgi_novidades', array('titulo'=>'Documentos: avisos por e-mail, leitura completa e etapas mais claras', 'texto'=>$texto,
     'modulo'=>'geral', 'empresas'=>null, 'por'=>null, 'em'=>sgi_agora(), 'emails'=>0,
+    'imagens'=>$imgs ? json_encode($imgs, JSON_UNESCAPED_UNICODE) : null, 'status'=>'rascunho'));
+}
+/* Copia os prints de img/novidades para a pasta do SGI: [{arquivo, nome, mime}]. */
+function sgi_novidade_copiar_prints($lista){
+  $imgs = array();
+  foreach($lista as $orig=>$nome){
+    $de = __DIR__.'/img/novidades/'.$orig;
+    if(!is_file($de)) continue;
+    $g = bin2hex(random_bytes(16)).'.png';
+    if(@copy($de, sgi_pasta().'/'.$g)) $imgs[] = array('arquivo'=>$g, 'nome'=>$nome, 'mime'=>'image/png');
+  }
+  return $imgs;
+}
+function sgi_novidade_rascunho_nc_20261216(SgiDb $db){
+  $imgs = sgi_novidade_copiar_prints(array('2026-12-16-nc-1-fase-atual.png'=>'Só a fase atual.png',
+    '2026-12-16-nc-2-porques.png'=>'5 porquês e causa raiz.png', '2026-12-16-nc-3-email.png'=>'Aviso da ação por e-mail.png'));
+  $texto = <<<'TXT'
+O módulo de Não conformidades ficou mais simples de usar e passou a avisar por e-mail quem tem ação para fazer.
+
+SÓ A FASE ATUAL NA TELA
+• Ao abrir uma não conformidade aparecem a linha do tempo, os botões da fase e a faixa "Agora", que diz o que fazer naquele momento.
+• Logo abaixo vem um resumo da ocorrência e só o quadro da fase atual: o registro (aberta), a análise de causa (em análise), o plano de ação (em ação e na verificação de eficácia) ou o resultado da verificação (encerrada).
+• O botão do próximo passo (por exemplo, "Iniciar análise de causa") fica no centro, em destaque.
+• O botão "Ver todos os detalhes", no alto da tela, mostra tudo: registro, análise, plano, anexos e histórico.
+[imagem 1]
+
+5 PORQUÊS, UM DE CADA VEZ
+• A análise começa com o 1º por quê. Depois de responder, o botão "+ Perguntar de novo: por quê?" (ou a tecla Enter) abre o próximo, até 5.
+• Na causa raiz, cada resposta aparece como opção: basta tocar na que é a causa. Também dá para digitar outra.
+[imagem 2]
+
+AVISO DAS AÇÕES POR E-MAIL
+• Quem recebe uma ação (responsável ou corresponsável) agora recebe um e-mail, com o número da não conformidade no assunto.
+• O responsável pela não conformidade e o gestor que precisa verificar a eficácia também são avisados.
+• Sai um novo e-mail quando o prazo está perto de vencer e outro quando vence.
+[imagem 3]
+
+IMPORTANTE
+Os avisos por e-mail só chegam para quem confirmou o e-mail no SGI. Quem não recebe os avisos deve procurar o administrador do SGI para conferir o cadastro.
+TXT;
+  $db->inserir('sgi_novidades', array('titulo'=>'Não conformidades: tela por fase, 5 porquês mais simples e aviso das ações por e-mail', 'texto'=>$texto,
+    'modulo'=>'nc', 'empresas'=>null, 'por'=>null, 'em'=>sgi_agora(), 'emails'=>0,
     'imagens'=>$imgs ? json_encode($imgs, JSON_UNESCAPED_UNICODE) : null, 'status'=>'rascunho'));
 }
 function sgi_novidade_modulos(){ return array('geral'=>'Geral') + sgi_modulos_lista(); }
