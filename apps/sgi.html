@@ -392,6 +392,16 @@ html[data-tema="escuro"] .passo.agora::before{background:var(--info);border-colo
 .vis-plan .abas{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
 .vis-plan .tab-wrap{background:var(--sup)}
 .vis-plan td{white-space:nowrap}
+.vis-pdf{display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px}
+.vis-pdf canvas{display:block;background:#fff;box-shadow:0 1px 3px rgba(17,24,39,.15);max-width:100%;height:auto}
+.vis-fim{height:1px}
+/* Leitura obrigatória: o botão de concordar, aprovar ou dar ciência só
+   libera quando a pessoa rola o documento até o fim. */
+.leitura{display:flex;gap:8px;align-items:flex-start;background:var(--sup2);border-radius:10px;padding:10px 12px;font-size:13px;color:var(--txt2);line-height:1.45}
+.leitura svg{width:16px;height:16px;flex:none;margin-top:1px}
+.leitura.ok{background:var(--ok-bg);color:var(--ok);font-weight:500}
+.leitura label{display:flex;gap:6px;align-items:center;margin-top:6px;color:var(--txt);cursor:pointer}
+.btn.trava{opacity:.45;cursor:not-allowed}
 .vis-vazio{display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;height:100%;padding:32px;text-align:center;color:var(--txt2)}
 .vis-lado{border-left:1px solid var(--borda);background:var(--sup);overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:20px}
 .vis-lado h4{font-size:12px;font-weight:500;color:var(--txt3);margin:0 0 8px}
@@ -3018,7 +3028,7 @@ function desenharDoc(r){
       '<div class="botoes"><button class="btn pri" data-visor="'+vig.id+'">'+IC('eye')+' Visualizar</button>'+
       (pd.imprimir ? '<a class="btn" target="_blank" rel="noopener" href="'+API+'?action=baixar&tipo=versao&imprimir=1&id='+vig.id+'">Imprimir</a>' : '')+
       (pd.baixar ? '<a class="btn" href="'+API+'?action=baixar&tipo=versao&baixar=1&id='+vig.id+'">Baixar</a>' : '')+
-      (+d.exige_ciencia ? (r.li ? '<span class="selo s-vigente" style="align-self:center">✓ Você deu ciência</span>' : '<button class="btn ok" id="btCiencia">Li e estou ciente</button>') : '')+'</div>'+
+      (+d.exige_ciencia ? (r.li ? '<span class="selo s-vigente" style="align-self:center">✓ Você deu ciência</span>' : '<button class="btn ok" id="btCiencia">Ler e dar ciência</button>') : '')+'</div>'+
       '<div class="mudo peq" style="margin-top:8px">'+esc(vig.nome_original)+' · '+kb(vig.bytes)+' · aprovada por '+esc(vig.decidido_por_nome || '—')+' em '+dth(vig.decidido_em)+'</div></div>';
   } else if(d.status !== 'obsoleto' && !fx.versao_pendente){
     h += '<div class="cartao"><div class="mudo">Ainda não há versão aprovada deste documento.</div></div>';
@@ -3076,13 +3086,15 @@ function desenharDoc(r){
       [{t:'Voltar', fn:fecharModal}, {t:'Recolher', cls:'perigo', fn:function(b){
         executar(b, api('doc_versao_recolher', {id:fx.versao_pendente}), function(){ fecharModal(); avisar('Revisão recolhida.'); abrirDoc(d.id); if(S.aba === 'documentos') carregarDocs(); }); }}]);
   };
-  if($('btCiencia')) $('btCiencia').onclick = function(){ executar(this, api('doc_ciencia', {id:d.id}), function(){ avisar('Ciência registrada.'); abrirDoc(d.id); if(S.aba === 'documentos') carregarDocs(); }); };
+  /* Ciência só depois de ler: abre o documento; o botão libera no fim. */
+  if($('btCiencia')) $('btCiencia').onclick = function(){ verDoc(d.id); };
   if($('btEditDoc')) $('btEditDoc').onclick = function(){ formDoc(d); };
   if($('btVersao')) $('btVersao').onclick = function(){ formVersao(d); };
   if($('btElaborar')) $('btElaborar').onclick = function(){ formVersao(d); };
   Array.prototype.forEach.call($('gavCorpo').querySelectorAll('[data-cons]'), function(b){
     b.onclick = function(){
       var aceitar = b.getAttribute('data-cons') === '1';
+      if(aceitar){ verDoc(d.id); return; }   /* concordar só depois de ler, no visor */
       modal(aceitar ? 'De acordo com a revisão' : 'Devolver para ajuste',
         '<p class="mudo" style="margin-top:0">'+(aceitar ? 'Quando todos os consensadores concordarem, a revisão segue para a aprovação.' : 'A revisão volta para o elaborador ajustar e enviar de novo.')+'</p>'+
         '<label class="campo"><span>'+(aceitar ? 'Comentário (opcional)' : 'O que precisa mudar')+'</span><textarea id="consTxt"></textarea></label>',
@@ -3101,6 +3113,7 @@ function desenharDoc(r){
   Array.prototype.forEach.call($('gavCorpo').querySelectorAll('[data-dec]'), function(b){
     b.onclick = function(){
       var aprovar = b.getAttribute('data-dec') === '1', vid = b.getAttribute('data-id');
+      if(aprovar){ abrirVisorVersao(d.id, vid); return; }   /* aprovar só depois de ler, no visor */
       modal(aprovar ? 'Aprovar revisão' : 'Devolver revisão',
         (aprovar ? '<p class="mudo" style="margin-top:0">Ao aprovar, esta revisão passa a ser a vigente e a anterior fica como substituída.</p>' : '')+
         '<label class="campo"><span>'+(aprovar ? 'Parecer (opcional)' : 'O que precisa mudar')+'</span><textarea id="decPar"></textarea></label>',
@@ -3174,8 +3187,12 @@ function verDoc(id){
     abrirVisor(r, vid);
   }).catch(falha);
 }
+function abrirVisorVersao(docId, vid){
+  api('doc_detalhe', {id:docId}).then(function(r){ abrirVisor(r, +vid); }).catch(falha);
+}
 function fecharVisor(){
   /* o arquivo só é tirado depois que o visor terminou de sair */
+  if(visAtual && visAtual.obs) visAtual.obs.disconnect();
   $('visor').classList.remove('on'); document.body.style.overflow = '';
   clearTimeout(fecharVisor.t); fecharVisor.t = setTimeout(function(){ if(!$('visor').classList.contains('on')) $('visArq').innerHTML = ''; }, 260);
   var voltar = visAtual && visAtual.foco; visAtual = null;
@@ -3231,6 +3248,7 @@ function abrirVisor(r, vid){
       abrirDoc(d.id); if(S.aba === 'documentos') carregarDocs(); else if(S.aba === 'painel' || /_inicio$/.test(S.aba)) recarregar();
     });
   };
+  leituraIni();
   if($('visSim')) $('visSim').onclick = function(){ decidir(true, this); };
   if($('visNao')) $('visNao').onclick = function(){ decidir(false, this); };
   if($('visLi')) $('visLi').onclick = function(){
@@ -3248,9 +3266,14 @@ function mostrarArquivo(v, pd){
   var semPrevia = function(msg){
     alvo.innerHTML = '<div class="vis-vazio">'+IC('file')+'<div><b>'+esc(nome)+'</b><div class="peq">'+esc(msg)+'</div></div>'+
       (pd.baixar ? '<a class="btn pri" href="'+urlVersao(v.id, '&baixar=1')+'">Baixar e abrir</a>' : '<div class="peq">Seu acesso a este documento não inclui baixar.</div>')+'</div>';
+    leituraManual('Este arquivo não abre na tela. Baixe, leia e confirme aqui.');
   };
-  if(ext === 'pdf'){ alvo.innerHTML = '<iframe title="'+esc(nome)+'" src="'+urlVersao(v.id)+'#view=FitH"></iframe>'; return; }
-  if(/^(png|jpe?g|webp|gif)$/.test(ext)){ alvo.innerHTML = '<div class="img"><img alt="'+esc(nome)+'" src="'+urlVersao(v.id)+'"></div>'; return; }
+  if(ext === 'pdf'){ mostrarPdf(alvo, urlVersao(v.id), nome); return; }
+  if(/^(png|jpe?g|webp|gif)$/.test(ext)){
+    alvo.innerHTML = '<div class="img"><img alt="'+esc(nome)+'" src="'+urlVersao(v.id)+'"></div>';
+    var im = alvo.querySelector('img'); im.onload = im.onerror = function(){ leituraFim(alvo); };
+    return;
+  }
   /* Word antigo, PowerPoint…: o servidor entrega convertido em PDF. */
   if(v.pdf){
     alvo.innerHTML = '<div class="vis-vazio">Preparando '+esc(nome)+' para mostrar na tela…</div>';
@@ -3262,7 +3285,7 @@ function mostrarArquivo(v, pd){
       if(!visAtual || visAtual.versao !== cv) return;
       if(SINO.pdfUrl) URL.revokeObjectURL(SINO.pdfUrl);
       SINO.pdfUrl = URL.createObjectURL(new Blob([b], {type:'application/pdf'}));
-      alvo.innerHTML = '<iframe title="'+esc(nome)+'" src="'+SINO.pdfUrl+'#view=FitH"></iframe>';
+      mostrarPdf(alvo, SINO.pdfUrl, nome);
     }).catch(function(e){ if(visAtual && visAtual.versao === cv) semPrevia(e.message); });
     return;
   }
@@ -3280,8 +3303,9 @@ function mostrarArquivo(v, pd){
       if(!visAtual || visAtual.versao !== corrente) return;
       alvo.innerHTML = '<article class="vis-folha" id="visFolha"></article>';
       $('visFolha').innerHTML = limparHtml(out.value || '<p>(documento vazio)</p>');
+      leituraFim(alvo);
     });
-    if(ext === 'txt'){ alvo.innerHTML = '<article class="vis-folha"><pre></pre></article>'; alvo.querySelector('pre').textContent = new TextDecoder('utf-8').decode(buf); return; }
+    if(ext === 'txt'){ alvo.innerHTML = '<article class="vis-folha"><pre></pre></article>'; alvo.querySelector('pre').textContent = new TextDecoder('utf-8').decode(buf); leituraFim(alvo); return; }
     return impCarregarLeitor().then(function(){
       if(!visAtual || visAtual.versao !== corrente) return;
       var wb = XLSX.read(buf, {type:'array'}), abas = wb.SheetNames;
@@ -3290,10 +3314,79 @@ function mostrarArquivo(v, pd){
         alvo.innerHTML = '<div class="vis-plan">'+(abas.length > 1 ? '<div class="abas">'+abas.map(function(a){ return '<button class="chip'+(a === nomeAba ? ' on' : '')+'" data-aba="'+esc(a)+'">'+esc(a)+'</button>'; }).join('')+'</div>' : '')+
           '<div class="tab-wrap"><table><tbody>'+linhas.map(function(l){ return '<tr>'+l.map(function(c){ return '<td>'+esc(c)+'</td>'; }).join('')+'</tr>'; }).join('')+'</tbody></table></div></div>';
         Array.prototype.forEach.call(alvo.querySelectorAll('[data-aba]'), function(b){ b.onclick = function(){ desenha(b.getAttribute('data-aba')); }; });
+        leituraFim(alvo);
       };
       desenha(abas[0]);
     });
   }).catch(function(e){ semPrevia(e.message || 'Não consegui abrir o arquivo.'); });
+}
+/* PDF desenhado página por página (pdf.js), dentro da tela: assim dá para
+   saber quando a pessoa chegou à última página. Se o leitor não carregar,
+   volta ao visualizador do navegador e a leitura é confirmada à mão. */
+var PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+function mostrarPdf(alvo, url, nome){
+  var cv = visAtual && visAtual.versao;
+  var vale = function(){ return visAtual && visAtual.versao === cv; };
+  alvo.innerHTML = '<div class="vis-vazio">Abrindo '+esc(nome)+'…</div>';
+  carregarLib('pdfjsLib', PDFJS+'pdf.min.js').then(function(){
+    pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS+'pdf.worker.min.js';
+    return pdfjsLib.getDocument({url:url}).promise;
+  }).then(function(pdf){
+    if(!vale()) return;
+    alvo.innerHTML = '<div class="vis-pdf"></div>';
+    var cx = alvo.firstChild, larg = Math.max(280, Math.min(alvo.clientWidth - 32, 1000)), dpr = Math.min(window.devicePixelRatio || 1, 2), i = 0;
+    var proxima = function(){
+      if(!vale()) return;
+      if(++i > pdf.numPages){ leituraFim(alvo); return; }
+      return pdf.getPage(i).then(function(pg){
+        var base = pg.getViewport({scale:1}), k = larg / base.width, vp = pg.getViewport({scale:k * dpr});
+        var c = document.createElement('canvas'); c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+        c.style.width = Math.round(base.width * k)+'px'; c.setAttribute('aria-label', 'Página '+i+' de '+pdf.numPages);
+        cx.appendChild(c);
+        return pg.render({canvasContext:c.getContext('2d'), viewport:vp}).promise;
+      }).then(proxima);
+    };
+    return proxima();
+  }).catch(function(){
+    if(!vale()) return;
+    alvo.innerHTML = '<iframe title="'+esc(nome)+'" src="'+url+'#view=FitH"></iframe>';
+    leituraManual('Leia o documento inteiro e confirme aqui.');
+  });
+}
+/* Trava os botões de concordar/aprovar/dar ciência até o fim da leitura. */
+function leituraIni(){
+  if(visAtual && visAtual.obs) visAtual.obs.disconnect();
+  var bts = [$('visSim'), $('visLi')].filter(Boolean);
+  visAtual.leu = !bts.length;
+  if(!bts.length) return;
+  bts.forEach(function(b){ b.disabled = true; b.classList.add('trava'); b.title = 'Role o documento até o fim para liberar'; });
+  var aviso = document.createElement('div'); aviso.className = 'bloco';
+  aviso.innerHTML = '<div class="leitura" id="visLeitura">'+IC('eye')+'<div>Role o documento até o fim para liberar <b>'+esc(bts[0].textContent)+'</b>.</div></div>';
+  $('visLado').insertBefore(aviso, $('visLado').firstChild);
+}
+function leituraLiberar(msg){
+  if(!visAtual || visAtual.leu) return;
+  visAtual.leu = true;
+  if(visAtual.obs) visAtual.obs.disconnect();
+  [$('visSim'), $('visLi')].filter(Boolean).forEach(function(b){ b.disabled = false; b.classList.remove('trava'); b.title = ''; });
+  var l = $('visLeitura'); if(l){ l.className = 'leitura ok'; l.innerHTML = IC('check')+'<div>'+esc(msg || 'Você leu o documento até o fim.')+'</div>'; }
+}
+/* Marca o fim do conteúdo; quando ele aparece na tela, libera. */
+function leituraFim(alvo){
+  if(!visAtual || visAtual.leu) return;
+  var fim = document.createElement('div'); fim.className = 'vis-fim'; fim.setAttribute('aria-hidden', 'true'); alvo.appendChild(fim);
+  if(!('IntersectionObserver' in window)){ leituraLiberar(); return; }
+  if(visAtual.obs) visAtual.obs.disconnect();
+  visAtual.obs = new IntersectionObserver(function(es){ if(es.some(function(e){ return e.isIntersecting; })) leituraLiberar(); });
+  visAtual.obs.observe(fim);
+}
+/* Quando não dá para saber a rolagem (arquivo que só baixa), a pessoa
+   confirma que leu tudo. */
+function leituraManual(txt){
+  if(!visAtual || visAtual.leu) return;
+  var l = $('visLeitura'); if(!l) return;
+  l.innerHTML = IC('eye')+'<div>'+esc(txt)+'<label><input type="checkbox" id="visLiTudo"> Li o documento inteiro</label></div>';
+  $('visLiTudo').onchange = function(){ if(this.checked) leituraLiberar('Leitura confirmada.'); };
 }
 function carregarLib(global, src){
   if(window[global]) return Promise.resolve();
