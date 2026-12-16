@@ -262,7 +262,12 @@ html[data-tema="escuro"] .parada.gargalo b{color:var(--info)}
 .etapas{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:relative;margin:4px 0 12px}
 .etapas::before{content:'';position:absolute;left:10%;right:10%;top:8px;height:4px;background:var(--sup2);border-radius:2px}
 .etapas .parada i{margin:0 auto 8px}
-.etapas .parada.feita i{background:var(--txt3);border-color:var(--txt3)}
+/* Etapa concluída: bolinha verde com check e a linha verde até onde o
+   processo está (a largura vem do --prog, posto na tela). */
+.etapas::after{content:'';position:absolute;left:10%;top:8px;height:4px;width:var(--prog,0);background:var(--ok);border-radius:2px;transform-origin:left center}
+.etapas .parada.feita i{width:22px;height:22px;margin:-3px auto 5px;background:var(--ok);border-color:var(--ok)}
+.etapas .parada.feita i::after{content:'';position:absolute;left:5.5px;top:2.5px;width:5px;height:9px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+.etapas .parada.feita span{color:var(--ok);font-weight:500}
 .etapas .parada.atual i{border-color:var(--azul);background:var(--azul);box-shadow:0 0 0 4px var(--info-bg)}
 .etapas .parada.atual span{color:var(--txt);font-weight:500}
 .etapas .parada small{display:block;font-size:12px;color:var(--txt3);margin-top:2px;padding:0 4px;overflow-wrap:anywhere}
@@ -1092,6 +1097,10 @@ tbody tr{transition:background-color .15s var(--ease)}
 .etapas .parada{animation:sgiSobe .35s cubic-bezier(.2,.7,.2,1) both}
 .etapas .parada:nth-child(2){animation-delay:.07s}.etapas .parada:nth-child(3){animation-delay:.14s}.etapas .parada:nth-child(4){animation-delay:.21s}.etapas .parada:nth-child(5){animation-delay:.28s}
 .etapas .parada.atual i{animation:sgiPulso 2.6s .8s ease-out infinite}
+.etapas::after{animation:sgiTraco .7s .1s cubic-bezier(.32,.72,0,1) both}
+@keyframes sgiCheck{from{opacity:0;transform:rotate(45deg) scale(.3)}to{opacity:1;transform:rotate(45deg)}}
+.etapas .parada.feita i::after{animation:sgiCheck .3s cubic-bezier(.32,.72,0,1) both}
+.etapas .parada:nth-child(2) i::after{animation-delay:.1s}.etapas .parada:nth-child(3) i::after{animation-delay:.2s}.etapas .parada:nth-child(4) i::after{animation-delay:.3s}.etapas .parada:nth-child(5) i::after{animation-delay:.4s}
 .fases i{transform-origin:left center;animation:sgiTraco .6s cubic-bezier(.6,.1,.2,1) both}
 .fases i:nth-child(2){animation-delay:.08s}.fases i:nth-child(3){animation-delay:.16s}.fases i:nth-child(4){animation-delay:.24s}
 .parada.gargalo i{animation:sgiPulso 2.6s 1s ease-out infinite}
@@ -1104,7 +1113,7 @@ tbody tr{transition:background-color .15s var(--ease)}
 .selo.troca{animation:sgiTroca .45s cubic-bezier(.2,.7,.2,1)}
 @media (prefers-reduced-motion:reduce){
   .esq,.aviso.mostra,.aviso .ok-ic path,.passos .passo,.passo::after,.passo.agora::before,.etapas .parada,.etapas .parada.atual i,.fases i,.parada.gargalo i,
-  .graf .g-linha,.graf .g-pt,.graf .g-val,.selo.troca{animation:none!important;stroke-dashoffset:0!important}
+  .graf .g-linha,.graf .g-pt,.graf .g-val,.selo.troca,.etapas::after,.etapas .parada.feita i::after{animation:none!important;stroke-dashoffset:0!important}
   .sub-marca,#barraTopo{transition:none}
 }
 
@@ -3126,13 +3135,14 @@ function registroFluxo(r, v){
 /* As cinco etapas, quem está em cada uma e o que é comigo agora. */
 function cartaoEtapas(d, r){
   var fx = r.fluxo, idx = {elaboracao:1, consenso:2, aprovacao:3}[d.etapa];
+  /* Publicado: as cinco etapas ficam concluídas (verdes). */
   if(idx === undefined) idx = d.status === 'vigente' ? 5 : (d.status === 'obsoleto' ? 5 : 0);
   var vp = fx.versao_pendente, cons = fx.consensadores;
   var deu = function(id){ return r.pareceres.filter(function(x){ return +x.versao_id === +vp && x.etapa === 'consenso' && +x.usuario_id === id; })[0]; };
   var nCons = cons.length ? cons.length+' pessoa'+(cons.length > 1 ? 's' : '') : 'sem consenso';
   var paradas = [['Cadastro', ''], ['Elaboração', fx.elaborador || '—'], ['Consenso', nCons], ['Aprovação', fx.aprovador || 'Gestor do SGI'], ['Publicação', d.versao_vigente ? 'rev. '+d.versao_vigente : '']];
   var h = '<div class="cartao"><h3>Etapas'+(d.etapa && d.etapa_prazo ? ' <small class="'+(vencido(d.etapa_prazo) ? 'venc' : '')+'">'+esc(ETAPA_DOC[d.etapa])+' até '+dt(d.etapa_prazo)+'</small>' : '')+'</h3>'+
-    '<div class="etapas">'+paradas.map(function(p, i){
+    '<div class="etapas" style="--prog:'+(Math.min(idx, 4) * 20)+'%">'+paradas.map(function(p, i){
       return '<div class="parada'+(i < idx ? ' feita' : (i === idx ? ' atual' : ''))+'"><i></i><span>'+p[0]+'</span>'+(p[1] ? '<small>'+esc(p[1])+'</small>' : '')+'</div>';
     }).join('')+'</div>';
   if(vp && (d.etapa === 'consenso' || d.etapa === 'aprovacao')){
