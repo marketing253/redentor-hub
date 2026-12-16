@@ -1110,6 +1110,39 @@ tbody tr{transition:background-color .15s var(--ease)}
 
 .lem-agd{display:flex;gap:16px;align-items:center}
 .lem-agd .lem-h{font:500 22px/1 var(--mono);color:var(--azul);background:var(--info-bg);border-radius:10px;padding:14px 16px;white-space:nowrap}
+/* ── Sistema de movimento (abrir e fechar com suavidade) ──
+   Um só ritmo para o sistema todo: entra em ~0,35 s com curva de mola
+   (rápida no começo, assenta devagar) e sai mais rápido (~0,2 s).
+   Janela, gaveta e visor nascem do ponto clicado e voltam para ele;
+   o fundo escurece e clareia junto. Nada some ou aparece de estalo.
+   Quem pede menos movimento no sistema operacional vê tudo sem animação. */
+:root{--mola:cubic-bezier(.32,.72,0,1);--sai:cubic-bezier(.4,0,1,1);--t-entra:.36s;--t-sai:.2s}
+.veu{display:block;opacity:0;visibility:hidden;pointer-events:none;transition:opacity var(--t-sai) ease,visibility 0s var(--t-sai)}
+.veu.on{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .3s var(--mola),visibility 0s}
+.gaveta{transform:translate(-50%,-50%) scale(.94);transition:opacity var(--t-sai) ease,transform var(--t-sai) var(--sai),visibility 0s var(--t-sai)}
+.gaveta.on{transform:translate(-50%,-50%);transition:opacity .22s ease,transform .42s var(--mola),visibility 0s}
+.modal-f{display:flex;opacity:0;visibility:hidden;transition:opacity var(--t-sai) ease,visibility 0s var(--t-sai)}
+.modal-f.on{opacity:1;visibility:visible;transition:opacity .26s var(--mola),visibility 0s}
+.modal-f .modal{opacity:0;transform:scale(.94);transition:opacity .16s ease,transform var(--t-sai) var(--sai)}
+.modal-f.on .modal{animation:none;opacity:1;transform:none;transition:opacity .2s ease,transform .42s var(--mola)}
+.visor{display:flex;opacity:0;visibility:hidden;transform:scale(.97);transition:opacity var(--t-sai) ease,transform var(--t-sai) var(--sai),visibility 0s var(--t-sai)}
+.visor.on{opacity:1;visibility:visible;transform:none;transition:opacity .24s ease,transform .42s var(--mola),visibility 0s}
+.mod-menu,.usu-menu,.sino-menu{display:block;opacity:0;visibility:hidden;transform:translateY(-6px) scale(.97);transform-origin:top left;
+  transition:opacity .14s ease,transform .14s var(--sai),visibility 0s .14s}
+.sino-menu{transform-origin:top right}
+.mod-menu.on,.usu-menu.on,.sino-menu.on{opacity:1;visibility:visible;transform:none;transition:opacity .18s ease,transform .3s var(--mola),visibility 0s}
+.aviso.sai{opacity:0;transform:translate(-50%,8px);transition:opacity .2s ease,transform .2s var(--sai)}
+.chat-painel{transition:transform .42s var(--mola)}
+@media(max-width:900px){ body.solo .lateral{transition:transform .36s var(--mola)} }
+.esq-kpis,.conteudo > .cartao:has(.esq){animation:sgiSurge .2s ease both}
+@keyframes sgiSurge{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){
+  .veu,.veu.on,.gaveta,.gaveta.on,.modal-f,.modal-f.on,.modal-f .modal,.modal-f.on .modal,.visor,.visor.on,
+  .mod-menu,.usu-menu,.sino-menu,.mod-menu.on,.usu-menu.on,.sino-menu.on,.aviso.sai,.chat-painel,body.solo .lateral{transition:none!important}
+  .gaveta,.modal-f .modal,.visor,.mod-menu,.usu-menu,.sino-menu{transform:none}
+  .gaveta{transform:translate(-50%,-50%)}
+  .esq-kpis,.conteudo > .cartao:has(.esq){animation:none}
+}
 </style>
 </head>
 <body>
@@ -1277,7 +1310,8 @@ function avisar(msg, erro){
   var a = $('aviso'); a.textContent = msg; a.className = 'aviso' + (erro ? ' erro' : ''); a.style.display = 'block';
   if(!erro) a.insertAdjacentHTML('afterbegin', '<svg class="ok-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg>');
   void a.offsetWidth; a.classList.add('mostra');
-  clearTimeout(avisar.t); avisar.t = setTimeout(function(){ a.style.display = 'none'; }, erro ? 6000 : 2800);
+  clearTimeout(avisar.t); clearTimeout(avisar.t2);
+  avisar.t = setTimeout(function(){ a.classList.add('sai'); avisar.t2 = setTimeout(function(){ a.style.display = 'none'; }, 210); }, erro ? 6000 : 2800);
 }
 
 /* Barra fina no topo enquanto há pedido ao servidor (só aparece se demorar
@@ -1359,6 +1393,16 @@ function tema(){
   document.documentElement.setAttribute('data-tema', escuro ? 'escuro' : 'claro');
 }
 
+/* ═════════ Movimento: janela nasce do ponto clicado ═════════
+   Guarda onde foi o último clique; ao abrir modal, gaveta ou visor logo em
+   seguida, a escala parte dali. Aberto pelo teclado, parte do centro. */
+var ULT_CLIQUE = {x:0, y:0, t:0};
+document.addEventListener('pointerdown', function(e){ ULT_CLIQUE = {x:e.clientX, y:e.clientY, t:Date.now()}; }, true);
+function origemDoClique(el, esq, topo){
+  if(Date.now() - ULT_CLIQUE.t > 1500){ el.style.transformOrigin = ''; return; }
+  el.style.transformOrigin = Math.round(ULT_CLIQUE.x - esq) + 'px ' + Math.round(ULT_CLIQUE.y - topo) + 'px';
+}
+
 /* ═════════ Modal ═════════ */
 function modal(titulo, html, botoes){
   $('modalT').textContent = titulo; $('modalC').innerHTML = html; $('modalR').innerHTML = '';
@@ -1368,7 +1412,9 @@ function modal(titulo, html, botoes){
     var el = document.createElement('button'); el.className = 'btn ' + (b.cls || ''); el.textContent = b.t;
     el.onclick = function(){ b.fn(el); }; $('modalR').appendChild(el);
   });
-  $('modalF').classList.add('on');
+  var mf = $('modalF'), jan = mf.querySelector('.modal');
+  if(!mf.classList.contains('on')){ mf.scrollTop = 0; origemDoClique(jan, jan.offsetLeft, jan.offsetTop); }
+  mf.classList.add('on');
   var f = $('modalC').querySelector('input:not([type=hidden]),select,textarea'); if(f) setTimeout(function(){ f.focus(); }, 50);
 }
 function fecharModal(){ $('modalF').classList.remove('on'); document.body.classList.remove('trava'); }
@@ -1389,7 +1435,7 @@ function usuariosDaEmpresa(emp){
 
 /* ═════════ Gaveta ═════════ */
 var gavAtual = null;
-function abrirGaveta(){ $('veu').classList.add('on'); $('gaveta').classList.add('on'); $('gaveta').setAttribute('aria-hidden','false'); }
+function abrirGaveta(){ var g = $('gaveta'); if(!g.classList.contains('on')) origemDoClique(g, (innerWidth - g.offsetWidth) / 2, (innerHeight - g.offsetHeight) / 2); $('veu').classList.add('on'); $('gaveta').classList.add('on'); $('gaveta').setAttribute('aria-hidden','false'); }
 function fecharGaveta(){ $('veu').classList.remove('on'); $('gaveta').classList.remove('on'); $('gaveta').setAttribute('aria-hidden','true'); gavAtual = null; }
 $('veu').onclick = fecharGaveta; $('gavFechar').onclick = fecharGaveta;
 document.addEventListener('keydown', function(e){
@@ -3118,7 +3164,9 @@ function verDoc(id){
   }).catch(falha);
 }
 function fecharVisor(){
-  $('visor').classList.remove('on'); $('visArq').innerHTML = ''; document.body.style.overflow = '';
+  /* o arquivo só é tirado depois que o visor terminou de sair */
+  $('visor').classList.remove('on'); document.body.style.overflow = '';
+  clearTimeout(fecharVisor.t); fecharVisor.t = setTimeout(function(){ if(!$('visor').classList.contains('on')) $('visArq').innerHTML = ''; }, 260);
   var voltar = visAtual && visAtual.foco; visAtual = null;
   if(voltar && voltar.focus) voltar.focus();
 }
@@ -3178,6 +3226,8 @@ function abrirVisor(r, vid){
     executar(this, api('doc_ciencia', {id:d.id}), function(){ avisar('Ciência registrada.'); r.li = true; abrirVisor(r, v.id); if(S.aba === 'documentos') carregarDocs(); });
   };
 
+  clearTimeout(fecharVisor.t);
+  if(!$('visor').classList.contains('on')) origemDoClique($('visor'), 0, 0);
   $('visor').classList.add('on'); document.body.style.overflow = 'hidden';
   $('visFechar').focus();
   mostrarArquivo(v, pd);
