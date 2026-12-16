@@ -389,6 +389,15 @@ html[data-tema="escuro"] .passo.agora::before{background:var(--info);border-colo
 .botoes{display:flex;gap:8px;flex-wrap:wrap}
 .porque{display:flex;gap:8px;align-items:center;margin-bottom:8px}
 .porque b{width:72px;font-size:12.5px;font-weight:500;color:var(--txt2)}
+/* 5 porquês: um de cada vez; a causa raiz sai de um deles ou é digitada. */
+.porque.esconde{display:none}
+.porque.novo{animation:sgiSobe .3s cubic-bezier(.2,.7,.2,1) both}
+.pq-mais{margin:2px 0 10px 80px}
+.raiz-opc{display:flex;flex-direction:column;gap:6px;margin:4px 0 8px}
+.raiz-opc button{display:flex;gap:8px;align-items:flex-start;text-align:left;padding:8px 10px;border:1px solid var(--borda);border-radius:8px;background:var(--sup);color:var(--txt);font:inherit;font-size:13px;cursor:pointer}
+.raiz-opc button:hover{border-color:var(--azul)}
+.raiz-opc button.sel{border-color:var(--ok);background:var(--ok-bg, #ecfdf3)}
+.raiz-opc button small{flex:none;color:var(--txt3);font-weight:500;min-width:72px}
 .m6{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
 @media(max-width:600px){.m6{grid-template-columns:1fr}.def{grid-template-columns:1fr}.def dt{margin-top:8px}}
 
@@ -2671,7 +2680,7 @@ function desenharOc(r){
     h += '<div class="cartao'+mais('analise')+'"><h3>Análise de causa</h3>';
     if(edita){
       h += '<label class="campo"><span>Método</span><select id="anMet">'+opcoes(paresObj(S.L.metodos_causa), met)+'</select></label><div id="anCampos"></div>'+
-        '<label class="campo"><span>Causa raiz</span><textarea id="anRaiz" placeholder="A causa que, eliminada, impede o problema de voltar">'+esc(o.causa_raiz)+'</textarea></label>'+
+        '<div class="campo"><span>Causa raiz</span><div id="anRaizOpc"></div><textarea id="anRaiz" placeholder="A causa que, eliminada, impede o problema de voltar">'+esc(o.causa_raiz)+'</textarea></div>'+
         '<button class="btn pri sm" id="btSalvarAn">Salvar análise</button>';
     } else {
       h += metodoLeitura(met, cd) + '<dl class="def" style="margin-top:8px"><dt>Causa raiz</dt><dd>'+(esc(o.causa_raiz) || '<span class="mudo">Não registrada.</span>')+'</dd></dl>';
@@ -2717,7 +2726,7 @@ function desenharOc(r){
     executar(b, api('oc_gerar_nc', {id:o.id}), function(x){ avisar('Gerada '+x.numero+'.'); abrirOc(x.id); }); };
   if($('btSalvarResp')) $('btSalvarResp').onclick = function(){ executar(this, api('oc_analise', {id:o.id, resposta:val('anResp')}), function(){ avisar('Resposta salva.'); recarregarOc(); }); };
   if($('anMet')){
-    var desenhaMet = function(){ $('anCampos').innerHTML = metodoEdicao(val('anMet'), cd); };
+    var desenhaMet = function(){ $('anCampos').innerHTML = metodoEdicao(val('anMet'), cd); ligarPorques(); };
     $('anMet').onchange = desenhaMet; desenhaMet();
     $('btSalvarAn').onclick = function(){
       executar(this, api('oc_analise', {id:o.id, causa_metodo:val('anMet'), causa_dados:lerMetodo(val('anMet')), causa_raiz:val('anRaiz')}),
@@ -2767,14 +2776,48 @@ var M6 = [['metodo','Método'],['maquina','Máquina'],['mao','Mão de obra'],['m
 function metodoEdicao(met, cd){
   if(met === '5porques'){
     var p = cd.porques || [];
-    return '<div class="mudo peq" style="margin-bottom:8px">Pergunte "por quê?" a partir do problema até chegar à causa que dá para eliminar.</div>'+
-      [0,1,2,3,4].map(function(i){ return '<div class="porque"><b>'+(i+1)+'º por quê</b><input type="text" maxlength="500" id="pq'+i+'" value="'+esc(p[i])+'"></div>'; }).join('')+'<div style="height:8px"></div>';
+    /* Mostra o 1º e os já preenchidos; o próximo abre no botão. */
+    var ult = 0; for(var k = 0; k < 5; k++) if(p[k]) ult = k;
+    return '<div class="mudo peq" style="margin-bottom:8px">Comece pelo problema: por que ele aconteceu? Responda e, se a resposta ainda não for a causa que dá para eliminar, pergunte "por quê?" de novo (até 5 vezes).</div>'+
+      [0,1,2,3,4].map(function(i){ return '<div class="porque'+(i > ult ? ' esconde' : '')+'" id="pqL'+i+'"><b>'+(i+1)+'º por quê</b><input type="text" maxlength="500" id="pq'+i+'" value="'+esc(p[i])+'" placeholder="'+(i ? 'E por que isso aconteceu?' : 'Por que o problema aconteceu?')+'"></div>'; }).join('')+
+      '<button type="button" class="btn sm pq-mais" id="pqMais">+ Perguntar de novo: por quê?</button>';
   }
   if(met === 'ishikawa'){
     return '<div class="mudo peq" style="margin-bottom:8px">Liste as causas possíveis em cada categoria (6M).</div><div class="m6">'+
       M6.map(function(m){ return '<label class="campo"><span>'+m[1]+'</span><textarea style="min-height:52px" id="ik_'+m[0]+'" maxlength="500">'+esc(cd[m[0]])+'</textarea></label>'; }).join('')+'</div>';
   }
   return '';
+}
+/* 5 porquês: abre um de cada vez e oferece cada resposta como causa raiz. */
+function ligarPorques(){
+  var opc = $('anRaizOpc');
+  if(!$('pq0')){ if(opc) opc.innerHTML = ''; return; }
+  var visiveis = function(){ var n = 0; for(var i = 0; i < 5; i++) if(!$('pqL'+i).classList.contains('esconde')) n = i + 1; return n; };
+  var botao = function(){
+    var n = visiveis(), b = $('pqMais');
+    b.style.display = n >= 5 ? 'none' : '';
+    b.disabled = !val('pq'+(n - 1));
+    b.title = b.disabled ? 'Responda o '+n+'º por quê primeiro' : '';
+  };
+  var opcoes = function(){
+    if(!opc) return;
+    var raiz = val('anRaiz'), h = '';
+    for(var i = 0; i < 5; i++){ var t = val('pq'+i); if(t) h += '<button type="button" data-i="'+i+'"'+(t === raiz ? ' class="sel"' : '')+'><small>'+(i+1)+'º por quê</small><span>'+esc(t)+'</span></button>'; }
+    opc.innerHTML = h ? '<div class="mudo peq">Escolha uma das respostas como causa raiz, ou digite outra abaixo:</div><div class="raiz-opc">'+h+'</div>' : '';
+    Array.prototype.forEach.call(opc.querySelectorAll('button'), function(b){
+      b.onclick = function(){ $('anRaiz').value = val('pq'+b.getAttribute('data-i')); opcoes(); };
+    });
+  };
+  $('pqMais').onclick = function(){
+    var n = visiveis(); if(n >= 5 || !val('pq'+(n - 1))) return;
+    var l = $('pqL'+n); l.classList.remove('esconde'); l.classList.add('novo'); $('pq'+n).focus(); botao();
+  };
+  for(var i = 0; i < 5; i++) (function(i){
+    $('pq'+i).oninput = function(){ botao(); opcoes(); };
+    $('pq'+i).onkeydown = function(e){ if(e.key === 'Enter'){ e.preventDefault(); if(!$('pqMais').disabled) $('pqMais').click(); } };
+  })(i);
+  if($('anRaiz')) $('anRaiz').oninput = opcoes;
+  botao(); opcoes();
 }
 function lerMetodo(met){
   if(met === '5porques'){ var p = []; for(var i = 0; i < 5; i++) p.push(val('pq'+i)); return {porques:p}; }
