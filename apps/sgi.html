@@ -397,16 +397,18 @@ html[data-tema="escuro"] .passo.agora::before{background:var(--info);border-colo
 .anexo{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--borda);border-radius:6px;padding:4px 8px;margin:0 8px 8px 0;font-size:12.5px;background:var(--sup);text-decoration:none}
 .botoes{display:flex;gap:8px;flex-wrap:wrap}
 .porque{display:flex;gap:8px;align-items:center;margin-bottom:8px}
-.porque b{width:72px;font-size:12.5px;font-weight:500;color:var(--txt2)}
+.porque b{flex:none;white-space:nowrap;width:76px;font-size:12.5px;font-weight:500;color:var(--txt2)}
 /* 5 porquês: um de cada vez; a causa raiz sai de um deles ou é digitada. */
 .porque.esconde{display:none}
 .porque.novo{animation:sgiSobe .3s cubic-bezier(.2,.7,.2,1) both}
 .pq-mais{margin:2px 0 10px 80px}
-.raiz-opc{display:flex;flex-direction:column;gap:6px;margin:4px 0 8px}
-.raiz-opc button{display:flex;gap:8px;align-items:flex-start;text-align:left;padding:8px 10px;border:1px solid var(--borda);border-radius:8px;background:var(--sup);color:var(--txt);font:inherit;font-size:13px;cursor:pointer}
-.raiz-opc button:hover{border-color:var(--azul)}
-.raiz-opc button.sel{border-color:var(--ok);background:var(--ok-bg, #ecfdf3)}
-.raiz-opc button small{flex:none;color:var(--txt3);font-weight:500;min-width:72px}
+.pq-raiz{flex:none;white-space:nowrap;padding:6px 10px;border:1px dashed var(--borda2);border-radius:8px;background:transparent;color:var(--txt2);font:inherit;font-size:12.5px;cursor:pointer}
+.pq-raiz:hover{border-color:var(--ok);color:var(--ok)}
+.porque.raiz input{border-color:var(--ok);background:var(--ok-bg);box-shadow:0 0 0 3px color-mix(in srgb, var(--ok) 15%, transparent)}
+.porque.raiz .pq-raiz{border-style:solid;border-color:var(--ok);background:var(--ok);color:#fff;font-weight:500}
+.raiz-ok{margin-bottom:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 12px;border-radius:10px;background:var(--ok-bg);border:1px solid color-mix(in srgb, var(--ok) 35%, transparent);font-size:13.5px}
+.raiz-ok b{color:var(--ok);font-weight:600}
+.raiz-ok a{margin-left:auto;font-size:12.5px}
 .m6{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
 @media(max-width:600px){.m6{grid-template-columns:1fr}.def{grid-template-columns:1fr}.def dt{margin-top:8px}}
 
@@ -2793,7 +2795,7 @@ function metodoEdicao(met, cd){
     /* Mostra o 1º e os já preenchidos; o próximo abre no botão. */
     var ult = 0; for(var k = 0; k < 5; k++) if(p[k]) ult = k;
     return '<div class="mudo peq" style="margin-bottom:8px">Comece pelo problema: por que ele aconteceu? Responda e, se a resposta ainda não for a causa que dá para eliminar, pergunte "por quê?" de novo (até 5 vezes).</div>'+
-      [0,1,2,3,4].map(function(i){ return '<div class="porque'+(i > ult ? ' esconde' : '')+'" id="pqL'+i+'"><b>'+(i+1)+'º por quê</b><input type="text" maxlength="500" id="pq'+i+'" value="'+esc(p[i])+'" placeholder="'+(i ? 'E por que isso aconteceu?' : 'Por que o problema aconteceu?')+'"></div>'; }).join('')+
+      [0,1,2,3,4].map(function(i){ return '<div class="porque'+(i > ult ? ' esconde' : '')+'" id="pqL'+i+'"><b>'+(i+1)+'º por quê</b><input type="text" maxlength="500" id="pq'+i+'" value="'+esc(p[i])+'" placeholder="'+(i ? 'E por que isso aconteceu?' : 'Por que o problema aconteceu?')+'"><button type="button" class="pq-raiz" data-i="'+i+'" title="Usar esta resposta como causa raiz">É a causa raiz</button></div>'; }).join('')+
       '<button type="button" class="btn sm pq-mais" id="pqMais">+ Perguntar de novo: por quê?</button>';
   }
   if(met === 'ishikawa'){
@@ -2805,7 +2807,7 @@ function metodoEdicao(met, cd){
 /* 5 porquês: abre um de cada vez e oferece cada resposta como causa raiz. */
 function ligarPorques(){
   var opc = $('anRaizOpc');
-  if(!$('pq0')){ if(opc) opc.innerHTML = ''; return; }
+  if(!$('pq0')){ if(opc) opc.innerHTML = ''; if($('anRaiz')) $('anRaiz').style.display = ''; return; }
   var visiveis = function(){ var n = 0; for(var i = 0; i < 5; i++) if(!$('pqL'+i).classList.contains('esconde')) n = i + 1; return n; };
   var botao = function(){
     var n = visiveis(), b = $('pqMais');
@@ -2813,24 +2815,50 @@ function ligarPorques(){
     b.disabled = !val('pq'+(n - 1));
     b.title = b.disabled ? 'Responda o '+n+'º por quê primeiro' : '';
   };
+  /* Causa raiz: marcada na própria linha do por quê ("É a causa raiz");
+     a caixa de texto só aparece para digitar outra causa. */
+  var sel = -1, outra = false;
+  for(var k = 0; k < 5; k++) if(val('pq'+k) && val('pq'+k) === val('anRaiz')) sel = k;
+  if(sel < 0 && val('anRaiz')) outra = true;
   var opcoes = function(){
-    if(!opc) return;
-    var raiz = val('anRaiz'), h = '';
-    for(var i = 0; i < 5; i++){ var t = val('pq'+i); if(t) h += '<button type="button" data-i="'+i+'"'+(t === raiz ? ' class="sel"' : '')+'><small>'+(i+1)+'º por quê</small><span>'+esc(t)+'</span></button>'; }
-    opc.innerHTML = h ? '<div class="mudo peq">Escolha uma das respostas como causa raiz, ou digite outra abaixo:</div><div class="raiz-opc">'+h+'</div>' : '';
-    Array.prototype.forEach.call(opc.querySelectorAll('button'), function(b){
-      b.onclick = function(){ $('anRaiz').value = val('pq'+b.getAttribute('data-i')); opcoes(); };
-    });
+    var algum = false;
+    for(var i = 0; i < 5; i++){
+      var t = val('pq'+i), l = $('pqL'+i);
+      l.querySelector('.pq-raiz').style.display = t ? '' : 'none';
+      l.querySelector('.pq-raiz').textContent = i === sel ? '✓ Causa raiz' : 'É a causa raiz';
+      l.classList.toggle('raiz', i === sel && !!t);
+      if(t) algum = true;
+    }
+    var tx = $('anRaiz'); if(!opc || !tx) return;
+    if(sel >= 0){
+      tx.style.display = 'none';
+      opc.innerHTML = '<div class="raiz-ok">'+IC('check')+'<span><b>Causa raiz:</b> '+esc(val('pq'+sel))+' <span class="mudo">('+(sel+1)+'º por quê)</span></span><a href="#" id="raizOutra">Digitar outra causa</a></div>';
+      $('raizOutra').onclick = function(e){ e.preventDefault(); sel = -1; outra = true; tx.value = ''; opcoes(); tx.focus(); };
+    } else if(outra || !algum){
+      tx.style.display = '';
+      opc.innerHTML = algum ? '<div class="mudo peq" style="margin-bottom:6px">Digite a causa raiz, ou toque em "É a causa raiz" ao lado de um dos porquês.</div>' : '';
+    } else {
+      tx.style.display = 'none';
+      opc.innerHTML = '<div class="mudo peq">Toque em <b>É a causa raiz</b> ao lado da resposta que é a causa. <a href="#" id="raizOutra">Ou digite outra causa</a></div>';
+      $('raizOutra').onclick = function(e){ e.preventDefault(); outra = true; opcoes(); tx.focus(); };
+    }
   };
+  Array.prototype.forEach.call(document.querySelectorAll('.pq-raiz'), function(b){
+    b.onclick = function(){
+      var i = +b.getAttribute('data-i');
+      if(sel === i){ sel = -1; $('anRaiz').value = ''; }
+      else { sel = i; outra = false; $('anRaiz').value = val('pq'+i); }
+      opcoes();
+    };
+  });
   $('pqMais').onclick = function(){
     var n = visiveis(); if(n >= 5 || !val('pq'+(n - 1))) return;
     var l = $('pqL'+n); l.classList.remove('esconde'); l.classList.add('novo'); $('pq'+n).focus(); botao();
   };
   for(var i = 0; i < 5; i++) (function(i){
-    $('pq'+i).oninput = function(){ botao(); opcoes(); };
+    $('pq'+i).oninput = function(){ if(i === sel) $('anRaiz').value = val('pq'+i); botao(); opcoes(); };
     $('pq'+i).onkeydown = function(e){ if(e.key === 'Enter'){ e.preventDefault(); if(!$('pqMais').disabled) $('pqMais').click(); } };
   })(i);
-  if($('anRaiz')) $('anRaiz').oninput = opcoes;
   botao(); opcoes();
 }
 function lerMetodo(met){

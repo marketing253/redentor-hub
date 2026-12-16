@@ -36,7 +36,7 @@ date_default_timezone_set('America/Sao_Paulo');
    (testes/sgi_teste.php).
    ============================================================ */
 
-define('SGI_SCHEMA', 31);
+define('SGI_SCHEMA', 32);
 /* Senha de primeiro acesso (e de quando o gestor reseta). Quem entra com
    ela é obrigado a criar a própria senha antes de continuar. */
 define('SGI_SENHA_INICIAL', '12345678');
@@ -594,6 +594,19 @@ function sgi_estrutura(SgiDb $db){
   if($db->valor("SELECT valor FROM sgi_config WHERE chave='novidade_rascunho_20261216nc'") === null){
     if(!sgi_cliente()) sgi_novidade_rascunho_nc_20261216($db);
     $db->q("INSERT INTO sgi_config (chave, valor) VALUES ('novidade_rascunho_20261216nc', '1')");
+  }
+  /* Esquema 32: refaz o rascunho de Não conformidades (causa raiz marcada
+     na própria linha do por quê), se ainda não foi publicado. */
+  if($db->valor("SELECT valor FROM sgi_config WHERE chave='novidade_rascunho_20261216nc2'") === null){
+    if(!sgi_cliente()){
+      $publicada = (int)$db->valor("SELECT COUNT(*) FROM sgi_novidades WHERE modulo='nc' AND (status IS NULL OR status<>'rascunho') AND titulo LIKE 'Não conformidades: tela por fase%'");
+      foreach($db->q("SELECT * FROM sgi_novidades WHERE status='rascunho' AND modulo='nc' AND titulo LIKE 'Não conformidades: tela por fase%'") as $v){
+        foreach(sgi_novidade_imagens($v) as $im) @unlink(sgi_pasta().'/'.basename($im['arquivo']));
+        $db->q("DELETE FROM sgi_novidades WHERE id=?", array((int)$v['id']));
+      }
+      if(!$publicada) sgi_novidade_rascunho_nc_20261216($db);
+    }
+    $db->q("INSERT INTO sgi_config (chave, valor) VALUES ('novidade_rascunho_20261216nc2', '1')");
   }
   /* Convites da Agenda só para reuniões marcadas daqui para frente
      (não sai e-mail das reuniões que já existiam). */
@@ -3562,7 +3575,8 @@ SÓ A FASE ATUAL NA TELA
 
 5 PORQUÊS, UM DE CADA VEZ
 • A análise começa com o 1º por quê. Depois de responder, o botão "+ Perguntar de novo: por quê?" (ou a tecla Enter) abre o próximo, até 5.
-• Na causa raiz, cada resposta aparece como opção: basta tocar na que é a causa. Também dá para digitar outra.
+• Ao lado de cada resposta aparece o botão "É a causa raiz": basta tocar na resposta que é a causa. A linha fica verde e a causa raiz é preenchida sozinha.
+• Se a causa for outra, toque em "Digitar outra causa" e escreva.
 [imagem 2]
 
 AVISO DAS AÇÕES POR E-MAIL

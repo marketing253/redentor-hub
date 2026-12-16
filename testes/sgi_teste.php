@@ -1495,6 +1495,7 @@ confere('novidade de 16/12 entra como rascunho com os 4 prints, citados no texto
   && strpos($rasc['texto'], '[imagem 4]') !== false
   && is_file(SGI_PASTA.'/'.sgi_novidade_imagens($rasc)[0]['arquivo']));
 $rNc = $db->linha("SELECT * FROM sgi_novidades WHERE status='rascunho' AND modulo='nc'");
+confere('um só rascunho de Não conformidades', (int)$db->valor("SELECT COUNT(*) FROM sgi_novidades WHERE titulo LIKE 'Não conformidades: tela por fase%'") === 1);
 confere('rascunho da novidade de Não conformidades, com os 3 prints', $rNc && count(sgi_novidade_imagens($rNc)) === 3
   && strpos($rNc['texto'], '[imagem 3]') !== false && strpos($rNc['titulo'], 'Não conformidades') === 0);
 $ve = function($uid, $id){ return (bool)array_filter(api($uid, 'novidades_lista')['novidades'], function($n) use ($id){ return $n['id'] === (int)$id; }); };
