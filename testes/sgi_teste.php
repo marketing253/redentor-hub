@@ -1296,6 +1296,48 @@ confere('publicado: assunto e texto dizem o documento e o papel', strpos($fp[0][
 confere('publicado: vai pela fila, sem segurar a tela', $fp[0]['status'] === 'pendente' && count($GLOBALS['sgi_emails']) === 0);
 $db->q("UPDATE sgi_usuarios SET email_ok=NULL WHERE id IN (7, 8)"); $db->q("DELETE FROM sgi_email_fila");
 
+echo "Documento: avisos a cada volta do fluxo\n";
+$db->q("UPDATE sgi_usuarios SET email_ok=? WHERE id IN (7, 8)", array(sgi_agora()));
+$db->q("UPDATE sgi_usuarios SET email='tres@x.com', email_ok=? WHERE id=3", array(sgi_agora()));
+$db->q("DELETE FROM sgi_email_fila"); $GLOBALS['sgi_emails'] = array();
+$fc = api(8, 'doc_salvar', array('codigo'=>'PO-AVI-010', 'titulo'=>'Manual de avisos por e-mail', 'elaborador_id'=>9, 'consensadores'=>array(7), 'aprovador_id'=>8, 'exige_ciencia'=>1) + $base)['id'];
+$tem = function($e, $txt){ foreach($GLOBALS['sgi_emails'] as $x) if($x['para'] === $e && strpos($x['texto'], $txt) !== false) return true; return false; };
+$qtos = function($e, $txt){ $n = 0; foreach($GLOBALS['sgi_emails'] as $x) if($x['para'] === $e && strpos($x['texto'], $txt) !== false) $n++; return $n; };
+sgi_avisos_docs($db);
+confere('fluxo: elaborador recebe a tarefa de elaborar', $tem('nove@x.com', 'PO-AVI-010'));
+api(9, 'doc_versao_enviar', array('documento_id'=>$fc, 'alteracao'=>'Emissão'), arquivo('fc.pdf'));
+sgi_avisos_docs($db);
+confere('fluxo: consensador recebe o pedido de consenso', $tem('sete@x.com', 'Dar consenso · PO-AVI-010'));
+$vc = api(8, 'doc_detalhe', array('id'=>$fc))['versoes'][0];
+api(7, 'doc_consenso', array('id'=>$vc['id'], 'texto'=>'Falta o item 4.2 sobre treinamento'));
+$GLOBALS['sgi_emails'] = array(); sgi_avisos_docs($db);
+confere('fluxo: devolvida no consenso, o elaborador é avisado de novo', $tem('nove@x.com', 'Elaborar de novo (revisão devolvida) · PO-AVI-010'));
+confere('fluxo: o aviso traz o motivo da devolução', $tem('nove@x.com', 'Motivo: Falta o item 4.2 sobre treinamento'));
+sgi_avisos_docs($db);
+confere('fluxo: a devolução é avisada uma vez só', $qtos('nove@x.com', 'PO-AVI-010') === 1);
+api(9, 'doc_versao_enviar', array('documento_id'=>$fc, 'alteracao'=>'Item 4.2'), arquivo('fc2.pdf'));
+$vc = api(8, 'doc_detalhe', array('id'=>$fc))['versoes'][0];
+api(7, 'doc_consenso', array('id'=>$vc['id'], 'aceitar'=>1));
+$GLOBALS['sgi_emails'] = array(); sgi_avisos_docs($db);
+confere('fluxo: consenso completo, o aprovador é avisado', $tem('oito@x.com', 'Aprovar · PO-AVI-010'));
+api(8, 'doc_versao_decidir', array('id'=>$vc['id'], 'parecer'=>'Ajustar a tabela de responsabilidades'));
+$GLOBALS['sgi_emails'] = array(); sgi_avisos_docs($db);
+confere('fluxo: reprovada pelo aprovador, o elaborador é avisado com o motivo', $tem('nove@x.com', 'Elaborar de novo')
+  && $tem('nove@x.com', 'Motivo: Ajustar a tabela de responsabilidades'));
+api(9, 'doc_versao_enviar', array('documento_id'=>$fc, 'alteracao'=>'Tabela'), arquivo('fc3.pdf'));
+$vc = api(8, 'doc_detalhe', array('id'=>$fc))['versoes'][0];
+api(7, 'doc_consenso', array('id'=>$vc['id'], 'aceitar'=>1));
+$db->q("DELETE FROM sgi_email_fila"); $GLOBALS['sgi_emails'] = array();
+api(8, 'doc_versao_decidir', array('id'=>$vc['id'], 'aprovar'=>1));
+$fp = array_column($db->q("SELECT para FROM sgi_email_fila WHERE assunto LIKE '%PO-AVI-010%' ORDER BY para"), 'para');
+confere('publicado: vai para todos que enxergam o documento, não só os envolvidos', in_array('tres@x.com', $fp, true)
+  && in_array('nove@x.com', $fp, true) && in_array('sete@x.com', $fp, true) && !in_array('oito@x.com', $fp, true));
+$t3 = $db->valor("SELECT texto FROM sgi_email_fila WHERE para='tres@x.com' AND assunto LIKE '%PO-AVI-010%'");
+confere('publicado: quem não participou recebe o convite para ler e dar ciência', strpos($t3, 'Leia a nova revisão') !== false && strpos($t3, 'Dar ciência') !== false);
+sgi_email_fila_rodar($db, 0, true); $GLOBALS['sgi_emails'] = array(); sgi_avisos_docs($db);
+confere('publicado: não chega um segundo e-mail de ciência', !$tem('tres@x.com', 'PO-AVI-010') && !$tem('nove@x.com', 'PO-AVI-010'));
+$db->q("UPDATE sgi_usuarios SET email_ok=NULL WHERE id IN (3, 7, 8)"); $db->q("DELETE FROM sgi_email_fila");
+
 echo "Avisos por e-mail: Agenda\n";
 $db->q("UPDATE sgi_usuarios SET email='tres@x.com', email_ok=? WHERE id=3", array(sgi_agora()));
 $db->q("UPDATE sgi_usuarios SET email='dois@x.com', email_ok=? WHERE id=2", array(sgi_agora()));

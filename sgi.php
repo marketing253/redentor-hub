@@ -3315,8 +3315,17 @@ function sgi_doc_pendencias_minhas(SgiDb $db, $me){
       WHERE (d.empresa_id IS NULL OR d.empresa_id IN $inMe) AND d.status<>'obsoleto' AND (d.etapa IS NOT NULL OR v.id IS NOT NULL)
       ORDER BY (d.etapa_prazo IS NULL), d.etapa_prazo, d.codigo", $pinMe) as $d){
     $acao = sgi_doc_minha_vez($db, $me, $d, $d['vid'] ? (int)$d['vid'] : 0);
-    if($acao) $aprovar[] = array('id'=>(int)$d['id'], 'codigo'=>$d['codigo'], 'titulo'=>$d['titulo'],
+    if(!$acao) continue;
+    $it = array('id'=>(int)$d['id'], 'codigo'=>$d['codigo'], 'titulo'=>$d['titulo'],
       'versao'=>$d['vnum'], 'acao'=>$acao, 'prazo'=>$d['etapa_prazo']);
+    /* Elaborar de novo depois de devolvida: cada volta é uma tarefa nova
+       (o aviso por e-mail sai de novo) e leva o motivo da devolução. */
+    if($acao === 'Elaborar'){
+      $it['ciclo'] = (int)$db->valor("SELECT COUNT(*) FROM sgi_doc_versoes WHERE documento_id=?", array((int)$d['id']));
+      $ult = $db->linha("SELECT status, parecer FROM sgi_doc_versoes WHERE documento_id=? ORDER BY id DESC LIMIT 1", array((int)$d['id']));
+      if($ult && $ult['status'] === 'reprovada') $it['devolvida'] = (string)$ult['parecer'];
+    }
+    $aprovar[] = $it;
   }
   return array($aprovar, $ciencia);
 }
@@ -3505,8 +3514,9 @@ function sgi_avisos_docs(SgiDb $db){
   foreach(sgi_avisos_pessoas($db, 'doc') as $me){
     list($aprovar, $ciencia) = sgi_doc_pendencias_minhas($db, $me);
     $itens = array();
-    foreach($aprovar as $a) $itens[] = array('chave'=>'doc:'.$a['id'].':'.$a['acao'].':'.(int)$a['versao'], 'acao'=>$a['acao'],
-      'doc'=>$a['codigo'].($a['versao'] ? ' rev. '.$a['versao'] : ''), 'titulo'=>$a['titulo'], 'prazo'=>$a['prazo']);
+    foreach($aprovar as $a) $itens[] = array('chave'=>'doc:'.$a['id'].':'.$a['acao'].':'.(int)($a['acao'] === 'Elaborar' ? ($a['ciclo'] ?? 0) : $a['versao']),
+      'acao'=>isset($a['devolvida']) ? 'Elaborar de novo (revisão devolvida)' : $a['acao'],
+      'doc'=>$a['codigo'].($a['versao'] ? ' rev. '.$a['versao'] : ''), 'titulo'=>$a['titulo'], 'prazo'=>$a['prazo'], 'obs'=>$a['devolvida'] ?? '');
     foreach($ciencia as $c) $itens[] = array('chave'=>'cien:'.$c['id'].':'.(int)$c['versao_vigente'], 'acao'=>'Ler e dar ciência',
       'doc'=>$c['codigo'].' rev. '.$c['versao_vigente'], 'titulo'=>$c['titulo'], 'prazo'=>null);
     $mandar = array();
@@ -3541,9 +3551,11 @@ function sgi_aviso_email_docs($u, $itens){
     $txt .= "\n".mb_strtoupper($g[0], 'UTF-8')."\n";
     foreach($gi as $i){
       $pz = $i['prazo'] ? date('d/m/Y', strtotime($i['prazo'])) : '';
+      $obs = (string)($i['obs'] ?? '');
       $lista .= sgi_email_cartao($g[1], '<b>'.$h($i['acao']).'</b> · '.$h($i['doc']).'<br><span style="color:#4b5563">'.$h($i['titulo']).'</span>'.
+        ($obs !== '' ? '<br><span style="font-size:13px;color:#b91c1c">Motivo: '.$h($obs).'</span>' : '').
         ($pz ? '<br><span style="font-size:12px;color:'.$g[1].'">'.($f === 'vencida' ? 'Venceu em ' : 'Prazo: ').$pz.'</span>' : ''));
-      $txt .= '- '.$i['acao'].' · '.$i['doc'].' — '.$i['titulo'].($pz ? ' ('.($f === 'vencida' ? 'venceu em ' : 'prazo ').$pz.')' : '')."\n";
+      $txt .= '- '.$i['acao'].' · '.$i['doc'].' — '.$i['titulo'].($pz ? ' ('.($f === 'vencida' ? 'venceu em ' : 'prazo ').$pz.')' : '')."\n".($obs !== '' ? '  Motivo: '.$obs."\n" : '');
     }
   }
   $n = count($itens);
@@ -3555,15 +3567,21 @@ function sgi_aviso_email_docs($u, $itens){
   $texto = "Olá, $nome.\n\nEstas tarefas de Documentos estão esperando por você no SGI:\n".$txt."\nAbrir o SGI: $link";
   return array($assunto, $texto, $html);
 }
-/* Documento publicado: avisa por e-mail quem participou da revisão
-   (elaborador, quem enviou, consensadores e aprovador), menos quem
-   acabou de aprovar. Só para quem confirmou o e-mail. Vai pela fila,
-   sem segurar a resposta da tela. */
+/* Documento publicado: avisa por e-mail todo mundo que enxerga o
+   documento (módulo Documentos e a empresa dele), menos quem acabou de
+   aprovar. Quem participou da revisão recebe o texto com o seu papel;
+   os demais, o convite para ler (e dar ciência, quando exigida). Este
+   e-mail já vale como o aviso de ciência, para não chegar dois. Só para
+   quem confirmou o e-mail. Vai pela fila, sem segurar a resposta da tela. */
 function sgi_doc_aviso_publicado(SgiDb $db, $doc_id, $v, $me){
   $d = $db->linha("SELECT * FROM sgi_documentos WHERE id=?", array((int)$doc_id));
   if(!$d) return 0;
-  $ids = array_merge(array((int)$d['elaborador_id'], (int)$d['aprovador_id'], (int)($v['enviado_por'] ?? 0), (int)$d['criado_por']), sgi_doc_ids($d['consensadores']));
-  $ids = array_values(array_diff(array_unique(array_filter($ids)), array((int)$me['id'])));
+  $part = array_merge(array((int)$d['elaborador_id'], (int)$d['aprovador_id'], (int)($v['enviado_por'] ?? 0), (int)$d['criado_por']), sgi_doc_ids($d['consensadores']));
+  $part = array_values(array_unique(array_filter($part)));
+  $leitores = array();
+  foreach(sgi_avisos_pessoas($db, 'doc') as $p)
+    if($d['empresa_id'] === null || $p['empresas'] === 'todas' || in_array((int)$d['empresa_id'], array_map('intval', (array)$p['empresas']), true)) $leitores[] = (int)$p['id'];
+  $ids = array_values(array_diff(array_unique(array_merge($part, $leitores)), array((int)$me['id'])));
   if(!$ids) return 0;
   $h = function($x){ return htmlspecialchars((string)$x, ENT_QUOTES, 'UTF-8'); };
   $quem = $me['nome'] ?? '';
@@ -3576,15 +3594,18 @@ function sgi_doc_aviso_publicado(SgiDb $db, $doc_id, $v, $me){
     if((int)$u['id'] === (int)$d['elaborador_id'] || (int)$u['id'] === (int)($v['enviado_por'] ?? 0)) $papeis[] = 'elaborou';
     if(in_array((int)$u['id'], sgi_doc_ids($d['consensadores']), true)) $papeis[] = 'deu consenso';
     if((int)$u['id'] === (int)$d['aprovador_id']) $papeis[] = 'é o aprovador';
-    $papel = $papeis ? 'Você '.implode(' e ', $papeis).' nesta revisão.' : 'Você participou deste documento.';
+    $participou = in_array((int)$u['id'], $part, true);
+    $papel = $papeis ? 'Você '.implode(' e ', $papeis).' nesta revisão.' : ($participou ? 'Você participou deste documento.' : 'Leia a nova revisão para ficar por dentro.');
     $cartao = sgi_email_cartao('#047857', '<b>'.$h($doc).'</b><br><span style="color:#4b5563">'.$h($d['titulo']).'</span>'.
       '<br><span style="font-size:12px;color:#047857">Publicado em '.date('d/m/Y').($quem ? ' · aprovado por '.$h($quem) : '').'</span>');
     $intro = 'O documento abaixo foi aprovado e já está publicado (vigente) no SGI. '.$papel.
       (!empty($d['exige_ciencia']) ? ' Este documento pede ciência de leitura: abra o SGI, leia e clique em Dar ciência.' : '');
     $html = sgi_email_molde($nome, $intro, 'Abrir o SGI', $link,
-      'Você recebe este aviso porque participou da revisão do documento e confirmou o seu e-mail no SGI.', $cartao);
+      $participou ? 'Você recebe este aviso porque participou da revisão do documento e confirmou o seu e-mail no SGI.'
+                  : 'Você recebe este aviso porque tem acesso aos documentos desta empresa e confirmou o seu e-mail no SGI.', $cartao);
     $texto = "Olá, $nome.\n\n$intro\n\n$doc — ".$d['titulo']."\nPublicado em ".date('d/m/Y').($quem ? " · aprovado por $quem" : '')."\n\nAbrir o SGI: $link";
     sgi_email_fila_add($db, $u['email'], 'SGI: documento publicado — '.$doc, $texto, $html, array(), '', false);
+    if(!empty($d['exige_ciencia'])) sgi_aviso_marcar($db, $u['id'], 'cien:'.(int)$d['id'].':'.(int)$v['versao'], 'nova');
     $n++;
   }
   return $n;
