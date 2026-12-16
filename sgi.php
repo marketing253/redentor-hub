@@ -1390,6 +1390,23 @@ function sgi_acao_envolvido(SgiDb $db, $a, $uid){
   return (int)$a['responsavel_id'] === (int)$uid || in_array((int)$uid, sgi_acao_pessoas($db, $a['id']), true);
 }
 /* Trecho de SQL: a ação "a" é minha (responsável ou corresponsável). */
+/* O que é comigo nas ocorrências: [ações, ocorrências em que sou o
+   responsável, verificações de eficácia (gestor)]. Usado no Início, no
+   sino e nos avisos por e-mail. */
+function sgi_oc_pendencias_minhas(SgiDb $db, $me){
+  if(empty($me['empresas'])) return array(array(), array(), array());
+  list($in, $pin) = sgi_in($me['empresas']);
+  $acoes = $db->q("SELECT a.id, a.descricao, a.prazo, a.tipo, o.id ocorrencia_id, o.numero, o.titulo
+    FROM sgi_acoes a JOIN sgi_ocorrencias o ON o.id=a.ocorrencia_id
+    WHERE ".sgi_sql_acao_minha()." AND a.status='pendente' AND o.empresa_id IN $in
+    ORDER BY (a.prazo IS NULL), a.prazo LIMIT 50", array_merge(array($me['id'], $me['id']), $pin));
+  $ocs = $db->q("SELECT id, numero, titulo, status, prazo, tipo FROM sgi_ocorrencias
+    WHERE responsavel_id=? AND status NOT IN ('encerrada','cancelada') AND empresa_id IN $in ORDER BY (prazo IS NULL), prazo LIMIT 50",
+    array_merge(array($me['id']), $pin));
+  $verif = $me['papel'] === 'gestor' ? $db->q("SELECT id, numero, titulo FROM sgi_ocorrencias
+    WHERE status='verificacao' AND empresa_id IN $in ORDER BY atualizado_em", $pin) : array();
+  return array($acoes, $ocs, $verif);
+}
 function sgi_sql_acao_minha(){
   return "(a.responsavel_id=? OR EXISTS (SELECT 1 FROM sgi_acao_pessoas ap WHERE ap.acao_id=a.id AND ap.usuario_id=?))";
 }
@@ -1812,17 +1829,8 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     }
 
     /* O que é comigo, em qualquer empresa que eu veja. */
-    list($inMe, $pinMe) = sgi_in($me['empresas']);
-    $minhasAcoes = $db->q("SELECT a.id, a.descricao, a.prazo, a.tipo, o.id ocorrencia_id, o.numero, o.titulo
-      FROM sgi_acoes a JOIN sgi_ocorrencias o ON o.id=a.ocorrencia_id
-      WHERE ".sgi_sql_acao_minha()." AND a.status='pendente' AND o.empresa_id IN $inMe
-      ORDER BY (a.prazo IS NULL), a.prazo LIMIT 50", array_merge(array($me['id'], $me['id']), $pinMe));
-    $minhasOc = $db->q("SELECT id, numero, titulo, status, prazo, tipo FROM sgi_ocorrencias
-      WHERE responsavel_id=? AND $ativas AND empresa_id IN $inMe ORDER BY (prazo IS NULL), prazo LIMIT 50",
-      array_merge(array($me['id']), $pinMe));
+    list($minhasAcoes, $minhasOc, $verificar) = sgi_oc_pendencias_minhas($db, $me);
     list($aprovar, $ciencia) = sgi_doc_pendencias_minhas($db, $me);
-    $verificar = $me['papel'] === 'gestor' ? $db->q("SELECT id, numero, titulo FROM sgi_ocorrencias
-      WHERE status='verificacao' AND empresa_id IN $inMe ORDER BY atualizado_em", $pinMe) : array();
 
     return array(
       'abertas'=>$porTipo, 'nc_por_status'=>$porStatus,
@@ -3696,8 +3704,44 @@ function sgi_avisos_docs(SgiDb $db){
   }
   return array('pessoas'=>$pessoas, 'avisos'=>$n);
 }
+/* Ações de RNC/melhoria/reclamação, ocorrência sob minha responsabilidade
+   e verificação de eficácia: mesmo esquema dos documentos (nova, vence,
+   vencida; cada fase sai uma vez). Para quem confirmou o e-mail. */
+function sgi_avisos_oc(SgiDb $db){
+  $hoje = sgi_hoje(); $lim = date('Y-m-d', strtotime($hoje.' +'.SGI_AVISO_DIAS.' days'));
+  $ordem = array('nova'=>1, 'vence'=>2, 'vencida'=>3);
+  $tiposA = array('corretiva'=>'corretiva', 'preventiva'=>'preventiva', 'melhoria'=>'de melhoria', 'contencao'=>'de contenção');
+  $fase = array('aberta'=>'Tratar', 'analise'=>'Fazer a análise de causa', 'acao'=>'Acompanhar o plano de ação', 'verificacao'=>'Acompanhar a verificação');
+  $n = 0; $pessoas = 0;
+  foreach($db->q("SELECT id FROM sgi_usuarios WHERE ativo=1 AND email_ok IS NOT NULL AND email IS NOT NULL AND email<>'' ORDER BY id") as $x){
+    try { $me = sgi_eu($db, $x['id']); } catch(Throwable $e){ continue; }
+    if(empty($me['papel'])) continue;
+    list($acoes, $ocs, $verif) = sgi_oc_pendencias_minhas($db, $me);
+    $itens = array();
+    foreach($acoes as $a) $itens[] = array('chave'=>'acao:'.$a['id'], 'acao'=>'Ação '.($tiposA[$a['tipo']] ?? 'a fazer').': '.$a['descricao'],
+      'doc'=>$a['numero'], 'titulo'=>$a['titulo'], 'prazo'=>$a['prazo']);
+    foreach($ocs as $o) $itens[] = array('chave'=>'ocresp:'.$o['id'], 'acao'=>($fase[$o['status']] ?? 'Tratar').' (você é o responsável)',
+      'doc'=>$o['numero'], 'titulo'=>$o['titulo'], 'prazo'=>$o['prazo']);
+    foreach($verif as $o) $itens[] = array('chave'=>'verif:'.$o['id'], 'acao'=>'Verificar eficácia', 'doc'=>$o['numero'], 'titulo'=>$o['titulo'], 'prazo'=>null);
+    $mandar = array();
+    foreach($itens as $i){
+      $f = !$i['prazo'] ? 'nova' : ($i['prazo'] < $hoje ? 'vencida' : ($i['prazo'] <= $lim ? 'vence' : 'nova'));
+      $ja = array_column($db->q("SELECT tipo FROM sgi_avisos_env WHERE usuario_id=? AND chave=?", array((int)$me['id'], $i['chave'])), 'tipo');
+      $maior = 0; foreach($ja as $t) $maior = max($maior, $ordem[$t] ?? 0);
+      if($ordem[$f] <= $maior) continue;
+      $i['fase'] = $f; $mandar[] = $i;
+    }
+    if(!$mandar) continue;
+    $u = $db->linha("SELECT name, username, email FROM sgi_usuarios WHERE id=?", array((int)$me['id']));
+    $m = sgi_aviso_email_docs($u, $mandar, 'Estas tarefas de Não conformidades e ações estão esperando por você no SGI:');
+    sgi_email_fila_add($db, $u['email'], $m[0], $m[1], $m[2]);
+    foreach($mandar as $i) foreach($ordem as $t=>$o) if($o <= $ordem[$i['fase']]) sgi_aviso_marcar($db, $me['id'], $i['chave'], $t);
+    $pessoas++; $n += count($mandar);
+  }
+  return array('pessoas'=>$pessoas, 'avisos'=>$n);
+}
 /* Devolve [assunto, texto, html]. */
-function sgi_aviso_email_docs($u, $itens){
+function sgi_aviso_email_docs($u, $itens, $intro = 'Estas tarefas de Documentos estão esperando por você no SGI:'){
   $nome = $u['name'] ?: $u['username'];
   $h = function($x){ return htmlspecialchars((string)$x, ENT_QUOTES, 'UTF-8'); };
   $grupos = array('vencida'=>array('Vencidas', '#b91c1c'), 'vence'=>array('Vencem nos próximos dias', '#b45309'), 'nova'=>array('Novas', '#3B4192'));
@@ -3729,9 +3773,9 @@ function sgi_aviso_email_docs($u, $itens){
     $assunto .= ' — '.implode(', ', array_slice($docs, 0, 3)).(count($docs) > 3 ? ' e mais '.(count($docs) - 3) : '');
   }
   $link = sgi_url_base().'/apps/sgi.html';
-  $html = sgi_email_molde($nome, 'Estas tarefas de Documentos estão esperando por você no SGI:', 'Abrir o SGI', $link,
+  $html = sgi_email_molde($nome, $intro, 'Abrir o SGI', $link,
     'Você recebe este aviso porque confirmou o seu e-mail no SGI. Os avisos saem quando a tarefa chega para você, quando faltam '.SGI_AVISO_DIAS.' dias para o prazo e quando ele vence.', $lista);
-  $texto = "Olá, $nome.\n\nEstas tarefas de Documentos estão esperando por você no SGI:\n".$txt."\nAbrir o SGI: $link";
+  $texto = "Olá, $nome.\n\n$intro\n".$txt."\nAbrir o SGI: $link";
   return array($assunto, $texto, $html);
 }
 /* Documento publicado: avisa por e-mail todo mundo que enxerga o
@@ -3971,6 +4015,7 @@ function sgi_agd_email(SgiDb $db, $u, $regs, $tipo, $seq){
 function sgi_avisos_rodar(SgiDb $db){
   $r = array();
   try { $r['documentos'] = sgi_avisos_docs($db); } catch(Throwable $e){ $r['erro_documentos'] = $e->getMessage(); error_log('[sgi] avisos docs: '.$e->getMessage()); }
+  try { $r['ocorrencias'] = sgi_avisos_oc($db); } catch(Throwable $e){ $r['erro_ocorrencias'] = $e->getMessage(); error_log('[sgi] avisos ocorrências: '.$e->getMessage()); }
   try { $r['agenda'] = sgi_avisos_agd($db); } catch(Throwable $e){ $r['erro_agenda'] = $e->getMessage(); error_log('[sgi] avisos agenda: '.$e->getMessage()); }
   try { $r['fila'] = sgi_email_fila_rodar($db); } catch(Throwable $e){ $r['erro_fila'] = $e->getMessage(); error_log('[sgi] fila: '.$e->getMessage()); }
   return $r;
@@ -4322,7 +4367,8 @@ if(!defined('SGI_TESTE') && !defined('SGI_BIBLIOTECA')){
     $res = sgi_executar($db, $uid, $acao, $corpo, $_FILES);
     /* Mexeu num documento ou na agenda: os avisos saem logo depois da
        resposta; nos outros pedidos, no máximo a cada 5 minutos. */
-    $mexeu = ((strpos($acao, 'doc_') === 0 || strpos($acao, 'reg_') === 0) && !preg_match('/_(lista|detalhe|agenda)$/', $acao)) || $acao === 'novidade_salvar';
+    $mexeu = ((strpos($acao, 'doc_') === 0 || strpos($acao, 'reg_') === 0 || strpos($acao, 'oc_') === 0 || strpos($acao, 'acao_') === 0)
+      && !preg_match('/_(lista|detalhe|agenda)$/', $acao)) || $acao === 'novidade_salvar';
     $push = sgi_push_vez($db, $acao);   /* avisos do Windows (sgi_push.php) */
     if(!$mexeu && !$push && !sgi_avisos_hora($db)) $json(array('ok'=>true) + $res);
     sgi_responder_e_seguir(json_encode(array('ok'=>true) + $res, JSON_UNESCAPED_UNICODE));

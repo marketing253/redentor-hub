@@ -1383,6 +1383,37 @@ api(2, 'reg_salvar', array('modulo'=>'agd', 'empresa_id'=>$A, 'titulo'=>'Reuniã
   'repetir'=>'mensal', 'repetir_ate'=>date('Y-m-d', strtotime($dR.' +2 months')), 'dados'=>array('hora_ini'=>'08:00', 'local'=>'Sala João Gulin', 'pessoas'=>array(3))));
 sgi_avisos_agd($db); $e3 = $para('tres@x.com');
 confere('reunião repetida: um e-mail com as 3 datas', count($e3) === 1 && substr_count($e3[0]['anexos'][0]['conteudo'], 'BEGIN:VEVENT') === 3);
+echo "Avisos por e-mail: ações de não conformidade\n";
+$db->q("UPDATE sgi_usuarios SET email_ok=NULL WHERE id NOT IN (3)");
+$db->q("UPDATE sgi_usuarios SET email='tres@x.com', email_ok=? WHERE id=3", array(sgi_agora()));
+$db->q("UPDATE sgi_usuarios SET email='dois@x.com', email_ok=? WHERE id=2", array(sgi_agora()));
+sgi_avisos_oc($db); $GLOBALS['sgi_emails'] = array();
+$ncAv = api(2, 'oc_salvar', array('tipo'=>'nc', 'empresa_id'=>$A, 'titulo'=>'Reunião de análise crítica não feita', 'descricao'=>'Sem reunião desde junho.',
+  'origem'=>'Processo interno', 'gravidade'=>'alta', 'data_fato'=>date('Y-m-d'), 'responsavel_id'=>2, 'ignorar_parecido'=>1));
+$rOc = sgi_avisos_oc($db); $e2 = $para('dois@x.com');
+confere('responsável pela RNC recebe e-mail', count($e2) === 1 && strpos($e2[0]['texto'], $ncAv['numero']) !== false && strpos($e2[0]['texto'], 'você é o responsável') !== false);
+confere('e-mail diz que é de não conformidade', strpos($e2[0]['html'], 'Não conformidades e ações') !== false);
+api(2, 'oc_status', array('id'=>$ncAv['id'], 'para'=>'analise'));
+api(2, 'oc_analise', array('id'=>$ncAv['id'], 'causa_metodo'=>'5porques', 'causa_dados'=>array('porques'=>array('Diretor fora')), 'causa_raiz'=>'Diretor fora'));
+api(2, 'oc_status', array('id'=>$ncAv['id'], 'para'=>'acao'));
+$GLOBALS['sgi_emails'] = array();
+$acAv = api(2, 'acao_salvar', array('ocorrencia_id'=>$ncAv['id'], 'tipo'=>'corretiva', 'descricao'=>'Definir substituto para a análise crítica',
+  'responsavel_id'=>3, 'prazo'=>date('Y-m-d', strtotime('+20 days'))))['id'];
+sgi_avisos_oc($db); $e3 = $para('tres@x.com');
+confere('ação nova: o responsável recebe e-mail na hora da rodada', count($e3) === 1 && strpos($e3[0]['texto'], 'Definir substituto') !== false
+  && strpos($e3[0]['assunto'], $ncAv['numero']) !== false);
+confere('quem criou a ação (e não é responsável dela) não recebe aviso da ação', count(array_filter($para('dois@x.com'), function($x){ return strpos($x['texto'], 'Definir substituto') !== false; })) === 0);
+sgi_avisos_oc($db);
+confere('a mesma ação não é avisada de novo', count($para('tres@x.com')) === 1);
+$db->q("UPDATE sgi_acoes SET prazo=? WHERE id=?", array(date('Y-m-d', strtotime('-1 day')), $acAv));
+sgi_avisos_oc($db); $e3 = $para('tres@x.com');
+confere('ação vencida: novo e-mail dizendo que venceu', count($e3) === 2 && strpos($e3[1]['assunto'], 'vencida') !== false);
+$ac2 = api(2, 'acao_salvar', array('ocorrencia_id'=>$ncAv['id'], 'tipo'=>'preventiva', 'descricao'=>'Agenda fixa da análise crítica',
+  'responsavel_id'=>2, 'corresponsaveis'=>array(3), 'prazo'=>date('Y-m-d', strtotime('+20 days'))))['id'];
+sgi_avisos_oc($db);
+confere('corresponsável também recebe', count(array_filter($para('tres@x.com'), function($x){ return strpos($x['texto'], 'Agenda fixa') !== false; })) === 1);
+confere('quem não confirmou o e-mail não recebe', count($para('quatro@x.com')) === 0);
+$db->q("DELETE FROM sgi_email_fila"); $GLOBALS['sgi_emails'] = array();
 /* ── Novidades do sistema ── */
 echo "\nNovidades do sistema\n";
 $GLOBALS['sgi_emails'] = array();
