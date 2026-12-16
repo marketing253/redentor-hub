@@ -1459,7 +1459,9 @@ confere('excluir a novidade apaga as imagens', !is_file(SGI_PASTA.'/'.$arqI));
 $db->q("DELETE FROM sgi_email_fila");
 /* Rascunho: a novidade das melhorias de 16/12 já vem pronta, com os prints */
 $rasc = $db->linha("SELECT * FROM sgi_novidades WHERE status='rascunho' AND titulo LIKE 'Documentos: avisos%'");
-confere('novidade de 16/12 entra como rascunho com os 3 prints', $rasc && count(sgi_novidade_imagens($rasc)) === 3
+confere('só um rascunho de 16/12 (o da versão nova)', (int)$db->valor("SELECT COUNT(*) FROM sgi_novidades WHERE titulo LIKE 'Documentos: avisos%'") === 1);
+confere('novidade de 16/12 entra como rascunho com os 4 prints, citados no texto', $rasc && count(sgi_novidade_imagens($rasc)) === 4
+  && strpos($rasc['texto'], '[imagem 4]') !== false
   && is_file(SGI_PASTA.'/'.sgi_novidade_imagens($rasc)[0]['arquivo']));
 $ve = function($uid, $id){ return (bool)array_filter(api($uid, 'novidades_lista')['novidades'], function($n) use ($id){ return $n['id'] === (int)$id; }); };
 confere('rascunho: só o administrador vê', $ve(1, $rasc['id']) && !$ve(3, $rasc['id']));
@@ -1478,7 +1480,12 @@ $nPub = $db->linha("SELECT * FROM sgi_novidades WHERE id=?", array($pub['id']));
 confere('publicar: vira novidade nova, para todos, com o título editado', $nPub && $nPub['status'] === null && $pub['id'] > (int)$rasc['id']
   && $nPub['titulo'] === 'Documentos: melhorias de dezembro' && !$db->valor("SELECT 1 FROM sgi_novidades WHERE id=?", array($rasc['id'])) && $ve(3, $pub['id']));
 $fP = $db->linha("SELECT html, anexos FROM sgi_email_fila WHERE para='tres@x.com' AND canal='novidades'");
-confere('publicar e enviar: e-mail com os 3 prints embutidos', $pub['emails'] >= 1 && $fP && count(json_decode($fP['anexos'], true)) === 3);
+confere('publicar e enviar: e-mail com os 4 prints embutidos', $pub['emails'] >= 1 && $fP && count(json_decode($fP['anexos'], true)) === 4);
+$pI1 = strpos($fP['html'], 'cid:nov'.$pub['id'].'img0'); $pSec = strpos($fP['html'], 'LEITURA ATÉ O FIM'); $pI4 = strpos($fP['html'], 'cid:nov'.$pub['id'].'img3');
+confere('e-mail: cada print na sua seção, sem o marcador no texto', $pI1 !== false && $pSec !== false && $pI1 < $pSec && $pI4 > $pSec
+  && strpos($fP['html'], '[imagem') === false && strpos($fP['html'], 'font-weight:bold;color:#3B4192">IMPORTANTE') !== false);
+$fT = $db->valor("SELECT texto FROM sgi_email_fila WHERE para='tres@x.com' AND canal='novidades'");
+confere('e-mail em texto puro sem o marcador', $fT && strpos($fT, '[imagem') === false);
 confere('não publica duas vezes nem edita depois', erro(1, 'novidade_publicar', array('id'=>$pub['id'])) !== null
   && erro(1, 'novidade_editar', array('id'=>$pub['id'], 'titulo'=>'abc', 'texto'=>'x')) !== null);
 $rs = api(1, 'novidade_salvar', array('titulo'=>'Rascunho manual', 'texto'=>'x', 'email'=>1, 'rascunho'=>1));

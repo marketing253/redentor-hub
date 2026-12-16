@@ -90,6 +90,9 @@ label.campo>span{display:block;font-size:12.5px;font-weight:500;color:var(--txt2
 .nov-item + .nov-item{border-top:1px solid var(--borda)}
 .nov-item h4{margin:4px 0 6px;font-size:15px}
 .nov-txt{white-space:pre-wrap;line-height:1.55;font-size:14px}
+.nov-txt .nov-sec{display:inline-block;font-weight:600;letter-spacing:.02em;color:var(--azul)}
+.nov-fig{display:block;margin:12px 0 14px;max-width:760px}
+.nov-fig img{display:block;width:100%;height:auto;border:1px solid var(--borda);border-radius:10px;box-shadow:0 1px 2px rgba(15,23,42,.06)}
 .nov-item.rasc{border-left-color:var(--txt3);background:var(--sup2);border-radius:0 10px 10px 0;padding-right:14px}
 .nov-rasc{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 10px;padding:10px 12px;border:1px dashed var(--borda2);border-radius:10px;background:var(--sup);font-size:13px}
 .nov-rasc b{font-weight:500;margin-right:auto}
@@ -1860,11 +1863,27 @@ function novidadeHtml(n, adm){
   return '<article class="nov-item'+(n.rascunho ? ' rasc' : '')+'">'+rasc+'<div class="mudo peq">'+dt(n.em)+emps+
       (adm ? ' · '+(n.rascunho ? 'rascunho' : n.emails ? 'por e-mail para '+n.emails+' pessoa'+(n.emails > 1 ? 's' : '') : 'sem e-mail')+
         ' · <a href="#" class="novExc" data-id="'+n.id+'">Excluir</a>' : '')+'</div>'+
-    '<h4>'+esc(n.titulo)+'</h4><div class="nov-txt">'+esc(n.texto)+'</div>'+
-    (n.imagens ? '<div class="nov-imgs">'+Array.apply(null, Array(+n.imagens)).map(function(_, i){
-      var u = API+'?action=baixar&tipo=novidade&id='+n.id+'&i='+i;
-      return '<a href="'+u+'" target="_blank" rel="noopener" title="Abrir a imagem em tamanho real"><img src="'+u+'" alt="Imagem '+(i+1)+' da novidade" loading="lazy"></a>'; }).join('')+'</div>' : '')+
-    '</article>';
+    '<h4>'+esc(n.titulo)+'</h4>'+novidadeCorpo(n)+'</article>';
+}
+/* Texto da novidade com os prints no lugar: a linha "[imagem 2]" vira a
+   imagem 2 ali mesmo; linha toda em MAIÚSCULAS vira título de seção; a
+   imagem que o texto não cita vai para o fim. */
+function novidadeCorpo(n){
+  var qtd = +n.imagens || 0, usadas = {}, h = '', buf = [];
+  var fig = function(i){
+    var u = API+'?action=baixar&tipo=novidade&id='+n.id+'&i='+i;
+    return '<a class="nov-fig" href="'+u+'" target="_blank" rel="noopener" title="Abrir a imagem em tamanho real"><img src="'+u+'" alt="Imagem '+(i+1)+' da novidade" loading="lazy"></a>';
+  };
+  var solta = function(){ if(buf.length) h += '<div class="nov-txt">'+buf.join('\n').replace(/^\n+|\n+$/g, '')+'</div>'; buf = []; };
+  String(n.texto || '').split('\n').forEach(function(lin){
+    var m = /^\s*\[imagem\s*(\d+)\]\s*$/i.exec(lin), i = m ? +m[1] - 1 : -1;
+    if(m && i >= 0 && i < qtd){ solta(); h += fig(i); usadas[i] = 1; return; }
+    var t = lin.trim();
+    buf.push(t.length > 3 && /[A-ZÀ-Ý]/.test(t) && t === t.toUpperCase() && !/^[•\-]/.test(t) ? '<span class="nov-sec">'+esc(t)+'</span>' : esc(lin));
+  });
+  solta();
+  for(var i = 0; i < qtd; i++) if(!usadas[i]) h += fig(i);
+  return h;
 }
 /* Aba Novidades: tudo o que mudou no SGI, separado por módulo. */
 function telaNovidades(){
@@ -1970,6 +1989,23 @@ function novidadeNova(M){
 function novidadesChecar(){
   api('novidades_lista').then(function(r){
     var novas = (r.novidades || []).filter(function(n){ return !n.rascunho && n.id > (r.vista || 0); }).slice(0, 3);
+    /* Administrador com novidade em rascunho: avisa ao entrar (uma vez por sessão). */
+    var rasc = r.pode ? (r.novidades || []).filter(function(n){ return n.rascunho; }) : [];
+    var kR = 'sgi_rasc_'+rasc.map(function(n){ return n.id; }).join('_');
+    var jaR = false; try { jaR = !!sessionStorage.getItem(kR); } catch(e){}
+    if(!novas.length && rasc.length && !jaR){
+      try { sessionStorage.setItem(kR, '1'); } catch(e){}
+      var tentaR = 0;
+      (function mostrarR(){
+        if($('modalF').classList.contains('on')){ if(++tentaR < 200) setTimeout(mostrarR, 1500); return; }
+        if(document.body.classList.contains('fora')) return;
+        modal(rasc.length > 1 ? rasc.length+' novidades esperando sua aprovação' : 'Novidade esperando sua aprovação',
+          '<p class="mudo" style="margin-top:0">Ainda está em rascunho: só você vê. Confira o texto e as imagens, ajuste se quiser e publique. Ao publicar, você escolhe se manda também por e-mail.</p>'+
+          rasc.map(function(n){ return '<div class="nov-rasc"><b>'+esc(n.titulo)+'</b></div>'; }).join(''),
+          [{t:'Depois', fn:fecharModal}, {t:'Revisar e publicar', cls:'pri', fn:function(){ fecharModal(); irPara('novidades'); }}]);
+      })();
+      return;
+    }
     if(!novas.length) return;
     /* Outra janela aberta (ex.: pendências do dia): espera ela fechar. */
     var tenta = 0;

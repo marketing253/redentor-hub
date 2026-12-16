@@ -36,7 +36,7 @@ date_default_timezone_set('America/Sao_Paulo');
    (testes/sgi_teste.php).
    ============================================================ */
 
-define('SGI_SCHEMA', 29);
+define('SGI_SCHEMA', 30);
 /* Senha de primeiro acesso (e de quando o gestor reseta). Quem entra com
    ela é obrigado a criar a própria senha antes de continuar. */
 define('SGI_SENHA_INICIAL', '12345678');
@@ -574,6 +574,20 @@ function sgi_estrutura(SgiDb $db){
   if($db->valor("SELECT valor FROM sgi_config WHERE chave='novidade_rascunho_20261216'") === null){
     if(!sgi_cliente()) sgi_novidade_rascunho_20261216($db);
     $db->q("INSERT INTO sgi_config (chave, valor) VALUES ('novidade_rascunho_20261216', '1')");
+  }
+  /* Esquema 30: troca o rascunho de 16/12 pela versão com prints nítidos,
+     um em cada seção do texto (só se ainda não foi publicado). */
+  if($db->valor("SELECT valor FROM sgi_config WHERE chave='novidade_rascunho_20261216b'") === null){
+    if(!sgi_cliente()){
+      $velho = $db->q("SELECT * FROM sgi_novidades WHERE status='rascunho' AND titulo='Documentos: avisos por e-mail, leitura completa e etapas mais claras'");
+      $publicada = (int)$db->valor("SELECT COUNT(*) FROM sgi_novidades WHERE (status IS NULL OR status<>'rascunho') AND titulo='Documentos: avisos por e-mail, leitura completa e etapas mais claras'");
+      foreach($velho as $v){
+        foreach(sgi_novidade_imagens($v) as $im) @unlink(sgi_pasta().'/'.basename($im['arquivo']));
+        $db->q("DELETE FROM sgi_novidades WHERE id=?", array((int)$v['id']));
+      }
+      if(!$publicada) sgi_novidade_rascunho_20261216($db);
+    }
+    $db->q("INSERT INTO sgi_config (chave, valor) VALUES ('novidade_rascunho_20261216b', '1')");
   }
   /* Convites da Agenda só para reuniões marcadas daqui para frente
      (não sai e-mail das reuniões que já existiam). */
@@ -3470,8 +3484,8 @@ function sgi_novidade_guardar_imagens($f){
    (img/novidades), para o administrador conferir e publicar. */
 function sgi_novidade_rascunho_20261216(SgiDb $db){
   $imgs = array();
-  foreach(array('2026-12-16-etapas-verdes.png'=>'Etapas do documento.png', '2026-12-16-leitura-ate-o-fim.png'=>'Leitura até o fim.png',
-                '2026-12-16-botao-libera.png'=>'Botão libera no fim.png') as $orig=>$nome){
+  foreach(array('2026-12-16-1-email.png'=>'Aviso por e-mail.png', '2026-12-16-2-leitura-travada.png'=>'Antes de ler até o fim.png',
+                '2026-12-16-3-leitura-liberada.png'=>'Depois de ler até o fim.png', '2026-12-16-4-etapas.png'=>'Etapas do documento.png') as $orig=>$nome){
     $de = __DIR__.'/img/novidades/'.$orig;
     if(!is_file($de)) continue;
     $g = bin2hex(random_bytes(16)).'.png';
@@ -3482,24 +3496,27 @@ O módulo de Documentos recebeu melhorias para deixar o fluxo de elaboração, c
 
 AVISOS POR E-MAIL
 • Quando uma revisão é devolvida no consenso ou na aprovação, o elaborador recebe um e-mail na hora, com o motivo da devolução.
-• Quando o aprovador publica um documento, todos que têm acesso a ele recebem o aviso para ler. Se o documento exige ciência, o próprio e-mail pede a confirmação de leitura.
-• Cada aviso chega como um e-mail separado, com a tarefa e o código do documento no assunto (por exemplo: "Aprovar · POP-0002 rev. 1"). Os e-mails não se misturam mais numa conversa só.
+• Quando o aprovador publica um documento, todos que têm acesso a ele recebem o aviso para ler. Se o documento exige ciência, o e-mail já pede a confirmação de leitura.
+• Cada aviso chega como um e-mail separado, com a tarefa e o código do documento no assunto. Os e-mails não se misturam mais numa conversa só.
+[imagem 1]
 
 LEITURA ATÉ O FIM
 • Os botões "Estou de acordo", "Aprovar e publicar" e "Li e estou ciente" só liberam depois que o documento é rolado até a última página. Assim, quem concorda, aprova ou dá ciência passou pelo documento inteiro.
-• "Devolver ao elaborador" continua liberado a qualquer momento.
-• Quando o arquivo não abre na tela, basta baixar, ler e marcar "Li o documento inteiro".
+• Antes de chegar ao fim, o botão fica apagado e aparece o aviso "Role o documento até o fim":
+[imagem 2]
+• Chegando ao fim, aparece "Você leu o documento até o fim" e o botão libera:
+[imagem 3]
+• "Devolver ao elaborador" continua liberado a qualquer momento. Quando o arquivo não abre na tela, basta baixar, ler e marcar "Li o documento inteiro".
 
 ETAPAS DO DOCUMENTO
 • As etapas (Cadastro, Elaboração, Consenso, Aprovação e Publicação) ficam verdes com um check quando concluídas, e a linha verde mostra até onde o processo chegou. A etapa atual aparece em azul.
+[imagem 4]
 
 TELAS MAIS SUAVES
 • Janelas, menus e avisos agora abrem e fecham com transição suave em todo o sistema.
 
 IMPORTANTE
 Os avisos por e-mail só chegam para quem confirmou o e-mail no SGI. Quem não recebe os avisos deve procurar o administrador do SGI para conferir o cadastro.
-
-As imagens abaixo mostram como ficou.
 TXT;
   $db->inserir('sgi_novidades', array('titulo'=>'Documentos: avisos por e-mail, leitura completa e etapas mais claras', 'texto'=>$texto,
     'modulo'=>'geral', 'empresas'=>null, 'por'=>null, 'em'=>sgi_agora(), 'emails'=>0,
@@ -3588,17 +3605,31 @@ function sgi_novidade_emails(SgiDb $db, $id){
   if(!$n) return 0;
   $site = sgi_url_base().'/apps/sgi.html';
   $h = function($x){ return htmlspecialchars($x, ENT_QUOTES, 'UTF-8'); };
-  $corpo = '<div style="font-family:Segoe UI,Arial,sans-serif;font-size:15px;line-height:22px;color:#1f2937">'
-    .'<p style="margin:0 0 10px;font-size:18px;font-weight:bold;color:#3B4192">'.$h($n['titulo']).'</p>'
-    .nl2br($h((string)$n['texto'])).'</div>';
-  /* Prints da novidade vão embutidos no e-mail (cid), sem depender de link. */
-  $anexos = array();
+  /* Prints da novidade vão embutidos no e-mail (cid), sem depender de link,
+     no ponto do texto onde aparece "[imagem N]" (as não citadas, no fim).
+     Linha toda em MAIÚSCULAS vira título de seção. */
+  $anexos = array(); $figs = array();
   foreach(sgi_novidade_imagens($n) as $i=>$im){
     if(!is_file(sgi_pasta().'/'.basename($im['arquivo']))) continue;
     $cid = 'nov'.(int)$n['id'].'img'.$i;
-    $corpo .= '<img src="cid:'.$cid.'" alt="'.$h($im['nome']).'" width="520" style="display:block;width:100%;max-width:520px;height:auto;margin:16px 0 0;border:1px solid #e5e7eb;border-radius:8px">';
+    $figs[$i] = '<img src="cid:'.$cid.'" alt="'.$h($im['nome']).'" width="520" style="display:block;width:100%;max-width:520px;height:auto;margin:12px 0 16px;border:1px solid #e5e7eb;border-radius:8px">';
     $anexos[] = array('cid'=>$cid, 'arquivo'=>$im['arquivo'], 'nome'=>$im['nome'], 'tipo'=>$im['mime']);
   }
+  $linhas = array(); $txt = array();
+  foreach(explode("\n", str_replace("\r", '', (string)$n['texto'])) as $lin){
+    if(preg_match('/^\s*\[imagem\s*(\d+)\]\s*$/i', $lin, $m)){
+      $i = (int)$m[1] - 1;
+      if(isset($figs[$i])){ $linhas[] = $figs[$i]; unset($figs[$i]); }
+      continue;
+    }
+    $t = trim($lin); $txt[] = $lin;
+    $linhas[] = (mb_strlen($t, 'UTF-8') > 3 && preg_match('/\p{Lu}/u', $t) && $t === mb_strtoupper($t, 'UTF-8') && !preg_match('/^[•\-]/u', $t))
+      ? '<span style="display:block;margin-top:8px;font-weight:bold;color:#3B4192">'.$h($t).'</span>' : $h($lin).'<br>';
+  }
+  $corpo = '<div style="font-family:Segoe UI,Arial,sans-serif;font-size:15px;line-height:22px;color:#1f2937">'
+    .'<p style="margin:0 0 10px;font-size:18px;font-weight:bold;color:#3B4192">'.$h($n['titulo']).'</p>'
+    .implode('', $linhas).implode('', $figs).'</div>';
+  $n['texto'] = trim(preg_replace("/\n{3,}/", "\n\n", implode("\n", $txt)));
   $qtd = 0;
   foreach($db->q("SELECT id, name, username, email FROM sgi_usuarios WHERE ativo=1 AND email_ok IS NOT NULL AND email IS NOT NULL AND email<>'' ORDER BY id") as $u){
     try { $me = sgi_eu($db, $u['id']); } catch(Throwable $e){ continue; }
