@@ -36,7 +36,7 @@ date_default_timezone_set('America/Sao_Paulo');
    (testes/sgi_teste.php).
    ============================================================ */
 
-define('SGI_SCHEMA', 28);
+define('SGI_SCHEMA', 29);
 /* Senha de primeiro acesso (e de quando o gestor reseta). Quem entra com
    ela é obrigado a criar a própria senha antes de continuar. */
 define('SGI_SENHA_INICIAL', '12345678');
@@ -567,6 +567,13 @@ function sgi_estrutura(SgiDb $db){
   if($db->valor("SELECT valor FROM sgi_config WHERE chave='novidades_iniciais'") === null){
     if(!sgi_cliente() && !(int)$db->valor("SELECT COUNT(*) FROM sgi_novidades")) sgi_novidades_iniciais($db);
     $db->q("INSERT INTO sgi_config (chave, valor) VALUES ('novidades_iniciais', '1')");
+  }
+  /* Esquema 29: novidade em rascunho (só o administrador vê, até publicar)
+     e a novidade das melhorias de 16/12/2026, já pronta como rascunho. */
+  try { $db->ddl("ALTER TABLE sgi_novidades ADD COLUMN status VARCHAR(12) NULL"); } catch(Throwable $e){}
+  if($db->valor("SELECT valor FROM sgi_config WHERE chave='novidade_rascunho_20261216'") === null){
+    if(!sgi_cliente()) sgi_novidade_rascunho_20261216($db);
+    $db->q("INSERT INTO sgi_config (chave, valor) VALUES ('novidade_rascunho_20261216', '1')");
   }
   /* Convites da Agenda só para reuniões marcadas daqui para frente
      (não sai e-mail das reuniões que já existiam). */
@@ -3044,19 +3051,20 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
   /* ── Novidades do sistema ── */
   case 'novidades_lista': {
     $l = array();
-    foreach($db->q("SELECT n.id, n.titulo, n.texto, n.empresas, n.modulo, n.em, n.emails, n.imagens, u.name por_nome FROM sgi_novidades n
+    foreach($db->q("SELECT n.id, n.titulo, n.texto, n.empresas, n.modulo, n.em, n.emails, n.imagens, n.status, u.name por_nome FROM sgi_novidades n
                     LEFT JOIN sgi_usuarios u ON u.id=n.por ORDER BY n.em DESC, n.id DESC LIMIT 300") as $n){
       if(!sgi_novidade_ve($me, $n)) continue;
       $n['id'] = (int)$n['id']; $n['emails'] = (int)$n['emails']; $n['modulo'] = $n['modulo'] ?: 'geral';
       $n['empresas'] = $n['empresas'] ? array_map('intval', (array)json_decode($n['empresas'], true)) : array();
       $n['imagens'] = count(sgi_novidade_imagens($n));
+      $n['rascunho'] = $n['status'] === 'rascunho'; unset($n['status']);
       $l[] = $n;
     }
     return array('novidades'=>$l, 'vista'=>(int)$db->valor("SELECT novidade_vista FROM sgi_usuarios WHERE id=?", array((int)$me['id'])),
       'pode'=>!empty($me['admin_hub']), 'modulos'=>sgi_novidade_modulos());
   }
   case 'novidade_vista': {
-    $ult = (int)$db->valor("SELECT MAX(id) FROM sgi_novidades");
+    $ult = (int)$db->valor("SELECT MAX(id) FROM sgi_novidades WHERE status IS NULL OR status<>'rascunho'");
     $db->q("UPDATE sgi_usuarios SET novidade_vista=? WHERE id=?", array($ult, (int)$me['id']));
     return array('vista'=>$ult);
   }
@@ -3072,14 +3080,45 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     if(is_string($empsB)) $empsB = json_decode($empsB, true) ?: array();   /* vindo de formulário com imagens */
     $emps = array_values(array_intersect($validas, array_map('intval', (array)$empsB)));
     $imgs = sgi_novidade_guardar_imagens($arquivos['imagens'] ?? null);
+    $rasc = !empty($b['rascunho']);
     $mod = (string)($b['modulo'] ?? 'geral');
     if(!isset(sgi_novidade_modulos()[$mod])) sgi_erro('Escolha o módulo da novidade.');
     $id = $db->inserir('sgi_novidades', array('titulo'=>$tit, 'texto'=>$txt, 'modulo'=>$mod, 'empresas'=>$emps ? json_encode($emps) : null,
-      'por'=>(int)$me['id'], 'em'=>sgi_agora(), 'emails'=>0, 'imagens'=>$imgs ? json_encode($imgs, JSON_UNESCAPED_UNICODE) : null));
+      'por'=>(int)$me['id'], 'em'=>sgi_agora(), 'emails'=>0, 'imagens'=>$imgs ? json_encode($imgs, JSON_UNESCAPED_UNICODE) : null,
+      'status'=>$rasc ? 'rascunho' : null));
+    if($rasc) return array('id'=>$id, 'emails'=>0, 'rascunho'=>true);   /* rascunho: ninguém vê, nada sai */
     $n = !empty($b['email']) ? sgi_novidade_emails($db, $id) : 0;
     /* Quem publica já viu. */
     $db->q("UPDATE sgi_usuarios SET novidade_vista=? WHERE id=?", array($id, (int)$me['id']));
     return array('id'=>$id, 'emails'=>$n);
+  }
+  /* Rascunho: o administrador ajusta o título e o texto antes de publicar. */
+  case 'novidade_editar': {
+    if(empty($me['admin_hub'])) sgi_erro('Só o administrador do SGI edita novidades.');
+    $n = $db->linha("SELECT * FROM sgi_novidades WHERE id=?", array((int)($b['id'] ?? 0)));
+    if(!$n || $n['status'] !== 'rascunho') sgi_erro('Só dá para editar novidade em rascunho.');
+    $tit = trim((string)($b['titulo'] ?? '')); $txt = trim((string)($b['texto'] ?? ''));
+    if(mb_strlen($tit, 'UTF-8') < 3 || mb_strlen($tit, 'UTF-8') > 150) sgi_erro('Título: de 3 a 150 caracteres.');
+    if($txt === '' || mb_strlen($txt, 'UTF-8') > 5000) sgi_erro('Texto: de 1 a 5000 caracteres.');
+    $db->q("UPDATE sgi_novidades SET titulo=?, texto=? WHERE id=?", array($tit, $txt, (int)$n['id']));
+    return array();
+  }
+  /* Publica o rascunho: vira uma novidade nova (número novo, para aparecer
+     como não vista para todos) e, se pedido, sai por e-mail. */
+  case 'novidade_publicar': {
+    if(empty($me['admin_hub'])) sgi_erro('Só o administrador do SGI publica novidades.');
+    $n = $db->linha("SELECT * FROM sgi_novidades WHERE id=?", array((int)($b['id'] ?? 0)));
+    if(!$n || $n['status'] !== 'rascunho') sgi_erro('Esta novidade já foi publicada ou não existe.');
+    $db->inicio();
+    try {
+      $id = $db->inserir('sgi_novidades', array('titulo'=>$n['titulo'], 'texto'=>$n['texto'], 'modulo'=>$n['modulo'], 'empresas'=>$n['empresas'],
+        'por'=>(int)$me['id'], 'em'=>sgi_agora(), 'emails'=>0, 'imagens'=>$n['imagens'], 'status'=>null));
+      $db->q("DELETE FROM sgi_novidades WHERE id=?", array((int)$n['id']));
+      $db->fim();
+    } catch(Exception $e){ $db->desfaz(); throw $e; }
+    $qtd = !empty($b['email']) ? sgi_novidade_emails($db, $id) : 0;
+    $db->q("UPDATE sgi_usuarios SET novidade_vista=? WHERE id=?", array($id, (int)$me['id']));
+    return array('id'=>$id, 'emails'=>$qtd);
   }
   case 'novidade_excluir': {
     if(empty($me['admin_hub'])) sgi_erro('Só o administrador do SGI exclui novidades.');
@@ -3395,6 +3434,7 @@ function sgi_email_fila_rodar(SgiDb $db, $so = 0, $ja = false){
    Sem empresa marcada: todos veem. Com empresas: só quem tem acesso a
    pelo menos uma delas. O e-mail vai só para quem confirmou o e-mail. */
 function sgi_novidade_ve($me, $n){
+  if(($n['status'] ?? '') === 'rascunho' && empty($me['admin_hub'])) return false;
   $mod = (string)($n['modulo'] ?? '');
   if($mod !== '' && $mod !== 'geral' && empty($me['admin_hub']) && !sgi_pode_modulo($me, $mod)) return false;
   $emps = $n['empresas'] ? array_map('intval', (array)json_decode($n['empresas'], true)) : array();
@@ -3425,6 +3465,45 @@ function sgi_novidade_guardar_imagens($f){
     $out[] = array('arquivo'=>$g['arquivo'], 'nome'=>$g['nome_original'], 'mime'=>$g['mime']);
   }
   return $out;
+}
+/* Novidade das melhorias de 16/12/2026: entra como rascunho, com os prints
+   (img/novidades), para o administrador conferir e publicar. */
+function sgi_novidade_rascunho_20261216(SgiDb $db){
+  $imgs = array();
+  foreach(array('2026-12-16-etapas-verdes.png'=>'Etapas do documento.png', '2026-12-16-leitura-ate-o-fim.png'=>'Leitura até o fim.png',
+                '2026-12-16-botao-libera.png'=>'Botão libera no fim.png') as $orig=>$nome){
+    $de = __DIR__.'/img/novidades/'.$orig;
+    if(!is_file($de)) continue;
+    $g = bin2hex(random_bytes(16)).'.png';
+    if(@copy($de, sgi_pasta().'/'.$g)) $imgs[] = array('arquivo'=>$g, 'nome'=>$nome, 'mime'=>'image/png');
+  }
+  $texto = <<<'TXT'
+O módulo de Documentos recebeu melhorias para deixar o fluxo de elaboração, consenso, aprovação e ciência mais claro e mais seguro.
+
+AVISOS POR E-MAIL
+• Quando uma revisão é devolvida no consenso ou na aprovação, o elaborador recebe um e-mail na hora, com o motivo da devolução.
+• Quando o aprovador publica um documento, todos que têm acesso a ele recebem o aviso para ler. Se o documento exige ciência, o próprio e-mail pede a confirmação de leitura.
+• Cada aviso chega como um e-mail separado, com a tarefa e o código do documento no assunto (por exemplo: "Aprovar · POP-0002 rev. 1"). Os e-mails não se misturam mais numa conversa só.
+
+LEITURA ATÉ O FIM
+• Os botões "Estou de acordo", "Aprovar e publicar" e "Li e estou ciente" só liberam depois que o documento é rolado até a última página. Assim, quem concorda, aprova ou dá ciência passou pelo documento inteiro.
+• "Devolver ao elaborador" continua liberado a qualquer momento.
+• Quando o arquivo não abre na tela, basta baixar, ler e marcar "Li o documento inteiro".
+
+ETAPAS DO DOCUMENTO
+• As etapas (Cadastro, Elaboração, Consenso, Aprovação e Publicação) ficam verdes com um check quando concluídas, e a linha verde mostra até onde o processo chegou. A etapa atual aparece em azul.
+
+TELAS MAIS SUAVES
+• Janelas, menus e avisos agora abrem e fecham com transição suave em todo o sistema.
+
+IMPORTANTE
+Os avisos por e-mail só chegam para quem confirmou o e-mail no SGI. Quem não recebe os avisos deve procurar o administrador do SGI para conferir o cadastro.
+
+As imagens abaixo mostram como ficou.
+TXT;
+  $db->inserir('sgi_novidades', array('titulo'=>'Documentos: avisos por e-mail, leitura completa e etapas mais claras', 'texto'=>$texto,
+    'modulo'=>'geral', 'empresas'=>null, 'por'=>null, 'em'=>sgi_agora(), 'emails'=>0,
+    'imagens'=>$imgs ? json_encode($imgs, JSON_UNESCAPED_UNICODE) : null, 'status'=>'rascunho'));
 }
 function sgi_novidade_modulos(){ return array('geral'=>'Geral') + sgi_modulos_lista(); }
 

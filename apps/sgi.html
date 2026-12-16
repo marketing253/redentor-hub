@@ -90,6 +90,9 @@ label.campo>span{display:block;font-size:12.5px;font-weight:500;color:var(--txt2
 .nov-item + .nov-item{border-top:1px solid var(--borda)}
 .nov-item h4{margin:4px 0 6px;font-size:15px}
 .nov-txt{white-space:pre-wrap;line-height:1.55;font-size:14px}
+.nov-item.rasc{border-left-color:var(--txt3);background:var(--sup2);border-radius:0 10px 10px 0;padding-right:14px}
+.nov-rasc{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 10px;padding:10px 12px;border:1px dashed var(--borda2);border-radius:10px;background:var(--sup);font-size:13px}
+.nov-rasc b{font-weight:500;margin-right:auto}
 .nov-imgs{display:grid;gap:10px;margin-top:12px;max-width:760px}
 .nov-imgs a{display:block;border:1px solid var(--borda);border-radius:10px;overflow:hidden;background:var(--sup2)}
 .nov-imgs img{display:block;width:100%;height:auto}
@@ -1850,8 +1853,12 @@ function icMod(k){ return (MODULOS.filter(function(m){ return m.k === k; })[0] |
 /* Uma novidade: data, título e o texto explicado (popup e aba). */
 function novidadeHtml(n, adm){
   var emps = n.empresas && n.empresas.length ? ' · só '+n.empresas.map(function(e){ return esc(empNome(e)); }).join(', ') : '';
-  return '<article class="nov-item"><div class="mudo peq">'+dt(n.em)+emps+
-      (adm ? ' · '+(n.emails ? 'por e-mail para '+n.emails+' pessoa'+(n.emails > 1 ? 's' : '') : 'sem e-mail')+
+  var rasc = n.rascunho && adm ? '<div class="nov-rasc"><b>Rascunho · só o administrador vê. Confira e publique.</b>'+
+      '<button type="button" class="btn sm novEd" data-id="'+n.id+'">Editar texto</button>'+
+      '<button type="button" class="btn sm novPub" data-id="'+n.id+'" data-mail="0">Publicar sem e-mail</button>'+
+      '<button type="button" class="btn sm pri novPub" data-id="'+n.id+'" data-mail="1">Publicar e enviar por e-mail</button></div>' : '';
+  return '<article class="nov-item'+(n.rascunho ? ' rasc' : '')+'">'+rasc+'<div class="mudo peq">'+dt(n.em)+emps+
+      (adm ? ' · '+(n.rascunho ? 'rascunho' : n.emails ? 'por e-mail para '+n.emails+' pessoa'+(n.emails > 1 ? 's' : '') : 'sem e-mail')+
         ' · <a href="#" class="novExc" data-id="'+n.id+'">Excluir</a>' : '')+'</div>'+
     '<h4>'+esc(n.titulo)+'</h4><div class="nov-txt">'+esc(n.texto)+'</div>'+
     (n.imagens ? '<div class="nov-imgs">'+Array.apply(null, Array(+n.imagens)).map(function(_, i){
@@ -1880,6 +1887,30 @@ function telaNovidades(){
         (r.pode ? '<button type="button" class="btn pri" id="novNova">+ Nova novidade</button>' : '')+'</div>'+chips+
       (secs || '<div class="cartao vazio">Nenhuma novidade publicada ainda.</div>');
     if($('novNova')) $('novNova').onclick = function(){ novidadeNova(M); };
+    Array.prototype.forEach.call(c.querySelectorAll('.novPub'), function(b){
+      b.onclick = function(){
+        var mail = b.getAttribute('data-mail') === '1', n = l.filter(function(x){ return x.id === +b.getAttribute('data-id'); })[0];
+        modal(mail ? 'Publicar e enviar por e-mail' : 'Publicar sem e-mail',
+          '<p style="margin-top:0"><b>'+esc(n.titulo)+'</b></p><p class="mudo">'+(mail
+            ? 'A novidade aparece para todos no SGI e o e-mail sai, aos poucos, para quem confirmou o e-mail e tem acesso.'
+            : 'A novidade aparece para todos no SGI. Nenhum e-mail é enviado.')+'</p>',
+          [{t:'Voltar', fn:fecharModal}, {t:mail ? 'Publicar e enviar' : 'Publicar', cls:'pri', fn:function(bb){
+            executar(bb, api('novidade_publicar', {id:n.id, email:mail ? 1 : 0}), function(r){
+              fecharModal(); avisar(r.emails ? 'Novidade publicada. '+r.emails+' e-mail'+(r.emails > 1 ? 's' : '')+' na fila de envio.' : 'Novidade publicada.'); telaNovidades(); });
+          }}]);
+      };
+    });
+    Array.prototype.forEach.call(c.querySelectorAll('.novEd'), function(b){
+      b.onclick = function(){
+        var n = l.filter(function(x){ return x.id === +b.getAttribute('data-id'); })[0];
+        modal('Editar rascunho', '<label class="campo"><span>Título *</span><input type="text" id="neTit" maxlength="150"></label>'+
+          '<label class="campo"><span>Texto *</span><textarea id="neTxt" rows="14" maxlength="5000"></textarea></label>',
+          [{t:'Cancelar', fn:fecharModal}, {t:'Salvar', cls:'pri', fn:function(bb){
+            executar(bb, api('novidade_editar', {id:n.id, titulo:val('neTit'), texto:$('neTxt').value.trim()}), function(){ fecharModal(); avisar('Rascunho salvo.'); telaNovidades(); });
+          }}]);
+        $('neTit').value = n.titulo; $('neTxt').value = n.texto;
+      };
+    });
     Array.prototype.forEach.call(c.querySelectorAll('.nov-filtro button'), function(b){
       b.onclick = function(){ S.novFiltro = b.getAttribute('data-m'); telaNovidades(); };
     });
@@ -1887,7 +1918,7 @@ function telaNovidades(){
       a.onclick = function(ev){ ev.preventDefault(); if(!confirm('Excluir esta novidade? Ela some para todos.')) return;
         executar(null, api('novidade_excluir', {id:+a.getAttribute('data-id')}), function(){ avisar('Novidade excluída.'); telaNovidades(); }); };
     });
-    if(l.some(function(n){ return n.id > (r.vista || 0); })) api('novidade_vista').catch(function(){});
+    if(l.some(function(n){ return !n.rascunho && n.id > (r.vista || 0); })) api('novidade_vista').catch(function(){});
   }).catch(function(e){ c.classList.remove('carregando'); c.innerHTML = '<div class="erro-caixa">'+esc(e.message)+'</div>'; });
 }
 function novidadeNova(M){
@@ -1903,15 +1934,17 @@ function novidadeNova(M){
       '<p class="mudo peq" style="margin:4px 0 0">Também dá para colar um print aqui com Ctrl+V. As imagens aparecem no SGI e vão dentro do e-mail.</p><div class="nv-prev" id="nvPrev"></div></div>'+
     '<label class="chip" style="margin-top:8px"><input type="checkbox" id="nvMail" checked> Mandar também por e-mail</label>'+
     '<p class="mudo peq" style="margin:4px 0 0">O e-mail sai pela caixa de novidades, aos poucos, para quem confirmou o e-mail no SGI e tem acesso ao módulo.</p>',
-    [{t:'Cancelar', fn:fecharModal}, {t:'Publicar', cls:'pri', fn:function(b){
+    [{t:'Cancelar', fn:fecharModal}, {t:'Salvar rascunho', fn:function(b){ enviar(b, true); }}, {t:'Publicar', cls:'pri', fn:function(b){ enviar(b, false); }}]);
+  function enviar(b, rasc){
       var fd = new FormData();
+      if(rasc) fd.append('rascunho', '1');
       fd.append('modulo', $('nvMod').value); fd.append('titulo', val('nvTit')); fd.append('texto', $('nvTxt').value.trim());
       fd.append('email', $('nvMail').checked ? '1' : '0');
       fd.append('empresas', JSON.stringify(Array.prototype.filter.call(document.querySelectorAll('.nvEmp'), function(x){ return x.checked; }).map(function(x){ return +x.value; })));
       imgs.forEach(function(f, i){ fd.append('imagens[]', f, f.name || ('print-'+(i+1)+'.png')); });
       executar(b, api('novidade_salvar', fd),
-        function(r){ fecharModal(); avisar(r.emails ? 'Novidade publicada. '+r.emails+' e-mail'+(r.emails > 1 ? 's' : '')+' na fila de envio.' : 'Novidade publicada.'); irPara('novidades'); });
-    }}]);
+        function(r){ fecharModal(); avisar(r.rascunho ? 'Rascunho salvo. Só você vê; publique na aba Novidades.' : r.emails ? 'Novidade publicada. '+r.emails+' e-mail'+(r.emails > 1 ? 's' : '')+' na fila de envio.' : 'Novidade publicada.'); irPara('novidades'); });
+  }
   /* Imagens: escolher arquivos ou colar o print (Ctrl+V). */
   var imgs = [];
   var desenhar = function(){
@@ -1936,7 +1969,7 @@ function novidadeNova(M){
 /* Ao entrar: mostra uma vez as novidades que a pessoa ainda não viu (até 3). */
 function novidadesChecar(){
   api('novidades_lista').then(function(r){
-    var novas = (r.novidades || []).filter(function(n){ return n.id > (r.vista || 0); }).slice(0, 3);
+    var novas = (r.novidades || []).filter(function(n){ return !n.rascunho && n.id > (r.vista || 0); }).slice(0, 3);
     if(!novas.length) return;
     /* Outra janela aberta (ex.: pendências do dia): espera ela fechar. */
     var tenta = 0;

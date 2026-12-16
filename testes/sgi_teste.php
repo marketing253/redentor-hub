@@ -1457,6 +1457,34 @@ $arqI = $fI['arquivo'];
 api(1, 'novidade_excluir', array('id'=>$nvI['id']));
 confere('excluir a novidade apaga as imagens', !is_file(SGI_PASTA.'/'.$arqI));
 $db->q("DELETE FROM sgi_email_fila");
+/* Rascunho: a novidade das melhorias de 16/12 já vem pronta, com os prints */
+$rasc = $db->linha("SELECT * FROM sgi_novidades WHERE status='rascunho' AND titulo LIKE 'Documentos: avisos%'");
+confere('novidade de 16/12 entra como rascunho com os 3 prints', $rasc && count(sgi_novidade_imagens($rasc)) === 3
+  && is_file(SGI_PASTA.'/'.sgi_novidade_imagens($rasc)[0]['arquivo']));
+$ve = function($uid, $id){ return (bool)array_filter(api($uid, 'novidades_lista')['novidades'], function($n) use ($id){ return $n['id'] === (int)$id; }); };
+confere('rascunho: só o administrador vê', $ve(1, $rasc['id']) && !$ve(3, $rasc['id']));
+$_GET['i'] = 0;
+confere('rascunho: imagem não abre para quem não é administrador', (function() use ($db, $rasc){ try { sgi_arquivo_permitido($db, 3, 'novidade', $rasc['id']); return false; } catch(SgiErro $e){ return true; } })());
+unset($_GET['i']);
+api(3, 'novidade_vista');
+confere('rascunho não conta como visto', (int)$db->valor("SELECT novidade_vista FROM sgi_usuarios WHERE id=3") < (int)$rasc['id']
+  || (int)$db->valor("SELECT MAX(id) FROM sgi_novidades WHERE status IS NULL") > (int)$rasc['id']);
+confere('só o administrador edita e publica', erro(2, 'novidade_editar', array('id'=>$rasc['id'], 'titulo'=>'abc', 'texto'=>'x')) !== null
+  && erro(2, 'novidade_publicar', array('id'=>$rasc['id'])) !== null);
+api(1, 'novidade_editar', array('id'=>$rasc['id'], 'titulo'=>'Documentos: melhorias de dezembro', 'texto'=>$rasc['texto']));
+$db->q("UPDATE sgi_usuarios SET email_ok=? WHERE id=3", array(sgi_agora()));
+$pub = api(1, 'novidade_publicar', array('id'=>$rasc['id'], 'email'=>1));
+$nPub = $db->linha("SELECT * FROM sgi_novidades WHERE id=?", array($pub['id']));
+confere('publicar: vira novidade nova, para todos, com o título editado', $nPub && $nPub['status'] === null && $pub['id'] > (int)$rasc['id']
+  && $nPub['titulo'] === 'Documentos: melhorias de dezembro' && !$db->valor("SELECT 1 FROM sgi_novidades WHERE id=?", array($rasc['id'])) && $ve(3, $pub['id']));
+$fP = $db->linha("SELECT html, anexos FROM sgi_email_fila WHERE para='tres@x.com' AND canal='novidades'");
+confere('publicar e enviar: e-mail com os 3 prints embutidos', $pub['emails'] >= 1 && $fP && count(json_decode($fP['anexos'], true)) === 3);
+confere('não publica duas vezes nem edita depois', erro(1, 'novidade_publicar', array('id'=>$pub['id'])) !== null
+  && erro(1, 'novidade_editar', array('id'=>$pub['id'], 'titulo'=>'abc', 'texto'=>'x')) !== null);
+$rs = api(1, 'novidade_salvar', array('titulo'=>'Rascunho manual', 'texto'=>'x', 'email'=>1, 'rascunho'=>1));
+confere('salvar rascunho não manda e-mail', $rs['rascunho'] === true && $rs['emails'] === 0 && !$ve(3, $rs['id']));
+api(1, 'novidade_excluir', array('id'=>$rs['id'])); api(1, 'novidade_excluir', array('id'=>$pub['id']));
+$db->q("DELETE FROM sgi_email_fila");
 putenv('SGI_SMTP_SENHA=a'); putenv('SGI_SMTP2_USUARIO=novidades@x.com'); putenv('SGI_SMTP2_SENHA=b');
 confere('novidades saem primeiro pela caixa de novidades', sgi_smtps('novidades')[0]['usuario'] === 'novidades@x.com' && sgi_smtps()[1]['usuario'] === 'novidades@x.com');
 putenv('SGI_SMTP_SENHA'); putenv('SGI_SMTP2_USUARIO'); putenv('SGI_SMTP2_SENHA');
