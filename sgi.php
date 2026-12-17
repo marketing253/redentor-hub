@@ -2210,6 +2210,10 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     if(count($cor) > 10) sgi_erro('No máximo 10 corresponsáveis por ação.');
     if($id){
       if($a['status'] !== 'pendente') sgi_erro('Só dá para editar ação pendente.');
+      /* Editar ação já lançada: só o gestor ou quem a cadastrou (assim
+         ninguém troca o responsável para responder no lugar do colega). */
+      if(sgi_nivel($me['papel']) < sgi_nivel('gestor') && (int)$a['criado_por'] !== (int)$me['id'])
+        sgi_erro('Só o gestor do SGI ou quem cadastrou a ação pode editá-la.');
       $db->atualizar('sgi_acoes', $c, $id);
       sgi_hist($db, 'ocorrencia', $o['id'], $me, 'Ação editada: '.$c['descricao']);
     } else {
@@ -2227,12 +2231,18 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     $a = $db->linha("SELECT * FROM sgi_acoes WHERE id=?", array((int)($b['id'] ?? 0)));
     if(!$a) sgi_erro('Ação não encontrada.');
     $o = sgi_oc_carregar($db, $me, $a['ocorrencia_id']);
+    /* Regra rígida: só quem está na ação (responsável ou corresponsável)
+       registra a evidência e conclui; ninguém responde pelo colega, nem o
+       gestor. Cancelar é só do gestor, com motivo. */
     $souDono = sgi_acao_envolvido($db, $a, $me['id']);
-    if(!$souDono && sgi_nivel($me['papel']) < 2) sgi_erro('Só o responsável, um corresponsável ou um membro do SGI conclui esta ação.');
     if($a['status'] !== 'pendente') sgi_erro('A ação não está pendente.');
     $cancelar = !empty($b['cancelar']);
+    if($cancelar){
+      if(sgi_nivel($me['papel']) < sgi_nivel('gestor')) sgi_erro('Só o gestor do SGI pode cancelar uma ação.');
+    } else if(!$souDono){
+      sgi_erro('Só o responsável ou um corresponsável desta ação pode registrar a evidência e concluir.');
+    }
     $ev = sgi_txt($b, 'evidencia', 4000, true, $cancelar ? 'motivo' : 'evidência do que foi feito');
-    if($cancelar) sgi_exige($me, 'membro');
     $db->atualizar('sgi_acoes', array('status'=>$cancelar ? 'cancelada' : 'concluida', 'evidencia'=>$ev,
       'concluida_em'=>sgi_agora()), $a['id']);
     sgi_hist($db, 'ocorrencia', $o['id'], $me, ($cancelar ? 'Ação cancelada: ' : 'Ação concluída: ').$a['descricao'].' — '.$ev);
@@ -2270,7 +2280,10 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       $a = $db->linha("SELECT * FROM sgi_acoes WHERE id=?", array($refId));
       if(!$a) sgi_erro('Ação não encontrada.');
       $o = sgi_oc_carregar($db, $me, $a['ocorrencia_id']);
-      if(!sgi_acao_envolvido($db, $a, $me['id']) && sgi_nivel($me['papel']) < 2) sgi_erro('Sem permissão para anexar aqui.');
+      /* A evidência anexada é da própria ação: só quem está nela anexa. */
+      if(!sgi_acao_envolvido($db, $a, $me['id'])) sgi_erro('Só o responsável ou um corresponsável desta ação pode anexar a evidência.');
+      if($a['status'] === 'cancelada' || in_array($o['status'], array('verificacao','encerrada','cancelada'), true))
+        sgi_erro('O plano desta ocorrência já está fechado para anexos.');
     } else {
       $o = sgi_oc_carregar($db, $me, $refId);
       if(!sgi_pode_editar_oc($me, $o) && (int)$o['responsavel_id'] !== $me['id']) sgi_erro('Sem permissão para anexar aqui.');

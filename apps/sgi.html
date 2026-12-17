@@ -422,6 +422,8 @@ html[data-tema="escuro"] .t-contencao{--tc:#f59e0b}html[data-tema="escuro"] .t-c
 .ev-caixa textarea{min-height:64px;background:var(--sup)}
 .ev-caixa .botoes{margin-top:8px;align-items:center}
 .ev-caixa .ev-dica{font-size:12px;color:var(--txt2)}
+.ev-espera{margin-top:8px;display:flex;gap:6px;align-items:center;font-size:12.5px;color:var(--txt2);padding:8px 10px;border-radius:8px;background:var(--sup2)}
+.ev-espera svg{width:15px;height:15px;flex:none}
 .hist{border-left:2px solid var(--borda2);padding-left:12px}
 .hist .h{margin-bottom:12px;font-size:13px}
 .hist .h b{font-weight:500}
@@ -2832,7 +2834,7 @@ function planoPorTipo(acoes){
 }
 function acaoHtml(a){
   var cor = a.corresponsaveis || [];
-  var pendente = a.status === 'pendente', membro = nivel() >= 2,
+  var pendente = a.status === 'pendente', membro = nivel() >= 2, gestor = S.eu.papel === 'gestor',
       meu = +a.responsavel_id === S.eu.id || cor.some(function(c){ return +c.id === S.eu.id; });
   var st = pendente && vencido(a.prazo) ? selo('vencida','Vencida') : selo(a.status, {pendente:'Pendente', concluida:'Concluída', cancelada:'Cancelada'}[a.status]);
   var feita = a.status === 'concluida', nova = feita && S.acaoNova && +S.acaoNova === +a.id;
@@ -2846,12 +2848,16 @@ function acaoHtml(a){
     (a.evidencia ? (feita ? '<div class="ev-feita"><div class="ev-t">'+IC('check')+' Evidência <span>concluída em '+dth(a.concluida_em)+'</span></div><div class="ev-x">'+esc(a.evidencia)+'</div></div>'
                           : '<div class="peq"><span class="mudo">'+(a.status === 'cancelada' ? 'Motivo' : 'Evidência')+' ('+dth(a.concluida_em)+'):</span> '+esc(a.evidencia)+'</div>') : '')+
     (a.anexos.length ? '<div style="margin-top:6px">'+a.anexos.map(anexoLink).join('')+'</div>' : '')+
-    (pendente && (meu || membro) ? '<div class="ev-caixa"><span>Evidência: o que foi feito</span>'+
+    (pendente && !meu ? '<div class="ev-espera">'+IC('lock')+' Aguardando '+esc(a.responsavel || 'o responsável')+(cor.length ? ' ou um corresponsável' : '')+' registrar a evidência. Só quem está nesta ação pode responder.</div>' : '')+
+    (pendente && meu ? '<div class="ev-caixa"><span>Evidência: o que foi feito</span>'+
       '<textarea data-ev="'+a.id+'" placeholder="Ex.: checklist revisado e publicado; 12 fiscais treinados (lista de presença anexada)">'+esc((S.evRasc || {})[a.id] || '')+'</textarea>'+
       '<div class="botoes"><label class="btn sm">'+IC('clip')+' Anexar foto ou documento<input type="file" hidden multiple data-anexo-acao="'+a.id+'"></label>'+
       '<button class="btn ok sm" data-acao="concluir" data-id="'+a.id+'">'+IC('check')+' Concluir ação</button>'+
       '<span class="ev-dica">'+(a.anexos.length ? a.anexos.length+' anexo(s) acima' : 'Anexo é opcional')+'</span></div></div>'+
-      (membro ? '<div class="botoes" style="margin-top:8px"><button class="btn sm" data-acao="editar" data-id="'+a.id+'">Editar</button><button class="btn perigo sm" data-acao="cancelar" data-id="'+a.id+'">Cancelar ação</button></div>' : '') : '')+'</div>';
+      '' : '')+
+    /* Editar: gestor ou quem cadastrou. Cancelar: só o gestor. */
+    (pendente && (gestor || (membro && +a.criado_por === S.eu.id)) ? '<div class="botoes" style="margin-top:8px"><button class="btn sm" data-acao="editar" data-id="'+a.id+'">Editar</button>'+
+      (gestor ? '<button class="btn perigo sm" data-acao="cancelar" data-id="'+a.id+'">Cancelar ação</button>' : '')+'</div>' : '')+'</div>';
 }
 function anexoLink(x){ return '<a class="anexo" target="_blank" rel="noopener" href="'+API+'?action=baixar&tipo=anexo&id='+x.id+'">'+IC('file')+' '+esc(x.nome_original)+' <span class="mudo">'+kb(x.bytes)+'</span></a>'; }
 

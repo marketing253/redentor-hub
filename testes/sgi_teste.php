@@ -157,6 +157,11 @@ confere('conclusão exige evidência', erro(4, 'acao_concluir', array('id'=>$a1)
 confere('responsável leitor conclui a própria', erro(4, 'acao_concluir', array('id'=>$a1, 'evidencia'=>'Checklist rev. 3')) === null);
 confere('leitor não conclui a de outro', erro(4, 'acao_concluir', array('id'=>$a2, 'evidencia'=>'x')) !== null);
 confere('leitor não cancela', erro(4, 'acao_concluir', array('id'=>$a2, 'evidencia'=>'x', 'cancelar'=>1)) !== null);
+confere('ninguém responde a ação do colega', strpos((string)erro(2, 'acao_concluir', array('id'=>$a2, 'evidencia'=>'x')), 'responsável') !== false);
+confere('nem o gestor responde a ação do colega', erro(2, 'acao_concluir', array('id'=>$a2, 'evidencia'=>'x')) !== null);
+confere('membro não anexa evidência na ação do colega', erro(3, 'anexo_enviar', array('ref_tipo'=>'acao', 'ref_id'=>$a1), arquivo('x.pdf')) !== null);
+confere('o próprio responsável não cancela a ação', strpos((string)erro(3, 'acao_concluir', array('id'=>$a2, 'evidencia'=>'x', 'cancelar'=>1)), 'gestor') !== false);
+confere('membro que não cadastrou não edita a ação', erro(5, 'acao_salvar', array('id'=>$a2, 'descricao'=>'y', 'responsavel_id'=>5, 'prazo'=>date('Y-m-d'))) !== null);
 confere('responsável anexa evidência', erro(4, 'anexo_enviar', array('ref_tipo'=>'acao', 'ref_id'=>$a1), arquivo('checklist.pdf')) === null);
 confere('extensão perigosa barrada', strpos((string)erro(3, 'anexo_enviar', array('ref_tipo'=>'ocorrencia', 'ref_id'=>$idNc), arquivo('x.php', '<?php')), 'não aceito') !== false);
 $p = api(3, 'painel');
