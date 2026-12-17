@@ -2647,7 +2647,8 @@ function desenharOc(r){
     aberta: nc ? ['Ocorrência registrada', 'Confira os dados abaixo. O próximo passo é iniciar a análise de causa.']
                : ['Ocorrência registrada', 'Confira os dados abaixo e inicie o tratamento.'],
     analise: ['Análise de causa', 'Descubra por que o problema aconteceu (5 porquês ou 6M) e registre a causa raiz. Depois, aprove a causa e monte o plano.'],
-    acao: [rec ? 'Tratamento' : 'Plano de ação', pend ? pend+' ação(ões) pendente(s). Quando todas forem concluídas, '+(nc ? 'envie para a verificação de eficácia.' : 'encerre.')
+    acao: [rec ? 'Tratamento' : 'Plano de ação', pend ? (nc ? 'Falta evidência em '+pend+' ação(ões). Cada responsável escreve o que foi feito (e anexa, se tiver) e conclui a sua. Quando todas tiverem evidência, aparece o botão para enviar à verificação de eficácia.'
+                                                      : pend+' ação(ões) pendente(s). Quando todas forem concluídas, encerre.')
                : (r.acoes.length ? 'Todas as ações foram concluídas. '+(nc ? 'Envie para a verificação de eficácia.' : 'Pode encerrar.') : 'Cadastre as ações que vão eliminar a causa.')],
     verificacao: ['Verificação de eficácia'+(o.eficacia_prazo ? ' em '+dt(o.eficacia_prazo) : ''),
       (o.eficacia_prazo ? (vencido(o.eficacia_prazo) ? 'A data da verificação já passou. ' : (o.eficacia_prazo > S.hoje ? 'Até lá, acompanhe se o problema volta. ' : 'A verificação é hoje. ')) : 'Ainda sem data marcada para a verificação. ')+
@@ -2666,6 +2667,8 @@ function desenharOc(r){
     if(!membro) return;
     if((p === 'cancelada' || fechada) && !gestor) return;
     if(nc && p === 'encerrada' && !gestor) return;
+    /* Só vai para a verificação quando todas as ações têm evidência. */
+    if(nc && p === 'verificacao' && (pend || !r.acoes.some(function(a){ return a.status === 'concluida'; }))) return;
     var rot = {analise:'Iniciar análise de causa', acao:(nc ? (o.status === 'verificacao' ? 'Voltar ao plano' : (o.status === 'analise' ? 'Aprovar causa e montar plano' : 'Voltar ao plano')) : (o.status === 'aberta' ? 'Iniciar tratamento' : 'Reabrir tratamento')),
       verificacao:'Enviar para verificação de eficácia', encerrada:(nc ? 'Verificar eficácia' : 'Encerrar'), cancelada:'Cancelar', aberta:(fechada ? 'Reabrir' : 'Voltar para aberta')}[p];
     if(nc && p === 'analise' && o.status !== 'aberta') rot = fechada ? 'Reabrir (nova análise)' : 'Voltar para análise';

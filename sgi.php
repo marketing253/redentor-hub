@@ -2111,7 +2111,9 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
         sgi_erro('Registre a causa raiz antes de montar o plano de ação.');
       if($para === 'verificacao'){
         if(!$total) sgi_erro('Cadastre pelo menos uma ação no plano.');
-        if($pend) sgi_erro('Ainda há '.$pend.' ação(ões) pendente(s) no plano.');
+        if($pend) sgi_erro('Ainda há '.$pend.' ação(ões) pendente(s), sem evidência, no plano. Cada responsável registra a evidência ao concluir a sua.');
+        $semEv = (int)$db->valor("SELECT COUNT(*) FROM sgi_acoes WHERE ocorrencia_id=? AND status='concluida' AND (evidencia IS NULL OR TRIM(evidencia)='')", array((int)$o['id']));
+        if($semEv) sgi_erro($semEv.' ação(ões) concluída(s) sem evidência. Registre a evidência antes de enviar para a verificação.');
         $dv = sgi_oc_data_eficacia($b);
         $mud['eficacia_prazo'] = $dv;
         $texto .= ' Verificação de eficácia prevista para '.date('d/m/Y', strtotime($dv)).'.';
