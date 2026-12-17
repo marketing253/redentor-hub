@@ -36,7 +36,7 @@ date_default_timezone_set('America/Sao_Paulo');
    (testes/sgi_teste.php).
    ============================================================ */
 
-define('SGI_SCHEMA', 33);
+define('SGI_SCHEMA', 34);
 /* Senha de primeiro acesso (e de quando o gestor reseta). Quem entra com
    ela é obrigado a criar a própria senha antes de continuar. */
 define('SGI_SENHA_INICIAL', '12345678');
@@ -597,7 +597,8 @@ function sgi_estrutura(SgiDb $db){
   }
   /* Esquema 32: refaz o rascunho de Não conformidades (causa raiz marcada
      na própria linha do por quê), se ainda não foi publicado. */
-  if($db->valor("SELECT valor FROM sgi_config WHERE chave='novidade_rascunho_20261216nc2'") === null){
+  /* Esquemas 32 e 34: refazem o rascunho (34: data da verificação de eficácia). */
+  if($db->valor("SELECT valor FROM sgi_config WHERE chave='novidade_rascunho_20261216nc3'") === null){
     if(!sgi_cliente()){
       $publicada = (int)$db->valor("SELECT COUNT(*) FROM sgi_novidades WHERE modulo='nc' AND (status IS NULL OR status<>'rascunho') AND titulo LIKE 'Não conformidades: tela por fase%'");
       foreach($db->q("SELECT * FROM sgi_novidades WHERE status='rascunho' AND modulo='nc' AND titulo LIKE 'Não conformidades: tela por fase%'") as $v){
@@ -606,7 +607,7 @@ function sgi_estrutura(SgiDb $db){
       }
       if(!$publicada) sgi_novidade_rascunho_nc_20261216($db);
     }
-    $db->q("INSERT INTO sgi_config (chave, valor) VALUES ('novidade_rascunho_20261216nc2', '1')");
+    $db->q("INSERT INTO sgi_config (chave, valor) VALUES ('novidade_rascunho_20261216nc3', '1')");
   }
   /* Convites da Agenda só para reuniões marcadas daqui para frente
      (não sai e-mail das reuniões que já existiam). */
@@ -3595,7 +3596,8 @@ function sgi_novidade_copiar_prints($lista){
 }
 function sgi_novidade_rascunho_nc_20261216(SgiDb $db){
   $imgs = sgi_novidade_copiar_prints(array('2026-12-16-nc-1-fase-atual.png'=>'Só a fase atual.png',
-    '2026-12-16-nc-2-porques.png'=>'5 porquês e causa raiz.png', '2026-12-16-nc-3-email.png'=>'Aviso da ação por e-mail.png'));
+    '2026-12-16-nc-2-porques.png'=>'5 porquês e causa raiz.png', '2026-12-16-nc-3-email.png'=>'Aviso da ação por e-mail.png',
+    '2026-12-16-nc-4-data-verificacao.png'=>'Data da verificação de eficácia.png', '2026-12-16-nc-5-verificacao-com-data.png'=>'Verificação com data marcada.png'));
   $texto = <<<'TXT'
 O módulo de Não conformidades ficou mais simples de usar e passou a avisar por e-mail quem tem ação para fazer.
 
@@ -3610,18 +3612,27 @@ SÓ A FASE ATUAL NA TELA
 • A análise começa com o 1º por quê. Depois de responder, o botão "+ Perguntar de novo: por quê?" (ou a tecla Enter) abre o próximo, até 5.
 • Ao lado de cada resposta aparece o botão "É a causa raiz": basta tocar na resposta que é a causa. A linha fica verde e a causa raiz é preenchida sozinha.
 • Se a causa for outra, toque em "Digitar outra causa" e escreva.
+• Ao salvar a análise, a não conformidade passa sozinha para "Em análise" (se ainda estava "Aberta"), e a tela já mostra o próximo passo: "Aprovar causa e montar plano".
 [imagem 2]
+
+DATA PARA A VERIFICAÇÃO DE EFICÁCIA
+• Ao enviar para a verificação de eficácia, o SGI pede a data em que o gestor vai conferir se o problema deixou de acontecer. Há atalhos de 30, 60 e 90 dias.
+[imagem 4]
+• A data aparece no quadro "Agora" e no registro. O botão "Mudar data da verificação" permite remarcar.
+• Na verificação, o atraso conta por essa data, e não pelo prazo para tratar. Assim, a não conformidade não aparece como vencida para o gestor que vai verificar, nem fica nas pendências do responsável, que já fez a parte dele.
+• As não conformidades que já estavam em verificação deixam de aparecer como vencidas e mostram o botão "Marcar data da verificação".
+[imagem 5]
 
 AVISO DAS AÇÕES POR E-MAIL
 • Quem recebe uma ação (responsável ou corresponsável) agora recebe um e-mail, com o número da não conformidade no assunto.
-• O responsável pela não conformidade e o gestor que precisa verificar a eficácia também são avisados.
+• O responsável pela não conformidade e o gestor que precisa verificar a eficácia também são avisados (o gestor, pela data da verificação).
 • Sai um novo e-mail quando o prazo está perto de vencer e outro quando vence.
 [imagem 3]
 
 IMPORTANTE
 Os avisos por e-mail só chegam para quem confirmou o e-mail no SGI. Quem não recebe os avisos deve procurar o administrador do SGI para conferir o cadastro.
 TXT;
-  $db->inserir('sgi_novidades', array('titulo'=>'Não conformidades: tela por fase, 5 porquês mais simples e aviso das ações por e-mail', 'texto'=>$texto,
+  $db->inserir('sgi_novidades', array('titulo'=>'Não conformidades: tela por fase, 5 porquês mais simples, data da verificação de eficácia e aviso por e-mail', 'texto'=>$texto,
     'modulo'=>'nc', 'empresas'=>null, 'por'=>null, 'em'=>sgi_agora(), 'emails'=>0,
     'imagens'=>$imgs ? json_encode($imgs, JSON_UNESCAPED_UNICODE) : null, 'status'=>'rascunho'));
 }
