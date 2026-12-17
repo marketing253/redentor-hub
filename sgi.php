@@ -36,7 +36,7 @@ date_default_timezone_set('America/Sao_Paulo');
    (testes/sgi_teste.php).
    ============================================================ */
 
-define('SGI_SCHEMA', 32);
+define('SGI_SCHEMA', 33);
 /* Senha de primeiro acesso (e de quando o gestor reseta). Quem entra com
    ela é obrigado a criar a própria senha antes de continuar. */
 define('SGI_SENHA_INICIAL', '12345678');
@@ -634,6 +634,9 @@ function sgi_estrutura(SgiDb $db){
   foreach(array('classificacao VARCHAR(20) NULL', 'requisito VARCHAR(200) NULL', 'indicador_ccq VARCHAR(120) NULL') as $col){
     try { $db->ddl("ALTER TABLE sgi_ocorrencias ADD COLUMN $col"); } catch(Throwable $e){}
   }
+  /* Esquema 33: data prevista para verificar a eficácia. Na fase de
+     verificação, o atraso conta por ela, e não pelo prazo de tratar. */
+  try { $db->ddl("ALTER TABLE sgi_ocorrencias ADD COLUMN eficacia_prazo DATE NULL"); } catch(Throwable $e){}
 
   /* Esquema 17: módulo Agenda. Quem já usa Auditorias ganha na Agenda as
      mesmas permissões (cadastrar, ata, situação, excluir), para o módulo
@@ -1419,12 +1422,21 @@ function sgi_oc_pendencias_minhas(SgiDb $db, $me){
     FROM sgi_acoes a JOIN sgi_ocorrencias o ON o.id=a.ocorrencia_id
     WHERE ".sgi_sql_acao_minha()." AND a.status='pendente' AND o.empresa_id IN $in
     ORDER BY (a.prazo IS NULL), a.prazo LIMIT 50", array_merge(array($me['id'], $me['id']), $pin));
+  /* Na verificação de eficácia o responsável já fez a parte dele: a
+     tarefa passa a ser do gestor, com a data prevista da verificação. */
   $ocs = $db->q("SELECT id, numero, titulo, status, prazo, tipo FROM sgi_ocorrencias
-    WHERE responsavel_id=? AND status NOT IN ('encerrada','cancelada') AND empresa_id IN $in ORDER BY (prazo IS NULL), prazo LIMIT 50",
+    WHERE responsavel_id=? AND status NOT IN ('encerrada','cancelada','verificacao') AND empresa_id IN $in ORDER BY (prazo IS NULL), prazo LIMIT 50",
     array_merge(array($me['id']), $pin));
-  $verif = $me['papel'] === 'gestor' ? $db->q("SELECT id, numero, titulo FROM sgi_ocorrencias
-    WHERE status='verificacao' AND empresa_id IN $in ORDER BY atualizado_em", $pin) : array();
+  $verif = $me['papel'] === 'gestor' ? $db->q("SELECT id, numero, titulo, eficacia_prazo prazo FROM sgi_ocorrencias
+    WHERE status='verificacao' AND empresa_id IN $in ORDER BY (eficacia_prazo IS NULL), eficacia_prazo, atualizado_em", $pin) : array();
   return array($acoes, $ocs, $verif);
+}
+/* Data prevista da verificação de eficácia: obrigatória, de hoje em diante. */
+function sgi_oc_data_eficacia($b){
+  $dv = (string)($b['eficacia_prazo'] ?? '');
+  if(!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dv) || !strtotime($dv)) sgi_erro('Informe a data da verificação de eficácia.');
+  if($dv < sgi_hoje()) sgi_erro('A data da verificação de eficácia não pode ficar no passado.');
+  return $dv;
 }
 function sgi_sql_acao_minha(){
   return "(a.responsavel_id=? OR EXISTS (SELECT 1 FROM sgi_acao_pessoas ap WHERE ap.acao_id=a.id AND ap.usuario_id=?))";
@@ -1874,8 +1886,8 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     $nm = sgi_nomes($db); $nome = function($id) use ($nm){ return $id && isset($nm[(int)$id]) ? $nm[(int)$id] : 'Sem responsável'; };
     $out = array();
     if($mod === 'nc'){
-      foreach($db->q("SELECT id, numero, titulo FROM sgi_ocorrencias WHERE status='verificacao' AND empresa_id IN $in ORDER BY atualizado_em", $pin) as $o)
-        $out[] = array('tipo'=>'verificar', 'id'=>(int)$o['id'], 'numero'=>$o['numero'], 'titulo'=>$o['titulo'], 'prazo'=>null, 'quem'=>'Gestor do SGI');
+      foreach($db->q("SELECT id, numero, titulo, eficacia_prazo FROM sgi_ocorrencias WHERE status='verificacao' AND empresa_id IN $in ORDER BY (eficacia_prazo IS NULL), eficacia_prazo, atualizado_em", $pin) as $o)
+        $out[] = array('tipo'=>'verificar', 'id'=>(int)$o['id'], 'numero'=>$o['numero'], 'titulo'=>$o['titulo'], 'prazo'=>$o['eficacia_prazo'], 'quem'=>'Gestor do SGI');
       foreach($db->q("SELECT id, numero, titulo, status, prazo, tipo, responsavel_id FROM sgi_ocorrencias
           WHERE status NOT IN ('encerrada','cancelada','verificacao') AND empresa_id IN $in ORDER BY (prazo IS NULL), prazo LIMIT 300", $pin) as $o)
         $out[] = array('tipo'=>'ocorrencia', 'id'=>(int)$o['id'], 'numero'=>$o['numero'], 'titulo'=>$o['titulo'], 'status'=>$o['status'],
@@ -1954,7 +1966,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       array_push($p, $t, $t, $t, $t, $t);
     }
     $linhas = $db->q("SELECT o.id, o.numero, o.tipo, o.titulo, o.status, o.gravidade, o.empresa_id, o.norma, o.origem,
-        o.responsavel_id, o.prazo, o.criado_em, o.linha, o.veiculo, o.canal,
+        o.responsavel_id, o.prazo, o.eficacia_prazo, o.criado_em, o.linha, o.veiculo, o.canal,
         (SELECT COUNT(*) FROM sgi_acoes a WHERE a.ocorrencia_id=o.id AND a.status='pendente') acoes_pendentes,
         (SELECT COUNT(*) FROM sgi_acoes a WHERE a.ocorrencia_id=o.id AND a.status='pendente' AND a.prazo < ?) acoes_vencidas
       FROM sgi_ocorrencias o WHERE ".implode(' AND ', $w)." ORDER BY o.criado_em DESC, o.id DESC LIMIT 500",
@@ -2041,6 +2053,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     if(in_array($o['status'], array('encerrada','cancelada'), true)) sgi_erro('Ocorrência encerrada.');
     $metodo = sgi_escolha($b, 'causa_metodo', array_keys($L['metodos_causa']), 'livre');
     $dados = isset($b['causa_dados']) && is_array($b['causa_dados']) ? $b['causa_dados'] : null;
+    $limpo = array();
     if($dados !== null){
       /* Guarda só texto curto, com as chaves conhecidas: isto volta para a tela. */
       $limpo = array();
@@ -2057,9 +2070,15 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     if(array_key_exists('causa_metodo', $b)){ $mud['causa_metodo'] = $metodo; $mud['causa_dados'] = $dados; }
     foreach(array('causa_raiz', 'acao_imediata', 'resposta') as $k)
       if(array_key_exists($k, $b)) $mud[$k] = sgi_txt($b, $k, 8000);
+    /* Quem preenche a análise numa RNC ainda "Aberta" já começou a
+       análise: a fase anda sozinha, para a tela mostrar o passo certo. */
+    $andou = $o['tipo'] === 'nc' && $o['status'] === 'aberta'
+      && (trim((string)($mud['causa_raiz'] ?? '')) !== '' || !empty($limpo) && array_filter($limpo, function($v){ return is_array($v) ? array_filter($v, 'strlen') : (string)$v !== ''; }));
+    if($andou) $mud['status'] = 'analise';
     $db->atualizar('sgi_ocorrencias', $mud, $o['id']);
+    if($andou) sgi_hist($db, 'ocorrencia', $o['id'], $me, 'Fase: '.$L['status']['aberta'].' → '.$L['status']['analise'].' (análise de causa iniciada).');
     sgi_hist($db, 'ocorrencia', $o['id'], $me, $o['tipo'] === 'reclamacao' ? 'Tratamento/resposta atualizado.' : 'Análise de causa atualizada.');
-    return array('id'=>(int)$o['id']);
+    return array('id'=>(int)$o['id'], 'status'=>$mud['status'] ?? $o['status']);
   }
 
   case 'oc_status': {
@@ -2084,7 +2103,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       sgi_exige_perm($me, 'nc.reabrir', 'gestor');
       if(!$obs) sgi_erro('Informe o motivo da reabertura.');
       $mud['encerrada_em'] = null; $mud['eficacia'] = null; $mud['eficacia_obs'] = null;
-      $mud['verificado_por'] = null; $mud['verificado_em'] = null;
+      $mud['verificado_por'] = null; $mud['verificado_em'] = null; $mud['eficacia_prazo'] = null;
     }
     if($o['tipo'] === 'nc'){
       if($para === 'acao' && $de === 'analise' && !trim((string)$o['causa_raiz']))
@@ -2092,7 +2111,11 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       if($para === 'verificacao'){
         if(!$total) sgi_erro('Cadastre pelo menos uma ação no plano.');
         if($pend) sgi_erro('Ainda há '.$pend.' ação(ões) pendente(s) no plano.');
+        $dv = sgi_oc_data_eficacia($b);
+        $mud['eficacia_prazo'] = $dv;
+        $texto .= ' Verificação de eficácia prevista para '.date('d/m/Y', strtotime($dv)).'.';
       }
+      if($de === 'verificacao' && $para !== 'encerrada') $mud['eficacia_prazo'] = null;
       if($para === 'encerrada'){
         sgi_exige_perm($me, 'nc.eficacia', 'gestor');
         $ef = sgi_escolha($b, 'eficacia', array('eficaz','ineficaz'));
@@ -2101,7 +2124,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
         if($ef === 'ineficaz'){
           /* Ação ineficaz não encerra: volta para a análise, porque a causa
              encontrada provavelmente não era a raiz. */
-          $mud['status'] = 'analise';
+          $mud['status'] = 'analise'; $mud['eficacia_prazo'] = null;
           $texto = 'Verificação: ações INEFICAZES. Volta para análise de causa.';
         } else {
           $mud['encerrada_em'] = sgi_agora();
@@ -2121,6 +2144,16 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     $db->atualizar('sgi_ocorrencias', $mud, $o['id']);
     sgi_hist($db, 'ocorrencia', $o['id'], $me, $texto.($obs ? ' '.$obs : ''));
     return array('status'=>$mud['status']);
+  }
+
+  case 'oc_eficacia_data': {
+    sgi_exige_perm($me, 'nc.analise', 'membro');
+    $o = sgi_oc_carregar($db, $me, $b['id'] ?? 0);
+    if($o['status'] !== 'verificacao') sgi_erro('A data só pode ser mudada na fase de verificação de eficácia.');
+    $dv = sgi_oc_data_eficacia($b);
+    $db->atualizar('sgi_ocorrencias', array('eficacia_prazo'=>$dv, 'atualizado_em'=>sgi_agora()), $o['id']);
+    sgi_hist($db, 'ocorrencia', $o['id'], $me, 'Verificação de eficácia '.($o['eficacia_prazo'] ? 'remarcada' : 'marcada').' para '.date('d/m/Y', strtotime($dv)).'.');
+    return array('eficacia_prazo'=>$dv);
   }
 
   case 'oc_gerar_nc': {
@@ -3784,7 +3817,7 @@ function sgi_avisos_oc(SgiDb $db){
       'doc'=>$a['numero'], 'titulo'=>$a['titulo'], 'prazo'=>$a['prazo']);
     foreach($ocs as $o) $itens[] = array('chave'=>'ocresp:'.$o['id'], 'acao'=>($fase[$o['status']] ?? 'Tratar').' (você é o responsável)',
       'doc'=>$o['numero'], 'titulo'=>$o['titulo'], 'prazo'=>$o['prazo']);
-    foreach($verif as $o) $itens[] = array('chave'=>'verif:'.$o['id'], 'acao'=>'Verificar eficácia', 'doc'=>$o['numero'], 'titulo'=>$o['titulo'], 'prazo'=>null);
+    foreach($verif as $o) $itens[] = array('chave'=>'verif:'.$o['id'], 'acao'=>'Verificar eficácia', 'doc'=>$o['numero'], 'titulo'=>$o['titulo'], 'prazo'=>$o['prazo']);
     $mandar = array();
     foreach($itens as $i){
       $f = !$i['prazo'] ? 'nova' : ($i['prazo'] < $hoje ? 'vencida' : ($i['prazo'] <= $lim ? 'vence' : 'nova'));

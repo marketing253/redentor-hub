@@ -1364,6 +1364,10 @@ function nivel(){ return {leitor:1, membro:2, gestor:3}[S.eu && S.eu.papel] || 0
 function empNome(id){ for(var i=0;i<S.empresas.length;i++) if(+S.empresas[i].id === +id) return S.empresas[i].sigla || S.empresas[i].nome; return id ? '#'+id : 'Corporativo'; }
 function minhasEmpresas(){ return S.empresas.filter(function(e){ return S.eu.empresas.indexOf(+e.id) >= 0; }); }
 function vencido(prazo){ return prazo && prazo < S.hoje; }
+/* Na verificação de eficácia o prazo que conta é a data da verificação
+   (quem tratou já fez a parte dele). */
+function prazoOc(o){ return o.status === 'verificacao' ? o.eficacia_prazo : o.prazo; }
+function diasDepois(n){ var d = new Date(S.hoje+'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
 function selo(st, rot){ return '<span class="selo s-'+esc(st)+'">'+esc(rot || (S.L.status[st] || st))+'</span>'; }
 function rotStatus(o){ return o.tipo !== 'nc' && o.status === 'acao' ? 'Em tratamento' : S.L.status[o.status]; }
 function gravSelo(g){ return '<span class="selo g-'+esc(g)+'">'+esc(S.L.gravidades[g] || g)+'</span>'; }
@@ -1731,7 +1735,7 @@ function telaPendencias(mod){
       r.itens.forEach(function(x){
         var q = ' · com '+x.quem;
         if(mod === 'nc'){
-          if(x.tipo === 'verificar') h += pend('check', 'Verificar eficácia · '+x.numero, x.titulo+q, '', "abrirOc("+x.id+")");
+          if(x.tipo === 'verificar') h += pend('check', 'Verificar eficácia · '+x.numero, x.titulo+q, x.prazo || '', "abrirOc("+x.id+")");
           else if(x.tipo === 'acao') h += pend('wrench', x.descricao, x.numero+' · '+x.titulo+q, x.prazo, "abrirOc("+x.id+")");
           else h += pend('flag', x.numero+' · '+x.titulo, rotStatus({status:x.status, tipo:x.oc_tipo})+q, x.prazo, "abrirOc("+x.id+")");
         } else if(mod === 'doc'){
@@ -1748,7 +1752,7 @@ function telaPendencias(mod){
   api('painel', {empresa:S.empresa}).then(function(p){
     var m = p.minhas, h = '';
     if(mod === 'nc'){
-      m.verificar.forEach(function(o){ h += pend('check', 'Verificar eficácia · '+o.numero, o.titulo, '', "abrirOc("+o.id+")"); });
+      m.verificar.forEach(function(o){ h += pend('check', 'Verificar eficácia · '+o.numero, o.titulo, o.prazo || '', "abrirOc("+o.id+")"); });
       m.ocorrencias.forEach(function(o){ h += pend('flag', o.numero+' · '+o.titulo, 'Você é o responsável · '+rotStatus(o), o.prazo, "abrirOc("+o.id+")"); });
       m.acoes.forEach(function(a){ h += pend('wrench', a.descricao, a.numero+' · '+a.titulo, a.prazo, "abrirOc("+a.ocorrencia_id+")"); });
     } else if(MOD_NOVOS.indexOf(mod) >= 0){
@@ -1773,7 +1777,7 @@ function itensMinhas(m){
   var itens = [];
   var add = function(ic, t, d, prazo, fn, ciente){ itens.push({ic:ic, t:t, d:d, prazo:prazo || '', fn:fn, ciente:ciente || 0}); };
   m.aprovar.forEach(function(d){ add('file', d.acao+' · '+d.codigo+(d.versao ? ' rev. '+d.versao : ''), d.titulo, d.prazo, (d.acao === 'Elaborar' ? 'abrirElaboracao(' : 'verDoc(')+d.id+')'); });
-  m.verificar.forEach(function(o){ add('check', 'Verificar eficácia · '+o.numero, o.titulo, '', 'abrirOc('+o.id+')'); });
+  m.verificar.forEach(function(o){ add('check', 'Verificar eficácia · '+o.numero, o.titulo, o.prazo || '', 'abrirOc('+o.id+')'); });
   m.acoes.forEach(function(a){ add('wrench', a.descricao, 'Ação da '+a.numero+' · '+a.titulo, a.prazo, 'abrirOc('+a.ocorrencia_id+')'); });
   m.ocorrencias.forEach(function(o){ add('flag', o.numero+' · '+o.titulo, 'Você é o responsável · '+rotStatus(o), o.prazo, 'abrirOc('+o.id+')'); });
   m.ciencia.forEach(function(d){ add('eye', 'Ler e dar ciência · '+d.codigo, d.titulo+' · rev. '+d.versao_vigente, '', 'verDoc('+d.id+')'); });
@@ -2467,12 +2471,12 @@ function carregarOc(){
     $('ocLista').innerHTML = '<div class="tab-wrap"><table><thead><tr><th>Número</th><th>Ocorrência</th>'+(multi ? '<th>Empresa</th>' : '')+
       '<th>Fase</th><th>Gravidade</th><th>Responsável</th><th>Prazo</th><th>Ações</th><th>Aberta em</th></tr></thead><tbody>'+
       r.itens.map(function(o){
-        var ativa = ['encerrada','cancelada'].indexOf(o.status) < 0;
+        var ativa = ['encerrada','cancelada'].indexOf(o.status) < 0, pz = prazoOc(o);
         return '<tr class="cl" onclick="abrirOc('+o.id+')"><td class="num"><span class="placa">'+esc(o.numero)+'</span><div class="tipo">'+tipoCurto(o.tipo)+'</div></td>'+
           '<td>'+esc(o.titulo)+(o.linha || o.veiculo ? '<div class="mudo peq">'+(o.linha ? 'Linha '+esc(o.linha) : '')+(o.linha && o.veiculo ? ' · ' : '')+(o.veiculo ? 'Veículo '+esc(o.veiculo) : '')+'</div>' : (o.origem ? '<div class="mudo peq">'+esc(o.origem)+'</div>' : ''))+'</td>'+
           (multi ? '<td>'+esc(empNome(o.empresa_id))+'</td>' : '')+
           '<td>'+selo(o.status, rotStatus(o))+'</td><td>'+gravSelo(o.gravidade)+'</td><td>'+esc(o.responsavel || '—')+'</td>'+
-          '<td class="num'+(ativa && vencido(o.prazo) ? ' venc' : '')+'">'+(dt(o.prazo) || '—')+'</td>'+
+          '<td class="num'+(ativa && vencido(pz) ? ' venc' : '')+'"'+(o.status === 'verificacao' ? ' title="Data da verificação de eficácia"' : '')+'>'+(dt(pz) || '—')+'</td>'+
           '<td class="num">'+(+o.acoes_pendentes ? o.acoes_pendentes+' pend.'+(+o.acoes_vencidas ? ' <span class="venc">('+o.acoes_vencidas+' venc.)</span>' : '') : '<span class="mudo">—</span>')+'</td>'+
           '<td class="num mudo">'+dt(o.criado_em)+'</td></tr>';
       }).join('')+'</tbody></table></div><div class="mudo peq" style="margin-top:8px">'+r.itens.length+' registro(s)</div>';
@@ -2640,7 +2644,9 @@ function desenharOc(r){
     analise: ['Análise de causa', 'Descubra por que o problema aconteceu (5 porquês ou 6M) e registre a causa raiz. Depois, aprove a causa e monte o plano.'],
     acao: [rec ? 'Tratamento' : 'Plano de ação', pend ? pend+' ação(ões) pendente(s). Quando todas forem concluídas, '+(nc ? 'envie para a verificação de eficácia.' : 'encerre.')
                : (r.acoes.length ? 'Todas as ações foram concluídas. '+(nc ? 'Envie para a verificação de eficácia.' : 'Pode encerrar.') : 'Cadastre as ações que vão eliminar a causa.')],
-    verificacao: ['Verificação de eficácia', 'As ações foram concluídas (veja abaixo o que foi feito). Confira se o problema deixou de acontecer e registre em "Verificar eficácia".'],
+    verificacao: ['Verificação de eficácia'+(o.eficacia_prazo ? ' em '+dt(o.eficacia_prazo) : ''),
+      (o.eficacia_prazo ? (vencido(o.eficacia_prazo) ? 'A data da verificação já passou. ' : (o.eficacia_prazo > S.hoje ? 'Até lá, acompanhe se o problema volta. ' : 'A verificação é hoje. ')) : 'Ainda sem data marcada para a verificação. ')+
+      'As ações foram concluídas (veja abaixo o que foi feito). Confira se o problema deixou de acontecer e registre em "Verificar eficácia".'],
     encerrada: ['Encerrada', o.eficacia ? 'Veja abaixo o resultado da verificação de eficácia.' : 'Ocorrência concluída.'],
     cancelada: ['Cancelada', 'Esta ocorrência foi cancelada.']
   }[o.status];
@@ -2658,7 +2664,7 @@ function desenharOc(r){
     var rot = {analise:'Iniciar análise de causa', acao:(nc ? (o.status === 'verificacao' ? 'Voltar ao plano' : (o.status === 'analise' ? 'Aprovar causa e montar plano' : 'Voltar ao plano')) : (o.status === 'aberta' ? 'Iniciar tratamento' : 'Reabrir tratamento')),
       verificacao:'Enviar para verificação de eficácia', encerrada:(nc ? 'Verificar eficácia' : 'Encerrar'), cancelada:'Cancelar', aberta:(fechada ? 'Reabrir' : 'Voltar para aberta')}[p];
     if(nc && p === 'analise' && o.status !== 'aberta') rot = fechada ? 'Reabrir (nova análise)' : 'Voltar para análise';
-    var cls = p === 'cancelada' ? 'perigo' : (['aberta','analise'].indexOf(p) >= 0 && iAt > passos.indexOf(p) ? '' : 'pri');
+    var cls = p === 'cancelada' ? 'perigo' : (passos.indexOf(p) >= 0 && iAt > passos.indexOf(p) ? '' : 'pri');
     /* O passo para frente vai para o centro do quadro "Agora", em destaque. */
     /* Com ação pendente ainda não dá para mandar à verificação: fica sem destaque. */
     if(cls === 'pri' && agora && !(p === 'verificacao' && pend)) btPri += '<button class="btn pri oc-cta-bt" data-para="'+p+'">'+esc(rot)+' &rarr;</button>';
@@ -2666,19 +2672,22 @@ function desenharOc(r){
   });
   if(membro && !nc && !r.ligadas.some(function(x){ return x.numero.indexOf('RNC') === 0; })) bt += '<button class="btn sm" id="btGerarNc">Gerar RNC a partir desta</button>';
   if(r.pode_editar && !fechada) bt += '<button class="btn sm" id="btEditarOc">Editar dados</button>';
+  if(nc && membro && o.status === 'verificacao') bt += '<button class="btn sm" id="btDataEf">'+(o.eficacia_prazo ? 'Mudar data da verificação' : 'Marcar data da verificação')+'</button>';
   bt += '<button class="btn sm" onclick="window.print()">Imprimir</button>';
   h += '<div class="botoes" style="margin-bottom:16px">'+bt+'</div>';
   if(agora) h += '<div class="oc-agora'+(btPri ? ' tem-cta' : '')+'"><div class="oc-agora-t">'+IC('flag')+'<b>Agora: '+esc(agora[0])+'</b></div>'+
     '<div class="oc-agora-d">'+esc(agora[1])+'</div>'+(btPri ? '<div class="oc-cta">'+btPri+'</div>' : '')+'</div>';
   if(foco.indexOf('registro') < 0)
     h += '<div class="oc-sobre oc-so-foco"><div class="mudo">Sobre esta ocorrência</div>'+esc(o.descricao || o.titulo)+
-      '<div class="mudo" style="margin-top:4px">'+[o.responsavel ? 'Responsável: '+esc(o.responsavel) : '', o.prazo ? 'Prazo: '+dt(o.prazo)+(vencido(o.prazo) && !fechada ? ' (vencido)' : '') : '']
+      '<div class="mudo" style="margin-top:4px">'+[o.responsavel ? 'Responsável: '+esc(o.responsavel) : '', o.prazo ? 'Prazo para tratar: '+dt(o.prazo)+(vencido(o.prazo) && ['aberta','analise','acao'].indexOf(o.status) >= 0 ? ' (vencido)' : '') : '',
+        o.eficacia_prazo ? 'Verificação de eficácia: '+dt(o.eficacia_prazo) : '']
         .filter(Boolean).join(' · ')+'</div></div>';
 
   /* Dados */
   var dados = [['Tipo', nc && o.classificacao ? (S.L.classificacoes_nc || {})[o.classificacao] : ''], ['Descrição', o.descricao],
     ['Requisito', o.requisito], ['Indicador CCQ', o.indicador_ccq], ['Origem', o.origem], ['Data do fato', dt(o.data_fato)], ['Processo', o.processo], ['Local', o.local],
-    ['Responsável', o.responsavel], ['Prazo', o.prazo ? dt(o.prazo) + (vencido(o.prazo) && !fechada ? ' (vencido)' : '') : ''],
+    ['Responsável', o.responsavel], ['Prazo para tratar', o.prazo ? dt(o.prazo) + (vencido(o.prazo) && ['aberta','analise','acao'].indexOf(o.status) >= 0 ? ' (vencido)' : '') : ''],
+    ['Verificação de eficácia', o.eficacia_prazo ? dt(o.eficacia_prazo) : ''],
     ['Ação imediata', o.acao_imediata], ['Aberta por', (o.aberta_por_nome || '') + ' em ' + dth(o.criado_em)]];
   if(rec) dados.splice(1, 0, ['Canal', o.canal], ['Protocolo', o.protocolo_externo], ['Linha', o.linha], ['Veículo', o.veiculo], ['Reclamante', o.reclamante], ['Contato', o.contato]);
   h += '<div class="cartao'+mais('registro')+'"><h3>Registro</h3><dl class="def">'+dados.filter(function(x){ return x[1]; }).map(function(x){ return '<dt>'+esc(x[0])+'</dt><dd>'+esc(x[1])+'</dd>'; }).join('')+'</dl>'+
@@ -2749,6 +2758,7 @@ function desenharOc(r){
         function(){ avisar('Análise salva.'); recarregarOc(); });
     };
   }
+  if($('btDataEf')) $('btDataEf').onclick = function(){ dataEficacia(o); };
   if($('btNovaAcao')) $('btNovaAcao').onclick = function(){ formAcao({ocorrencia_id:o.id, tipo:nc ? 'corretiva' : 'melhoria'}, o.empresa_id); };
   Array.prototype.forEach.call($('gavCorpo').querySelectorAll('[data-acao]'), function(b){
     var a = r.acoes.filter(function(x){ return +x.id === +b.getAttribute('data-id'); })[0], q = b.getAttribute('data-acao');
@@ -2886,6 +2896,7 @@ function mudarFase(o, para){
       }}]);
     return;
   }
+  if(nc && para === 'verificacao'){ dataEficacia(o, true); return; }
   var pedeMotivo = para === 'cancelada' || ['encerrada','cancelada'].indexOf(o.status) >= 0;
   if(pedeMotivo){
     modal(para === 'cancelada' ? 'Cancelar '+o.numero : 'Reabrir '+o.numero,
@@ -2896,6 +2907,24 @@ function mudarFase(o, para){
     return;
   }
   executar(null, api('oc_status', {id:o.id, para:para}), function(){ avisar('Fase atualizada.'); recarregarOc(); });
+}
+
+/* Data da verificação de eficácia: pedida ao enviar para a verificação
+   (enviar = true) e para remarcar depois. */
+function dataEficacia(o, enviar){
+  var atalhos = [[30, '30 dias'], [60, '60 dias'], [90, '90 dias']];
+  modal(enviar ? 'Enviar para verificação de eficácia' : 'Data da verificação de eficácia',
+    '<p class="mudo" style="margin-top:0">Marque quando o gestor vai conferir se o problema deixou de acontecer. Até essa data a não conformidade não aparece como vencida para ninguém.</p>'+
+    '<label class="campo"><span>Data da verificação de eficácia</span><input type="date" id="efData" min="'+S.hoje+'" value="'+esc(o.eficacia_prazo || diasDepois(30))+'"></label>'+
+    '<div class="botoes" style="margin-top:-4px">'+atalhos.map(function(a){ return '<button type="button" class="btn sm" data-dias="'+a[0]+'">Daqui a '+a[1]+'</button>'; }).join('')+'</div>',
+    [{t:'Voltar', fn:fecharModal}, {t:enviar ? 'Enviar para verificação' : 'Salvar data', cls:'pri', fn:function(b){
+      var d = val('efData');
+      executar(b, enviar ? api('oc_status', {id:o.id, para:'verificacao', eficacia_prazo:d}) : api('oc_eficacia_data', {id:o.id, eficacia_prazo:d}),
+        function(){ fecharModal(); avisar(enviar ? 'Enviada para verificação. Data marcada: '+dt(d)+'.' : 'Data da verificação salva: '+dt(d)+'.'); recarregarOc(); });
+    }}]);
+  Array.prototype.forEach.call(document.querySelectorAll('[data-dias]'), function(x){
+    x.onclick = function(){ $('efData').value = diasDepois(+x.getAttribute('data-dias')); };
+  });
 }
 
 function formAcao(a, empresa){
