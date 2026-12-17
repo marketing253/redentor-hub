@@ -390,6 +390,11 @@ html[data-tema="escuro"] .passo.agora::before{background:var(--info);border-colo
 .acao-it{border:1px solid var(--borda);border-radius:10px;padding:12px;margin-bottom:8px;background:var(--sup)}
 .acao-it .l1{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .acao-it .ds{font-weight:500;margin:4px 0}
+.ev-caixa{margin-top:10px;padding:10px;border:1px dashed var(--borda2);border-radius:10px;background:var(--sup2)}
+.ev-caixa > span{display:block;font-size:12.5px;font-weight:500;color:var(--txt2);margin-bottom:6px}
+.ev-caixa textarea{min-height:64px;background:var(--sup)}
+.ev-caixa .botoes{margin-top:8px;align-items:center}
+.ev-caixa .ev-dica{font-size:12px;color:var(--txt2)}
 .hist{border-left:2px solid var(--borda2);padding-left:12px}
 .hist .h{margin-bottom:12px;font-size:13px}
 .hist .h b{font-weight:500}
@@ -2762,7 +2767,15 @@ function desenharOc(r){
   if($('btNovaAcao')) $('btNovaAcao').onclick = function(){ formAcao({ocorrencia_id:o.id, tipo:nc ? 'corretiva' : 'melhoria'}, o.empresa_id); };
   Array.prototype.forEach.call($('gavCorpo').querySelectorAll('[data-acao]'), function(b){
     var a = r.acoes.filter(function(x){ return +x.id === +b.getAttribute('data-id'); })[0], q = b.getAttribute('data-acao');
-    b.onclick = function(){ if(q === 'editar') formAcao(a, o.empresa_id); else concluirAcao(a, q === 'cancelar'); };
+    b.onclick = function(){
+      if(q === 'editar') formAcao(a, o.empresa_id);
+      else if(q === 'concluir') concluirComEvidencia(a, b);
+      else concluirAcao(a, true);
+    };
+  });
+  /* O texto da evidência fica guardado enquanto a tela é redesenhada (ex.: depois de anexar). */
+  Array.prototype.forEach.call($('gavCorpo').querySelectorAll('textarea[data-ev]'), function(t){
+    t.oninput = function(){ S.evRasc = S.evRasc || {}; S.evRasc[t.getAttribute('data-ev')] = t.value; };
   });
   Array.prototype.forEach.call($('gavCorpo').querySelectorAll('input[data-anexo-acao]'), function(inp){
     inp.onchange = function(){ enviarAnexo('acao', inp.getAttribute('data-anexo-acao'), inp); };
@@ -2784,18 +2797,37 @@ function acaoHtml(a){
     (cor.length ? '<div class="peq"><span class="mudo">Corresponsáveis:</span> '+esc(cor.map(function(c){ return c.nome; }).join(', '))+'</div>' : '')+
     (a.evidencia ? '<div class="peq"><span class="mudo">'+(a.status === 'cancelada' ? 'Motivo' : 'Evidência')+' ('+dth(a.concluida_em)+'):</span> '+esc(a.evidencia)+'</div>' : '')+
     (a.anexos.length ? '<div style="margin-top:6px">'+a.anexos.map(anexoLink).join('')+'</div>' : '')+
-    (pendente && (meu || membro) ? '<div class="botoes" style="margin-top:8px"><button class="btn ok sm" data-acao="concluir" data-id="'+a.id+'">Concluir</button>'+
-      '<label class="btn sm">'+IC('clip')+' Evidência<input type="file" hidden data-anexo-acao="'+a.id+'"></label>'+
-      (membro ? '<button class="btn sm" data-acao="editar" data-id="'+a.id+'">Editar</button><button class="btn perigo sm" data-acao="cancelar" data-id="'+a.id+'">Cancelar</button>' : '')+'</div>' : '')+'</div>';
+    (pendente && (meu || membro) ? '<div class="ev-caixa"><span>Evidência: o que foi feito</span>'+
+      '<textarea data-ev="'+a.id+'" placeholder="Ex.: checklist revisado e publicado; 12 fiscais treinados (lista de presença anexada)">'+esc((S.evRasc || {})[a.id] || '')+'</textarea>'+
+      '<div class="botoes"><label class="btn sm">'+IC('clip')+' Anexar foto ou documento<input type="file" hidden multiple data-anexo-acao="'+a.id+'"></label>'+
+      '<button class="btn ok sm" data-acao="concluir" data-id="'+a.id+'">'+IC('check')+' Concluir ação</button>'+
+      '<span class="ev-dica">'+(a.anexos.length ? a.anexos.length+' anexo(s) acima' : 'Anexo é opcional')+'</span></div></div>'+
+      (membro ? '<div class="botoes" style="margin-top:8px"><button class="btn sm" data-acao="editar" data-id="'+a.id+'">Editar</button><button class="btn perigo sm" data-acao="cancelar" data-id="'+a.id+'">Cancelar ação</button></div>' : '') : '')+'</div>';
 }
 function anexoLink(x){ return '<a class="anexo" target="_blank" rel="noopener" href="'+API+'?action=baixar&tipo=anexo&id='+x.id+'">'+IC('file')+' '+esc(x.nome_original)+' <span class="mudo">'+kb(x.bytes)+'</span></a>'; }
 
 function enviarAnexo(ref, id, inp){
-  if(!inp.files[0]) return;
-  if(inp.files[0].size > 25*1048576){ avisar('Arquivo acima de 25 MB.', true); inp.value = ''; return; }
-  var fd = new FormData(); fd.append('ref_tipo', ref); fd.append('ref_id', id); fd.append('arquivo', inp.files[0]);
-  avisar('Enviando…');
-  api('anexo_enviar', fd).then(function(){ avisar('Anexo enviado.'); recarregarOc(); }).catch(falha);
+  var fs = Array.prototype.slice.call(inp.files || []);
+  if(!fs.length) return;
+  if(fs.some(function(f){ return f.size > 25*1048576; })){ avisar('Arquivo acima de 25 MB.', true); inp.value = ''; return; }
+  avisar(fs.length > 1 ? 'Enviando '+fs.length+' arquivos…' : 'Enviando…');
+  var feitos = 0;
+  fs.reduce(function(p, f){
+    return p.then(function(){
+      var fd = new FormData(); fd.append('ref_tipo', ref); fd.append('ref_id', id); fd.append('arquivo', f);
+      return api('anexo_enviar', fd).then(function(){ feitos++; });
+    });
+  }, Promise.resolve()).then(function(){ avisar(feitos > 1 ? feitos+' anexos enviados.' : 'Anexo enviado.'); recarregarOc(); })
+    .catch(function(e){ if(feitos) recarregarOc(); falha(e); });
+}
+/* Concluir pela caixa do próprio cartão: a evidência digitada é obrigatória. */
+function concluirComEvidencia(a, b){
+  var t = document.querySelector('textarea[data-ev="'+a.id+'"]'), ev = t ? t.value.trim() : '';
+  if(!ev){ avisar('Escreva a evidência (o que foi feito) antes de concluir.', true); if(t) t.focus(); return; }
+  executar(b, api('acao_concluir', {id:a.id, evidencia:ev}), function(){
+    if(S.evRasc) delete S.evRasc[a.id];
+    avisar('Ação concluída.'); recarregarOc();
+  });
 }
 
 var M6 = [['metodo','Método'],['maquina','Máquina'],['mao','Mão de obra'],['material','Material'],['meio','Meio ambiente'],['medicao','Medição']];
