@@ -390,6 +390,33 @@ html[data-tema="escuro"] .passo.agora::before{background:var(--info);border-colo
 .acao-it{border:1px solid var(--borda);border-radius:10px;padding:12px;margin-bottom:8px;background:var(--sup)}
 .acao-it .l1{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .acao-it .ds{font-weight:500;margin:4px 0}
+/* Plano de ação separado por tipo, cada um com a sua cor. */
+.t-contencao{--tc:#d97706}.t-corretiva{--tc:#2563eb}.t-preventiva{--tc:#7c3aed}.t-melhoria{--tc:#0d9488}
+html[data-tema="escuro"] .t-contencao{--tc:#f59e0b}html[data-tema="escuro"] .t-corretiva{--tc:#60a5fa}html[data-tema="escuro"] .t-preventiva{--tc:#a78bfa}html[data-tema="escuro"] .t-melhoria{--tc:#2dd4bf}
+.acao-it[class*="t-"]{border-left:4px solid var(--tc);background:linear-gradient(90deg, color-mix(in srgb, var(--tc) 6%, var(--sup)), var(--sup) 40%)}
+.acao-it[class*="t-"] .l1 .tipo{color:var(--tc);background:color-mix(in srgb, var(--tc) 12%, transparent);padding:2px 8px;border-radius:6px;font-weight:600;letter-spacing:.3px}
+.acao-grupo{display:flex;align-items:center;gap:8px;margin:14px 0 8px;font-size:13px;font-weight:600;color:var(--tc)}
+.acao-grupo:first-of-type{margin-top:4px}
+.acao-grupo i{width:10px;height:10px;border-radius:3px;background:var(--tc);flex:none}
+.acao-grupo small{font-weight:400;color:var(--txt3)}
+.acao-grupo::after{content:'';flex:1;height:1px;background:color-mix(in srgb, var(--tc) 30%, transparent)}
+/* Ação concluída: selo verde no canto e a evidência num quadro verde. */
+.acao-it{position:relative}
+.acao-it.feita{border-color:color-mix(in srgb, var(--ok) 35%, var(--borda));border-left-color:var(--tc);background:linear-gradient(90deg, color-mix(in srgb, var(--ok) 7%, var(--sup)), var(--sup) 70%)}
+.acao-it.feita .ds{color:var(--txt2)}
+.feita-selo{position:absolute;top:-9px;right:-9px;width:26px;height:26px;border-radius:50%;background:var(--ok);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px color-mix(in srgb, var(--ok) 45%, transparent)}
+.feita-selo svg{width:18px;height:18px}
+.ev-feita{margin-top:8px;padding:9px 12px;border-radius:8px;background:color-mix(in srgb, var(--ok) 10%, transparent);border:1px solid color-mix(in srgb, var(--ok) 25%, transparent)}
+.ev-feita .ev-t{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--ok)}
+.ev-feita .ev-t svg{width:15px;height:15px}
+.ev-feita .ev-t span{font-weight:400;color:var(--txt3)}
+.ev-feita .ev-x{margin-top:3px;font-size:13.5px;white-space:pre-wrap;word-break:break-word}
+.acao-it.cancel{opacity:.6}.acao-it.cancel .ds{text-decoration:line-through}
+.acao-it.nova{animation:acaoFeita .7s cubic-bezier(.2,.7,.2,1)}
+.acao-it.nova .feita-selo{animation:seloFeita .6s .15s cubic-bezier(.3,1.6,.5,1) both}
+@keyframes acaoFeita{0%{box-shadow:0 0 0 0 color-mix(in srgb, var(--ok) 50%, transparent)}100%{box-shadow:0 0 0 14px transparent}}
+@keyframes seloFeita{0%{transform:scale(0) rotate(-40deg)}100%{transform:none}}
+@media (prefers-reduced-motion:reduce){.acao-it.nova,.acao-it.nova .feita-selo{animation:none}}
 .ev-caixa{margin-top:10px;padding:10px;border:1px dashed var(--borda2);border-radius:10px;background:var(--sup2)}
 .ev-caixa > span{display:block;font-size:12.5px;font-weight:500;color:var(--txt2);margin-bottom:6px}
 .ev-caixa textarea{min-height:64px;background:var(--sup)}
@@ -2724,7 +2751,7 @@ function desenharOc(r){
   /* Plano de ação */
   var planoAberto = membro && ['encerrada','cancelada','verificacao'].indexOf(o.status) < 0;
   h += '<div class="cartao'+mais('plano')+'"><h3>Plano de ação <small>'+r.acoes.length+' ação(ões)</small></h3>'+
-    (r.acoes.length ? r.acoes.map(acaoHtml).join('') : '<div class="mudo" style="margin-bottom:10px">Nenhuma ação ainda.</div>')+
+    (r.acoes.length ? planoPorTipo(r.acoes) : '<div class="mudo" style="margin-bottom:10px">Nenhuma ação ainda.</div>')+
     (planoAberto ? '<button class="btn sm" id="btNovaAcao">+ Nova ação</button>' : '')+'</div>';
 
   /* Eficácia */
@@ -2789,16 +2816,35 @@ function desenharOc(r){
   $('comTxt').onkeydown = function(e){ if(e.key === 'Enter') $('btCom').click(); };
 }
 
+/* Ações agrupadas por tipo (contenção, corretiva, preventiva, melhoria),
+   cada grupo com a sua cor; dentro do grupo, pendentes primeiro. */
+function planoPorTipo(acoes){
+  var ordem = ['contencao', 'corretiva', 'preventiva', 'melhoria'], st = {pendente:0, concluida:1, cancelada:2};
+  var tipos = ordem.concat(acoes.map(function(a){ return a.tipo; }).filter(function(t){ return ordem.indexOf(t) < 0; }));
+  return tipos.map(function(t){
+    var g = acoes.filter(function(a){ return a.tipo === t; });
+    if(!g.length) return '';
+    g.sort(function(x, y){ return (st[x.status] || 0) - (st[y.status] || 0) || String(x.prazo || '').localeCompare(String(y.prazo || '')); });
+    var pend = g.filter(function(a){ return a.status === 'pendente'; }).length;
+    return '<div class="acao-grupo t-'+esc(t)+'"><i></i>'+esc(S.L.tipos_acao[t] || t)+' <small>'+g.length+(g.length > 1 ? ' ações' : ' ação')+(pend ? ' · '+pend+' pendente'+(pend > 1 ? 's' : '') : ' · concluído')+'</small></div>'+
+      g.map(acaoHtml).join('');
+  }).join('');
+}
 function acaoHtml(a){
   var cor = a.corresponsaveis || [];
   var pendente = a.status === 'pendente', membro = nivel() >= 2,
       meu = +a.responsavel_id === S.eu.id || cor.some(function(c){ return +c.id === S.eu.id; });
   var st = pendente && vencido(a.prazo) ? selo('vencida','Vencida') : selo(a.status, {pendente:'Pendente', concluida:'Concluída', cancelada:'Cancelada'}[a.status]);
-  return '<div class="acao-it"><div class="l1"><span class="tipo">'+esc(S.L.tipos_acao[a.tipo] || a.tipo).toUpperCase()+'</span>'+st+
+  var feita = a.status === 'concluida', nova = feita && S.acaoNova && +S.acaoNova === +a.id;
+  if(nova) S.acaoNova = 0;
+  return '<div class="acao-it t-'+esc(a.tipo)+(feita ? ' feita' : '')+(a.status === 'cancelada' ? ' cancel' : '')+(nova ? ' nova' : '')+'">'+
+    (feita ? '<span class="feita-selo">'+IC('check')+'</span>' : '')+
+    '<div class="l1"><span class="tipo">'+esc(S.L.tipos_acao[a.tipo] || a.tipo).toUpperCase()+'</span>'+st+
     '<span class="mudo peq" style="margin-left:auto">'+esc(a.responsavel || '—')+(cor.length ? ' + '+cor.length : '')+' · até '+dt(a.prazo)+'</span></div>'+
     '<div class="ds">'+esc(a.descricao)+'</div>'+
     (cor.length ? '<div class="peq"><span class="mudo">Corresponsáveis:</span> '+esc(cor.map(function(c){ return c.nome; }).join(', '))+'</div>' : '')+
-    (a.evidencia ? '<div class="peq"><span class="mudo">'+(a.status === 'cancelada' ? 'Motivo' : 'Evidência')+' ('+dth(a.concluida_em)+'):</span> '+esc(a.evidencia)+'</div>' : '')+
+    (a.evidencia ? (feita ? '<div class="ev-feita"><div class="ev-t">'+IC('check')+' Evidência <span>concluída em '+dth(a.concluida_em)+'</span></div><div class="ev-x">'+esc(a.evidencia)+'</div></div>'
+                          : '<div class="peq"><span class="mudo">'+(a.status === 'cancelada' ? 'Motivo' : 'Evidência')+' ('+dth(a.concluida_em)+'):</span> '+esc(a.evidencia)+'</div>') : '')+
     (a.anexos.length ? '<div style="margin-top:6px">'+a.anexos.map(anexoLink).join('')+'</div>' : '')+
     (pendente && (meu || membro) ? '<div class="ev-caixa"><span>Evidência: o que foi feito</span>'+
       '<textarea data-ev="'+a.id+'" placeholder="Ex.: checklist revisado e publicado; 12 fiscais treinados (lista de presença anexada)">'+esc((S.evRasc || {})[a.id] || '')+'</textarea>'+
@@ -2829,6 +2875,7 @@ function concluirComEvidencia(a, b){
   if(!ev){ avisar('Escreva a evidência (o que foi feito) antes de concluir.', true); if(t) t.focus(); return; }
   executar(b, api('acao_concluir', {id:a.id, evidencia:ev}), function(){
     if(S.evRasc) delete S.evRasc[a.id];
+    S.acaoNova = a.id;
     avisar('Ação concluída.'); recarregarOc();
   });
 }
