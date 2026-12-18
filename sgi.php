@@ -36,7 +36,7 @@ date_default_timezone_set('America/Sao_Paulo');
    (testes/sgi_teste.php).
    ============================================================ */
 
-define('SGI_SCHEMA', 34);
+define('SGI_SCHEMA', 35);
 /* Senha de primeiro acesso (e de quando o gestor reseta). Quem entra com
    ela é obrigado a criar a própria senha antes de continuar. */
 define('SGI_SENHA_INICIAL', '12345678');
@@ -597,8 +597,9 @@ function sgi_estrutura(SgiDb $db){
   }
   /* Esquema 32: refaz o rascunho de Não conformidades (causa raiz marcada
      na própria linha do por quê), se ainda não foi publicado. */
-  /* Esquemas 32 e 34: refazem o rascunho (34: data da verificação de eficácia). */
-  if($db->valor("SELECT valor FROM sgi_config WHERE chave='novidade_rascunho_20261216nc3'") === null){
+  /* Esquemas 32, 34 e 35: refazem o rascunho (34: data da verificação;
+     35: plano por cores, evidência na ação e regra do dono da ação). */
+  if($db->valor("SELECT valor FROM sgi_config WHERE chave='novidade_rascunho_20261216nc4'") === null){
     if(!sgi_cliente()){
       $publicada = (int)$db->valor("SELECT COUNT(*) FROM sgi_novidades WHERE modulo='nc' AND (status IS NULL OR status<>'rascunho') AND titulo LIKE 'Não conformidades: tela por fase%'");
       foreach($db->q("SELECT * FROM sgi_novidades WHERE status='rascunho' AND modulo='nc' AND titulo LIKE 'Não conformidades: tela por fase%'") as $v){
@@ -607,7 +608,7 @@ function sgi_estrutura(SgiDb $db){
       }
       if(!$publicada) sgi_novidade_rascunho_nc_20261216($db);
     }
-    $db->q("INSERT INTO sgi_config (chave, valor) VALUES ('novidade_rascunho_20261216nc3', '1')");
+    $db->q("INSERT INTO sgi_config (chave, valor) VALUES ('novidade_rascunho_20261216nc4', '1')");
   }
   /* Convites da Agenda só para reuniões marcadas daqui para frente
      (não sai e-mail das reuniões que já existiam). */
@@ -3612,7 +3613,9 @@ function sgi_novidade_copiar_prints($lista){
 function sgi_novidade_rascunho_nc_20261216(SgiDb $db){
   $imgs = sgi_novidade_copiar_prints(array('2026-12-16-nc-1-fase-atual.png'=>'Só a fase atual.png',
     '2026-12-16-nc-2-porques.png'=>'5 porquês e causa raiz.png', '2026-12-16-nc-3-email.png'=>'Aviso da ação por e-mail.png',
-    '2026-12-16-nc-4-data-verificacao.png'=>'Data da verificação de eficácia.png', '2026-12-16-nc-5-verificacao-com-data.png'=>'Verificação com data marcada.png'));
+    '2026-12-16-nc-4-data-verificacao.png'=>'Data da verificação de eficácia.png', '2026-12-16-nc-5-verificacao-com-data.png'=>'Verificação com data marcada.png',
+    '2026-12-16-nc-6-plano-cores.png'=>'Plano de ação por cores.png', '2026-12-16-nc-7-evidencia-anexo.png'=>'Evidência e anexo na ação.png',
+    '2026-12-16-nc-8-falta-evidencia.png'=>'Verificação só com todas as evidências.png'));
   $texto = <<<'TXT'
 O módulo de Não conformidades ficou mais simples de usar e passou a avisar por e-mail quem tem ação para fazer.
 
@@ -3629,6 +3632,20 @@ SÓ A FASE ATUAL NA TELA
 • Se a causa for outra, toque em "Digitar outra causa" e escreva.
 • Ao salvar a análise, a não conformidade passa sozinha para "Em análise" (se ainda estava "Aberta"), e a tela já mostra o próximo passo: "Aprovar causa e montar plano".
 [imagem 2]
+
+PLANO DE AÇÃO SEPARADO POR CORES
+• As ações do plano aparecem agrupadas por tipo, cada uma com a sua cor: Contenção em laranja, Corretiva em azul, Preventiva em roxo e Melhoria em verde-água. Cada grupo mostra quantas ações faltam.
+• A ação concluída ganha um selo verde com check no canto, e a evidência aparece num quadro verde, com a data em que foi concluída.
+[imagem 6]
+
+EVIDÊNCIA E ANEXO NA PRÓPRIA AÇÃO
+• Cada ação pendente tem a caixa "Evidência: o que foi feito", o botão "Anexar foto ou documento" (dá para mandar vários arquivos de uma vez) e o botão "Concluir ação".
+• A ação só é concluída com a evidência escrita. O anexo é opcional.
+• Só o responsável ou um corresponsável da ação registra a evidência, anexa e conclui. Ninguém responde pela ação do colega: para os outros, aparece "Aguardando (nome) registrar a evidência".
+• Cancelar uma ação é só do gestor do SGI, com motivo. Editar a ação é só do gestor ou de quem a cadastrou.
+[imagem 7]
+• O envio para a verificação de eficácia só aparece quando todas as ações têm evidência. Até lá, o quadro "Agora" mostra em quantas ações falta evidência.
+[imagem 8]
 
 DATA PARA A VERIFICAÇÃO DE EFICÁCIA
 • Ao enviar para a verificação de eficácia, o SGI pede a data em que o gestor vai conferir se o problema deixou de acontecer. Há atalhos de 30, 60 e 90 dias.
@@ -3647,7 +3664,7 @@ AVISO DAS AÇÕES POR E-MAIL
 IMPORTANTE
 Os avisos por e-mail só chegam para quem confirmou o e-mail no SGI. Quem não recebe os avisos deve procurar o administrador do SGI para conferir o cadastro.
 TXT;
-  $db->inserir('sgi_novidades', array('titulo'=>'Não conformidades: tela por fase, 5 porquês mais simples, data da verificação de eficácia e aviso por e-mail', 'texto'=>$texto,
+  $db->inserir('sgi_novidades', array('titulo'=>'Não conformidades: tela por fase, 5 porquês, plano por cores, evidência na ação e data da verificação', 'texto'=>$texto,
     'modulo'=>'nc', 'empresas'=>null, 'por'=>null, 'em'=>sgi_agora(), 'emails'=>0,
     'imagens'=>$imgs ? json_encode($imgs, JSON_UNESCAPED_UNICODE) : null, 'status'=>'rascunho'));
 }
