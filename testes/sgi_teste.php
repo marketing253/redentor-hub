@@ -377,6 +377,68 @@ confere('ocorrência repetida é ignorada', $r['ignorados'] === 1 && $r['criados
 $n = api(2, 'oc_salvar', array('tipo'=>'nc', 'empresa_id'=>$A, 'titulo'=>'Depois da importação', 'descricao'=>'Teste', 'gravidade'=>'media'));
 confere('numeração segue depois da importação', strpos($n['numero'], 'RNC-'.date('Y').'-') === 0);
 
+echo "Pacote do Qualyteam\n";
+$r = api(2, 'importar', array('tipo'=>'documentos', 'linhas'=>array(
+  array('codigo'=>'DI0001', 'titulo'=>'Manual da Qualidade', 'revisao'=>'21', 'status'=>'Publicado (Vencido)', 'tipo'=>'Manual',
+        'elaborador'=>'Ana Gestora', 'aprovador'=>'Bruno Membro A', 'consensadores'=>'Ana Gestora,Fulano de Fora, carla leitora a'),
+  array('codigo'=>'LGPD0001', 'titulo'=>'Política De Descarte', 'revisao'=>'0', 'status'=>'Publicado'),
+  array('codigo'=>'EXT-0140', 'titulo'=>'Previsão fretamento', 'externo'=>1, 'tipo'=>'Documento externo', 'origem'=>'QUALYTEAM/DOC'))));
+$d1 = $db->linha("SELECT * FROM sgi_documentos WHERE codigo='DI0001'");
+confere('pacote: pessoas do fluxo casam pelo nome', $r['criados'] === 3 && (int)$d1['elaborador_id'] === 2 && (int)$d1['aprovador_id'] === 3
+  && sgi_doc_ids($d1['consensadores']) === array(2, 4));
+confere('pacote: quem não tem login fica no histórico', strpos((string)$db->valor("SELECT texto FROM sgi_historico WHERE ref_tipo='documento' AND ref_id=?", array($d1['id'])), 'Fulano de Fora') !== false);
+confere('pacote: arquivo só para gestor', erro(3, 'importar_arquivo', array('codigo'=>'DI0001', 'revisao'=>'21', 'vigente'=>1), arquivo('m.doc')) !== null);
+confere('pacote: documento precisa existir', strpos((string)erro(2, 'importar_arquivo', array('codigo'=>'XX9', 'revisao'=>'1'), arquivo('m.pdf')), 'não está no SGI') !== false);
+$r = api(2, 'importar_arquivo', array('codigo'=>'DI0001', 'revisao'=>'21', 'vigente'=>1, 'data'=>'28/07/2023'), arquivo('DI0001R21 Manual.doc', "\xD0\xCF\x11\xE0 doc"));
+$v1 = $db->linha("SELECT * FROM sgi_doc_versoes WHERE documento_id=? AND versao=21", array($d1['id']));
+confere('pacote: arquivo entra aprovado e vigente', $r['res'] === 'criado' && $v1 && $v1['status'] === 'aprovada' && substr($v1['enviado_em'], 0, 10) === '2023-07-28'
+  && $db->valor("SELECT status FROM sgi_documentos WHERE id=?", array($d1['id'])) === 'vigente');
+confere('pacote: mesma revisão não entra duas vezes', api(2, 'importar_arquivo', array('codigo'=>'DI0001', 'revisao'=>'21', 'vigente'=>1), arquivo('outro.doc'))['res'] === 'ignorado'
+  && (int)$db->valor("SELECT COUNT(*) FROM sgi_doc_versoes WHERE documento_id=?", array($d1['id'])) === 1);
+api(2, 'importar_arquivo', array('codigo'=>'LGPD0001', 'revisao'=>'0', 'vigente'=>1), arquivo('descarte.pdf'));
+$d2 = api(2, 'doc_detalhe', array('id'=>$db->valor("SELECT id FROM sgi_documentos WHERE codigo='LGPD0001'")));
+confere('pacote: revisão 0 vale', (int)$d2['documento']['versao_vigente'] === 0 && $d2['documento']['status'] === 'vigente' && count($d2['versoes']) === 1
+  && (int)$d2['documento']['proxima_revisao'] === 1);
+api(2, 'importar_arquivo', array('codigo'=>'EXT-0140', 'revisao'=>'1', 'alteracao'=>'Previsão 06/01/2026'), arquivo('prev1.pdf'));
+api(2, 'importar_arquivo', array('codigo'=>'EXT-0140', 'revisao'=>'2', 'vigente'=>1), arquivo('prev2.vsd', 'visio'));
+$ve = $db->q("SELECT versao, status FROM sgi_doc_versoes WHERE documento_id=(SELECT id FROM sgi_documentos WHERE codigo='EXT-0140') ORDER BY versao");
+confere('pacote: arquivos antigos do externo ficam como histórico', count($ve) === 2 && $ve[0]['status'] === 'substituida' && $ve[1]['status'] === 'aprovada');
+confere('pacote: tipo estranho continua barrado fora da importação', strpos((string)erro(2, 'anexo_enviar', array('ref_tipo'=>'ocorrencia', 'ref_id'=>$o['id']), arquivo('x.vsd')), 'não aceito') !== false);
+
+$r = api(2, 'importar', array('tipo'=>'ocorrencias', 'empresa_id'=>$A, 'linhas'=>array(
+  array('numero'=>'2019:001:0', 'titulo'=>'Prazos dos planos de ação', 'classificacao'=>'Real', 'tipo_sgi'=>'nc', 'status'=>'encerrada', 'eficacia'=>'Concluído (ineficaz)',
+        'data_fato'=>'10/04/2019', 'encerrada_em'=>'15/10/2019', 'responsavel'=>'Ana Gestora', 'requisito'=>'6.1', 'norma'=>'ISO 9001', 'indicador_ccq'=>'-'),
+  array('numero'=>'2026:018:0', 'titulo'=>'Competências do mecânico', 'classificacao'=>'Oportunidade de melhoria', 'tipo_sgi'=>'nc', 'status'=>'Implementação', 'responsavel'=>'Pessoa Sem Login'))));
+$q1 = $db->linha("SELECT * FROM sgi_ocorrencias WHERE numero='2019:001:0'");
+$q2 = $db->linha("SELECT * FROM sgi_ocorrencias WHERE numero='2026:018:0'");
+confere('pacote: NC com classificação, eficácia e norma', $r['criados'] === 2 && $q1['tipo'] === 'nc' && $q1['classificacao'] === 'real' && $q1['eficacia'] === 'ineficaz'
+  && $q1['norma'] === '9001' && $q1['requisito'] === '6.1' && $q1['indicador_ccq'] === null && (int)$q1['responsavel_id'] === 2
+  && substr($q1['encerrada_em'], 0, 10) === '2019-10-15');
+confere('pacote: implementação vira "em ação" e oportunidade fica como NC', $q2['status'] === 'acao' && $q2['tipo'] === 'nc' && $q2['classificacao'] === 'melhoria'
+  && $q2['responsavel_id'] === null && strpos($q2['descricao'] ?? '', 'Pessoa Sem Login') !== false);
+$r = api(2, 'importar', array('tipo'=>'acoes', 'linhas'=>array(
+  array('ocorrencia'=>'2019:001:0', 'descricao'=>'Revisar prazos com os gestores', 'tipo'=>'Ação corretiva', 'status'=>'Finalizada', 'prazo'=>'30/05/2019',
+        'responsavel'=>'Bruno Membro A', 'evidencia'=>'Ata de 28/05', 'concluida_em'=>'28/05/2019', 'criado_em'=>'18/04/2019', 'causa_raiz'=>'Falta de acompanhamento'),
+  array('ocorrencia'=>'2019:001:0', 'descricao'=>'Conter atrasos', 'tipo'=>'Ação inicial', 'status'=>'Aberta'),
+  array('ocorrencia'=>'2099:999:0', 'descricao'=>'Sem NC'))));
+$ac = $db->q("SELECT * FROM sgi_acoes WHERE ocorrencia_id=? ORDER BY id", array($q1['id']));
+confere('pacote: ações ligadas pela NC', $r['criados'] === 2 && count($r['erros']) === 1 && count($ac) === 2);
+confere('pacote: ação concluída com evidência e responsável', $ac[0]['tipo'] === 'corretiva' && $ac[0]['status'] === 'concluida' && (int)$ac[0]['responsavel_id'] === 3
+  && substr($ac[0]['concluida_em'], 0, 10) === '2019-05-28' && $ac[0]['evidencia'] === 'Ata de 28/05' && $ac[1]['tipo'] === 'contencao' && $ac[1]['status'] === 'pendente');
+confere('pacote: causa raiz vai para a NC', $db->valor("SELECT causa_raiz FROM sgi_ocorrencias WHERE id=?", array($q1['id'])) === 'Falta de acompanhamento');
+$r = api(2, 'importar', array('tipo'=>'acoes', 'linhas'=>array(array('ocorrencia'=>'2019:001:0', 'descricao'=>'Revisar prazos com os gestores', 'prazo'=>'30/05/2019',
+  'responsavel'=>'Bruno Membro A', 'evidencia'=>'Ata de 28/05'))));
+confere('pacote: ação repetida não duplica', $r['ignorados'] === 1 && $r['criados'] === 0);
+$l = array('ocorrencia'=>'2019:001:0', 'descricao'=>'Treinar os gestores', 'responsavel'=>'Pessoa Sem Login', 'prazo'=>'01/06/2019');
+api(2, 'importar', array('tipo'=>'acoes', 'linhas'=>array($l)));
+$r = api(2, 'importar', array('tipo'=>'acoes', 'linhas'=>array($l)));
+confere('pacote: ação de quem não tem login também não duplica', $r['ignorados'] === 1 && $r['criados'] === 0);
+$r = api(2, 'importar', array('tipo'=>'acoes', 'linhas'=>array(array_merge($l, array('responsavel'=>'Ana Gestora', 'evidencia'=>'Lista de presença')))));
+confere('pacote: mesma ação de outro responsável entra', $r['criados'] === 1);
+/* Os testes seguintes contam documentos externos e códigos EXT-: tira o que este bloco criou. */
+$idsPac = array_column($db->q("SELECT id FROM sgi_documentos WHERE codigo IN ('DI0001','LGPD0001','EXT-0140')"), 'id');
+foreach($idsPac as $i){ $db->q("DELETE FROM sgi_doc_versoes WHERE documento_id=?", array($i)); $db->q("DELETE FROM sgi_documentos WHERE id=?", array($i)); }
+
 echo "Níveis de acesso\n";
 /* Os 5 níveis da Redentor, com as marcações trazidas do sistema anterior. */
 $NV = array(

@@ -3320,7 +3320,7 @@ function carregarDocs(){
         return '<tr class="cl" onclick="abrirDoc('+d.id+')"><td class="num"><span class="placa">'+esc(d.codigo)+'</span></td><td>'+esc(d.titulo)+
           (d.status === 'vigente' && +d.exige_ciencia && !+d.li ? ' <span class="selo s-pendente">ler</span>' : '')+'<div class="mudo peq">'+esc(d.processo || '')+'</div></td>'+
           '<td class="peq">'+esc(ext ? (d.origem || '—') : d.tipo)+'</td><td class="peq">'+(d.empresa_id ? esc(empNome(d.empresa_id)) : '<b>Todas</b>')+'</td>'+
-          '<td class="num">'+(d.versao_vigente ? 'rev. '+d.versao_vigente : '—')+'</td>'+
+          '<td class="num">'+(temRev(d.versao_vigente) ? 'rev. '+d.versao_vigente : '—')+'</td>'+
           '<td>'+selo(d.status, {rascunho:'Rascunho', vigente:'Vigente', obsoleto:'Obsoleto'}[d.status])+(d.etapa ? ' '+selo('pendente', ETAPA_DOC[d.etapa]) : (+d.pendente ? ' '+selo('pendente','em aprovação') : ''))+
             (+d.restrito ? ' <span class="mudo" title="Acesso restrito">'+IC('lock')+'</span>' : '')+'</td>'+
           (ext ? '<td class="num'+(d.validade && d.validade < S.hoje ? ' venc' : '')+'">'+(dt(d.validade) || '—')+'</td></tr>'
@@ -3592,7 +3592,7 @@ function desenharDoc(r){
   var envolvido = !!(fx.elaborador || fx.consensadores.length || fx.aprovador);
   $('gavTopo').innerHTML = '<div class="tipo">'+esc(d.tipo).toUpperCase()+' · '+(d.empresa_id ? esc(empNome(d.empresa_id)) : 'TODAS AS EMPRESAS')+'</div>'+
     '<span class="placa">'+esc(d.codigo)+'</span><h2>'+esc(d.titulo)+'</h2><div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">'+
-    selo(d.status, {rascunho:'Rascunho', vigente:'Vigente', obsoleto:'Obsoleto'}[d.status])+(d.versao_vigente ? '<span class="selo s-cancelada">rev. '+d.versao_vigente+'</span>' : '')+
+    selo(d.status, {rascunho:'Rascunho', vigente:'Vigente', obsoleto:'Obsoleto'}[d.status])+(temRev(d.versao_vigente) ? '<span class="selo s-cancelada">rev. '+d.versao_vigente+'</span>' : '')+
     (d.etapa ? selo('pendente', ETAPA_DOC[d.etapa]) : '')+(+d.restrito ? '<span class="selo s-cancelada">'+IC('lock')+' restrito</span>' : '')+'</div>';
   var vig = r.versoes.filter(function(v){ return v.status === 'aprovada'; })[0];
   var h = '';
@@ -3644,7 +3644,7 @@ function desenharDoc(r){
         '<div class="botoes" style="margin-top:6px"><button class="anexo" data-visor="'+v.id+'">'+IC('file')+' '+esc(v.nome_original)+' <span class="mudo">'+kb(v.bytes)+'</span></button>'+
         (fx.minha_vez === 'Aprovar' && v.status === 'pendente' && !(envolvido || d.etapa) ?'<button class="btn ok sm" data-dec="1" data-id="'+v.id+'">Aprovar</button><button class="btn perigo sm" data-dec="0" data-id="'+v.id+'">Devolver</button>' : '')+'</div></div>';
     }).join('') : '<div class="mudo">Nenhuma revisão enviada.</div>')+'</div>';
-    if(+d.exige_ciencia && d.versao_vigente){
+    if(+d.exige_ciencia && temRev(d.versao_vigente)){
       h += '<div class="cartao"><h3>Ciência da rev. '+d.versao_vigente+' <small>'+r.ciencias.length+' pessoa(s)</small></h3>'+
         (r.ciencias.length ? r.ciencias.map(function(c){ return '<div class="peq">✓ '+esc(c.nome)+' <span class="mudo">'+dth(c.em)+'</span></div>'; }).join('') : '<div class="mudo">Ninguém deu ciência ainda.</div>')+'</div>';
     }
@@ -3727,7 +3727,7 @@ function cartaoEtapas(d, r){
   var vp = fx.versao_pendente, cons = fx.consensadores;
   var deu = function(id){ return r.pareceres.filter(function(x){ return +x.versao_id === +vp && x.etapa === 'consenso' && +x.usuario_id === id; })[0]; };
   var nCons = cons.length ? cons.length+' pessoa'+(cons.length > 1 ? 's' : '') : 'sem consenso';
-  var paradas = [['Cadastro', ''], ['Elaboração', fx.elaborador || '—'], ['Consenso', nCons], ['Aprovação', fx.aprovador || 'Gestor do SGI'], ['Publicação', d.versao_vigente ? 'rev. '+d.versao_vigente : '']];
+  var paradas = [['Cadastro', ''], ['Elaboração', fx.elaborador || '—'], ['Consenso', nCons], ['Aprovação', fx.aprovador || 'Gestor do SGI'], ['Publicação', temRev(d.versao_vigente) ? 'rev. '+d.versao_vigente : '']];
   var h = '<div class="cartao"><h3>Etapas'+(d.etapa && d.etapa_prazo ? ' <small class="'+(vencido(d.etapa_prazo) ? 'venc' : '')+'">'+esc(ETAPA_DOC[d.etapa])+' até '+dt(d.etapa_prazo)+'</small>' : '')+'</h3>'+
     '<div class="etapas" style="--prog:'+(Math.min(idx, 4) * 20)+'%">'+paradas.map(function(p, i){
       return '<div class="parada'+(i < idx ? ' feita' : (i === idx ? ' atual' : ''))+'"><i></i><span>'+p[0]+'</span>'+(p[1] ? '<small>'+esc(p[1])+'</small>' : '')+'</div>';
@@ -5269,6 +5269,8 @@ var IMP_CAMPOS = {
 var IMP_TIPOS = [['documentos','Documentos'],['indicadores','Indicadores (cadastro)'],['valores','Valores dos indicadores'],['ocorrencias','Não conformidades']];
 var IMP_MESES = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 
+/* Revisão 0 existe (documentos do Qualyteam na rev. 00): só null/vazio é "sem revisão". */
+function temRev(v){ return v !== null && v !== undefined && v !== ''; }
 function impNorm(s){ return String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim(); }
 /* Cabeçalho que é um mês ("jan", "jan/26", "01/2026", "Janeiro") → número do mês e, se houver, o ano */
 function impMesDoCab(h){
@@ -5303,7 +5305,13 @@ function telaImportar(){
         '<label class="campo"><span>Empresa</span><select id="impEmp">'+opcoes(emps, S.empresa || (emps.length === 1 ? emps[0][0] : ''), IMP.tipo === 'documentos' ? 'Corporativo (todas)' : 'Escolha…')+'</select></label>'+
         '<label class="campo"><span>Planilha (.xlsx, .xls ou .csv)</span><input type="file" id="impArq" accept=".xlsx,.xls,.csv,.ods"></label></div>'+
       (IMP.tipo === 'documentos' ? '<label class="peq" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="impExt"'+(IMP.externo ? ' checked' : '')+'> Esta planilha é de documentos externos (normas, leis, contratos)</label>' : '')+
-    '</div><div id="impCorpo"></div>';
+    '</div>'+
+    '<div class="cartao"><h3>Pacote do Qualyteam <small>.zip com documentos, arquivos, NC e ações</small></h3>'+
+      '<p class="mudo peq" style="margin:0 0 12px">O pacote gerado na migração traz tudo de uma vez: cadastro dos documentos internos e externos, o arquivo de cada revisão, as não conformidades e as ações. Usa a empresa escolhida acima. Importar de novo não duplica.</p>'+
+      '<label class="campo" style="max-width:420px"><span>Pacote (.zip)</span><input type="file" id="pacArq" accept=".zip"></label>'+
+      '<div id="pacCorpo"></div></div>'+
+    '<div id="impCorpo"></div>';
+  $('pacArq').onchange = function(){ var f = this.files[0]; if(f) pacLer(f); };
   $('impVoltar').onclick = function(){ irPara('config'); };
   Array.prototype.forEach.call(c.querySelectorAll('#impTipos .chip'), function(b){ b.onclick = function(){
     IMP.tipo = b.getAttribute('data-v'); IMP.mapa = {}; telaImportar(); if(IMP.linhas) impMapear(); }; });
@@ -5430,6 +5438,109 @@ function impEnviar(simular, botao){
       (simular ? '<p class="mudo peq" style="margin:12px 0 0">Nada foi gravado. Se estiver certo, clique em Importar.</p>' : '<p class="peq" style="margin:12px 0 0">Importação concluída.</p>');
     if(!simular) avisar('Importação concluída.');
   }).catch(falha).then(function(){ bts.forEach(function(b){ b.disabled = false; }); });
+}
+
+/* ═════════ Pacote do Qualyteam (.zip) ═════════
+   O .zip tem qualyteam.json (linhas já com os nomes de campo do SGI) e os
+   arquivos das revisões. É lido aqui mesmo: zip sem compressão ou com
+   deflate (DecompressionStream). Ordem: documentos → arquivos → NC → ações. */
+var PAC = null;
+function pacZip(buf){
+  var dv = new DataView(buf), u8 = new Uint8Array(buf), fim = -1;
+  for(var i = u8.length - 22; i >= Math.max(0, u8.length - 70000); i--){ if(dv.getUint32(i, true) === 0x06054b50){ fim = i; break; } }
+  if(fim < 0) throw new Error('Este arquivo não é um .zip válido.');
+  var n = dv.getUint16(fim + 10, true), p = dv.getUint32(fim + 16, true), dec = new TextDecoder(), ents = {};
+  for(var k = 0; k < n; k++){
+    if(dv.getUint32(p, true) !== 0x02014b50) throw new Error('Índice do .zip corrompido.');
+    var met = dv.getUint16(p + 10, true), tam = dv.getUint32(p + 20, true), ln = dv.getUint16(p + 28, true),
+        lx = dv.getUint16(p + 30, true), lc = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
+    var nome = dec.decode(u8.subarray(p + 46, p + 46 + ln));
+    var ini = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true);
+    ents[nome] = {met:met, dados:u8.subarray(ini, ini + tam), tam:dv.getUint32(p + 24, true)};
+    p += 46 + ln + lx + lc;
+  }
+  return ents;
+}
+function pacConteudo(e){
+  if(e.met === 0) return Promise.resolve(e.dados);
+  if(e.met === 8 && window.DecompressionStream)
+    return new Response(new Blob([e.dados]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer().then(function(b){ return new Uint8Array(b); });
+  return Promise.reject(new Error('Compressão do .zip não suportada.'));
+}
+function pacLer(f){
+  $('pacCorpo').innerHTML = '<p class="mudo peq">Lendo o pacote…</p>';
+  f.arrayBuffer().then(function(buf){
+    var ents = pacZip(buf);
+    if(!ents['qualyteam.json']) throw new Error('O .zip não tem o qualyteam.json: não é o pacote da migração.');
+    return pacConteudo(ents['qualyteam.json']).then(function(b){
+      var j = JSON.parse(new TextDecoder().decode(b));
+      PAC = {ents:ents, docs:j.documentos || [], arqs:(j.arquivos || []).filter(function(a){ return ents[a.caminho]; }),
+             ocs:j.ocorrencias || [], acoes:j.acoes || [], faltam:(j.arquivos || []).filter(function(a){ return !ents[a.caminho]; }).length};
+      pacResumo();
+    });
+  }).catch(function(e){ $('pacCorpo').innerHTML = '<div class="erro-caixa">'+esc(e.message)+'</div>'; });
+}
+function pacResumo(){
+  var mb = PAC.arqs.reduce(function(s, a){ return s + (PAC.ents[a.caminho].tam || 0); }, 0) / 1048576;
+  var grandes = PAC.arqs.filter(function(a){ return (PAC.ents[a.caminho].tam || 0) > 100 * 1048576; }).length;
+  $('pacCorpo').innerHTML =
+    '<div class="imp-res"><div><b>'+PAC.docs.length+'</b>documentos</div><div><b>'+PAC.arqs.length+'</b>arquivos ('+mb.toFixed(0)+' MB)</div>'+
+      '<div><b>'+PAC.ocs.length+'</b>não conformidades</div><div><b>'+PAC.acoes.length+'</b>ações</div></div>'+
+    (PAC.faltam ? '<p class="peq">'+PAC.faltam+' arquivo(s) listados não estão dentro do .zip e serão pulados.</p>' : '')+
+    (grandes ? '<p class="peq">'+grandes+' arquivo(s) passam de 100 MB e o servidor vai recusar.</p>' : '')+
+    '<div class="botoes" style="margin-top:16px"><button class="btn" id="pacSim">Conferir sem gravar</button><button class="btn pri" id="pacGo">Importar o pacote</button></div>'+
+    '<div id="pacRes"></div>';
+  $('pacSim').onclick = function(){ pacImportar(true); };
+  $('pacGo').onclick = function(){ pacImportar(false); };
+}
+function pacImportar(simular){
+  var emp = val('impEmp');
+  if(!emp){ avisar('Escolha a empresa no alto da tela (as NC precisam dela).', true); return; }
+  var bts = [$('pacSim'), $('pacGo')]; bts.forEach(function(b){ b.disabled = true; });
+  var res = [], linha = function(t){ $('pacRes').innerHTML = '<p class="mudo peq">'+esc(t)+'</p>'; };
+  function lotes(tipo, nome, linhas, empresa){
+    var tot = {nome:nome, criados:0, atualizados:0, ignorados:0, erros:[]}, p = Promise.resolve();
+    for(var k = 0; k < linhas.length; k += 200) (function(k){ p = p.then(function(){
+      linha(nome+'… '+k+' de '+linhas.length);
+      return api('importar', {tipo:tipo, empresa_id:empresa, simular:simular ? 1 : 0, inicio:k, linhas:linhas.slice(k, k + 200)}).then(function(r){
+        tot.criados += r.criados; tot.atualizados += r.atualizados; tot.ignorados += r.ignorados; tot.erros = tot.erros.concat(r.erros);
+      }); }); })(k);
+    return p.then(function(){ res.push(tot); });
+  }
+  function arquivos(){
+    var tot = {nome:'Arquivos das revisões', criados:0, atualizados:0, ignorados:0, erros:[]};
+    if(simular){ tot.ignorados = PAC.arqs.length; tot.nota = 'não enviados na conferência'; res.push(tot); return Promise.resolve(); }
+    var i = 0, fila = PAC.arqs.slice();
+    function um(){
+      var a = fila.shift(); if(!a) return Promise.resolve();
+      i++; if(i % 5 === 1) linha('Arquivos… '+i+' de '+PAC.arqs.length);
+      return pacConteudo(PAC.ents[a.caminho]).then(function(dados){
+        var fd = new FormData();
+        fd.append('codigo', a.codigo); fd.append('revisao', a.revisao); fd.append('vigente', a.vigente ? 1 : 0);
+        fd.append('data', a.data || ''); fd.append('alteracao', a.alteracao || '');
+        fd.append('arquivo', new File([dados], a.nome || a.caminho.split('/').pop()));
+        return api('importar_arquivo', fd);
+      }).then(function(r){ if(r.res === 'criado') tot.criados++; else tot.ignorados++; },
+              function(e){ tot.erros.push({linha:a.codigo+' rev. '+a.revisao, erro:e.message}); }).then(um);
+    }
+    /* Três envios ao mesmo tempo: rápido sem sobrecarregar o servidor. */
+    return Promise.all([um(), um(), um()]).then(function(){ res.push(tot); });
+  }
+  lotes('documentos', 'Documentos', PAC.docs, emp)
+    .then(arquivos)
+    .then(function(){ return lotes('ocorrencias', 'Não conformidades', PAC.ocs, emp); })
+    .then(function(){ return lotes('acoes', 'Ações', PAC.acoes, emp); })
+    .then(function(){
+      $('pacRes').innerHTML = '<div class="tab-wrap" style="box-shadow:none;margin-top:12px"><table><thead><tr><th>Parte</th><th class="num">'+(simular ? 'Seriam criados' : 'Criados')+'</th><th class="num">Atualizados</th><th class="num">Ignorados</th><th class="num">Com problema</th></tr></thead><tbody>'+
+        res.map(function(t){ return '<tr><td>'+esc(t.nome)+(t.nota ? ' <small class="mudo">('+esc(t.nota)+')</small>' : '')+'</td><td class="num">'+t.criados+'</td><td class="num">'+t.atualizados+'</td><td class="num">'+t.ignorados+'</td><td class="num">'+t.erros.length+'</td></tr>'; }).join('')+
+        '</tbody></table></div>'+
+        res.filter(function(t){ return t.erros.length; }).map(function(t){
+          return '<details style="margin-top:8px"><summary class="peq">'+esc(t.nome)+': '+t.erros.length+' problema(s)</summary><ul class="peq">'+
+            t.erros.slice(0, 100).map(function(e){ return '<li>'+esc(String(e.linha))+': '+esc(e.erro)+'</li>'; }).join('')+'</ul></details>'; }).join('')+
+        (simular ? '<p class="mudo peq" style="margin:12px 0 0">Nada foi gravado. As ações dependem das NC, então na conferência elas aparecem com problema "não está no SGI": é esperado.</p>'
+                 : '<p class="peq" style="margin:12px 0 0">Pacote importado.</p>');
+      if(!simular) avisar('Pacote do Qualyteam importado.');
+    }).catch(falha).then(function(){ bts.forEach(function(b){ b.disabled = false; }); });
 }
 
 /* ═════════ Entrada própria ═════════

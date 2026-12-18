@@ -1530,17 +1530,18 @@ function sgi_pasta(){
   return $d;
 }
 
-function sgi_guardar_arquivo($f){
+function sgi_guardar_arquivo($f, $extras = array(), $max = SGI_MAX_BYTES){
   if(!$f || !isset($f['error'])) sgi_erro('Nenhum arquivo recebido.');
   if($f['error'] === UPLOAD_ERR_INI_SIZE || $f['error'] === UPLOAD_ERR_FORM_SIZE)
     sgi_erro('Arquivo maior que o servidor aceita.');
   if($f['error'] !== UPLOAD_ERR_OK) sgi_erro('O envio do arquivo falhou (código '.$f['error'].').');
-  if($f['size'] > SGI_MAX_BYTES) sgi_erro('Arquivo acima de 25 MB.');
+  if($f['size'] > $max) sgi_erro('Arquivo acima de '.round($max / 1048576).' MB.');
 
   $nome = basename((string)$f['name']);
   $ext = strtolower(pathinfo($nome, PATHINFO_EXTENSION));
   $ok = array('pdf','doc','docx','xls','xlsx','ppt','pptx','odt','ods','odp','txt','csv',
               'jpg','jpeg','png','webp','gif','heic','mp4','mov','zip');
+  $ok = array_merge($ok, $extras);
   if(!in_array($ext, $ok, true)) sgi_erro('Tipo de arquivo não aceito (.'.$ext.').');
 
   $guardado = bin2hex(random_bytes(16)).'.'.$ext;
@@ -1706,7 +1707,7 @@ function imp_status_oc($v){
   $s = imp_sem_acento($v);
   if($s === '') return 'aberta';
   foreach(array('cancel'=>'cancelada', 'encerr'=>'encerrada', 'conclu'=>'encerrada', 'fechad'=>'encerrada', 'finaliz'=>'encerrada',
-                'eficac'=>'verificacao', 'verific'=>'verificacao', 'execu'=>'acao', 'plano'=>'acao', 'acao'=>'acao', 'tratament'=>'acao',
+                'eficac'=>'verificacao', 'verific'=>'verificacao', 'execu'=>'acao', 'implement'=>'acao', 'plano'=>'acao', 'acao'=>'acao', 'tratament'=>'acao',
                 'analis'=>'analise', 'causa'=>'analise') as $chave => $st){
     if(strpos($s, $chave) !== false) return $st;
   }
@@ -1725,6 +1726,34 @@ function imp_gravidade($v){
   if(strpos($s, 'alt') !== false || strpos($s, 'grave') !== false || strpos($s, 'maior') !== false) return 'alta';
   if(strpos($s, 'baix') !== false || strpos($s, 'leve') !== false || strpos($s, 'menor') !== false) return 'baixa';
   return 'media';
+}
+
+/* Nome de pessoa vindo do Qualyteam → id do usuário do SGI com o mesmo
+   nome (sem acento, maiúscula ou espaço extra). Sem par, fica sem id. */
+function imp_usuario_id(SgiDb $db, $nome){
+  static $mapa = null;
+  $n = imp_sem_acento(preg_replace('/\s+/u', ' ', (string)$nome));
+  if($n === '' || $n === '-') return null;
+  if($mapa === null || defined('SGI_TESTE')){
+    $mapa = array();
+    foreach($db->q("SELECT id, name, username FROM sgi_usuarios") as $u){
+      foreach(array($u['name'], $u['username']) as $k){
+        $k = imp_sem_acento(preg_replace('/\s+/u', ' ', (string)$k));
+        if($k !== '' && !isset($mapa[$k])) $mapa[$k] = (int)$u['id'];
+      }
+    }
+  }
+  return $mapa[$n] ?? null;
+}
+/* "Fulano,Beltrano" → ids conhecidos e nomes sem par no SGI */
+function imp_usuarios_ids(SgiDb $db, $lista){
+  $ids = array(); $sem = array();
+  foreach(preg_split('/\s*[,;]\s*/u', (string)$lista) as $nm){
+    $nm = trim($nm); if($nm === '' || $nm === '-') continue;
+    $id = imp_usuario_id($db, $nm);
+    if($id) $ids[] = $id; else $sem[] = $nm;
+  }
+  return array(array_values(array_unique($ids)), $sem);
 }
 
 /* Grava uma linha e diz o que aconteceu: criados, atualizados ou ignorados. */
@@ -1746,11 +1775,18 @@ function sgi_importar_linha(SgiDb $db, $me, $tipo, $emp, $l){
                'versao_vigente'=>$rev !== null && $rev !== false ? (int)$rev : null, 'revisar_em'=>$val, 'atualizado_em'=>$agora);
     /* Externo: a data da planilha é a validade, e o órgão vem se houver coluna. */
     if($tipoDoc === 'Documento externo'){ $c['validade'] = $val; if(imp_txt($l, 'origem', 120)) $c['origem'] = imp_txt($l, 'origem', 120); }
+    /* Pessoas do fluxo (pacote do Qualyteam): casam pelo nome com quem já
+       tem acesso ao SGI. Quem não tem fica anotado no histórico. */
+    $semPar = array();
+    if(isset($l['elaborador'])){ list($i, $s) = imp_usuarios_ids($db, $l['elaborador']); $c['elaborador_id'] = $i ? $i[0] : null; $semPar = array_merge($semPar, $s); }
+    if(isset($l['aprovador'])){ list($i, $s) = imp_usuarios_ids($db, $l['aprovador']); $c['aprovador_id'] = $i ? $i[0] : null; $semPar = array_merge($semPar, $s); }
+    if(isset($l['consensadores'])){ list($i, $s) = imp_usuarios_ids($db, $l['consensadores']); $c['consensadores'] = $i ? json_encode($i) : null; $semPar = array_merge($semPar, $s); }
     $id = (int)$db->valor("SELECT id FROM sgi_documentos WHERE codigo=?", array($cod));
     if($id){ $db->atualizar('sgi_documentos', $c, $id); return 'atualizados'; }
     $novo = $db->inserir('sgi_documentos', $c + array('codigo'=>$cod, 'empresa_id'=>$emp ?: null,
       'revisao_meses'=>12, 'exige_ciencia'=>0, 'criado_por'=>$me['id'], 'criado_em'=>$agora));
-    sgi_hist($db, 'documento', $novo, $me, 'Importado da planilha do Qualyteam.');
+    sgi_hist($db, 'documento', $novo, $me, 'Importado da planilha do Qualyteam.'
+      .($semPar ? ' Pessoas do fluxo sem login no SGI: '.implode(', ', array_unique($semPar)).'.' : ''));
     return 'criados';
   }
 
@@ -1789,6 +1825,46 @@ function sgi_importar_linha(SgiDb $db, $me, $tipo, $emp, $l){
     return 'criados';
   }
 
+  /* Ações do plano de ação (pacote do Qualyteam): ligam pela RNC já
+     importada, pelo número original. A causa raiz da ação vai para a
+     ocorrência quando ela ainda não tem. Repetir não duplica. */
+  if($tipo === 'acoes'){
+    $num = imp_txt($l, 'ocorrencia', 20);
+    $desc = imp_txt_longo($l, 'descricao');
+    if(!$num && !$desc) return 'ignorados';
+    if(!$num) sgi_erro('Ação sem o número da ocorrência.');
+    if(!$desc) sgi_erro('Ação sem descrição ('.$num.').');
+    $o = $db->linha("SELECT id, causa_raiz FROM sgi_ocorrencias WHERE numero=?", array($num));
+    if(!$o) sgi_erro('Ocorrência '.$num.' não está no SGI. Importe as não conformidades antes.');
+    $prazo = imp_data($l['prazo'] ?? null); if($prazo === false) $prazo = null;
+    $ts = imp_sem_acento($l['tipo'] ?? '');
+    $tipoA = strpos($ts, 'inicial') !== false || strpos($ts, 'imediat') !== false || strpos($ts, 'conten') !== false ? 'contencao'
+      : (strpos($ts, 'prevent') !== false ? 'preventiva' : (strpos($ts, 'melhori') !== false ? 'melhoria' : 'corretiva'));
+    $ss = imp_sem_acento($l['status'] ?? '');
+    $stA = strpos($ss, 'cancel') !== false ? 'cancelada' : (strpos($ss, 'finaliz') !== false || strpos($ss, 'conclu') !== false ? 'concluida' : 'pendente');
+    $resp = imp_txt($l, 'responsavel', 120);
+    $respId = $resp ? imp_usuario_id($db, $resp) : null;
+    $descGuardada = $desc.($resp && !$respId ? "\n\nResponsável no Qualyteam: ".$resp : '');
+    $ev = imp_txt_longo($l, 'evidencia');
+    /* Repetida: mesma NC, texto (como foi guardado), prazo, responsável e evidência.
+       No Qualyteam a mesma ação aparece uma vez por responsável, cada um com a sua evidência. */
+    $sql = "SELECT id FROM sgi_acoes WHERE ocorrencia_id=? AND descricao IN (?, ?)"; $par = array((int)$o['id'], $desc, $descGuardada);
+    if($respId){ $sql .= " AND responsavel_id=?"; $par[] = (int)$respId; } else $sql .= " AND responsavel_id IS NULL";
+    if($ev){ $sql .= " AND evidencia=?"; $par[] = $ev; } else $sql .= " AND (evidencia IS NULL OR evidencia='')";
+    if($prazo){ $sql .= " AND prazo=?"; $par[] = $prazo; } else $sql .= " AND prazo IS NULL";
+    if($db->valor($sql, $par)) return 'ignorados';
+    $fim = imp_data($l['concluida_em'] ?? null); if($fim === false) $fim = null;
+    $cri = imp_data($l['criado_em'] ?? null); if($cri === false) $cri = null;
+    $db->inserir('sgi_acoes', array('ocorrencia_id'=>(int)$o['id'], 'tipo'=>$tipoA,
+      'descricao'=>$descGuardada,
+      'responsavel_id'=>$respId, 'prazo'=>$prazo, 'status'=>$stA, 'evidencia'=>$ev,
+      'concluida_em'=>$stA === 'pendente' ? null : (($fim ?: ($prazo ?: substr($agora, 0, 10))).' 00:00:00'),
+      'criado_por'=>$me['id'], 'criado_em'=>$cri ? $cri.' 00:00:00' : $agora));
+    $causa = imp_txt_longo($l, 'causa_raiz');
+    if($causa && !trim((string)$o['causa_raiz'])) $db->atualizar('sgi_ocorrencias', array('causa_raiz'=>$causa), $o['id']);
+    return 'criados';
+  }
+
   /* ocorrências */
   $tit = imp_txt($l, 'titulo', 200);
   $desc = imp_txt_longo($l, 'descricao');
@@ -1801,10 +1877,25 @@ function sgi_importar_linha(SgiDb $db, $me, $tipo, $emp, $l){
   $tipoOc = imp_tipo_oc($l['tipo'] ?? '');
   $status = imp_status_oc($l['status'] ?? '');
   $resp = imp_txt($l, 'responsavel', 120);
-  $c = array('titulo'=>$tit, 'descricao'=>trim(($desc ?: '').($resp ? "\n\nResponsável no Qualyteam: ".$resp : '')) ?: null,
+  $respId = $resp ? imp_usuario_id($db, $resp) : null;
+  $c = array('titulo'=>$tit, 'descricao'=>trim(($desc ?: '').($resp && !$respId ? "\n\nResponsável no Qualyteam: ".$resp : '')) ?: null,
              'origem'=>imp_txt($l, 'origem', 60), 'processo'=>imp_txt($l, 'processo', 80), 'local'=>imp_txt($l, 'local', 120),
              'data_fato'=>$fato, 'prazo'=>$prazo, 'gravidade'=>imp_gravidade($l['gravidade'] ?? ''),
              'acao_imediata'=>imp_txt_longo($l, 'acao_imediata'), 'causa_raiz'=>imp_txt_longo($l, 'causa_raiz'));
+  if($respId) $c['responsavel_id'] = $respId;
+  /* Campos que só o pacote do Qualyteam traz (cadastro da RNC no formato deles). */
+  $cl = imp_sem_acento($l['classificacao'] ?? '');
+  if($cl !== ''){
+    $c['classificacao'] = strpos($cl, 'potenc') !== false ? 'potencial' : (strpos($cl, 'melhori') !== false ? 'melhoria'
+      : (strpos($cl, 'planej') !== false ? 'planejamento' : 'real'));
+  }
+  $ef = imp_sem_acento($l['eficacia'] ?? '');
+  if($ef !== '') $c['eficacia'] = strpos($ef, 'ineficaz') !== false ? 'ineficaz' : (strpos($ef, 'eficaz') !== false ? 'eficaz' : null);
+  foreach(array('requisito'=>200, 'indicador_ccq'=>120) as $k => $max){ $v = imp_txt($l, $k, $max); if($v !== null && $v !== '-') $c[$k] = $v; }
+  $nr = imp_sem_acento($l['norma'] ?? '');
+  if(preg_match('/(9001|14001|45001|39001)/', $nr, $m)) $c['norma'] = $m[1];
+  $fim = imp_data($l['encerrada_em'] ?? null); if($fim === false) $fim = null;
+  if(!empty($l['tipo_sgi']) && in_array($l['tipo_sgi'], array('nc','reclamacao','melhoria'), true)) $tipoOc = $l['tipo_sgi'];
   if($orig){
     $ano = $fato ? (int)substr($fato, 0, 4) : (int)date('Y');
     /* Mantém o número que a equipe já conhece. seq=0 tira o registro da
@@ -1815,7 +1906,8 @@ function sgi_importar_linha(SgiDb $db, $me, $tipo, $emp, $l){
     list($id, ) = sgi_oc_criar($db, $me, $emp, $tipoOc, $c);
     if($status !== 'aberta') $db->atualizar('sgi_ocorrencias', array('status'=>$status), $id);
   }
-  if($status === 'encerrada') $db->atualizar('sgi_ocorrencias', array('encerrada_em'=>$agora), $id);
+  if($status === 'encerrada' || $status === 'cancelada')
+    $db->atualizar('sgi_ocorrencias', array('encerrada_em'=>$fim ? $fim.' 00:00:00' : $agora), $id);
   sgi_hist($db, 'ocorrencia', $id, $me, 'Importada da planilha do Qualyteam'.($orig ? ' (número '.$orig.')' : '').'.');
   return 'criados';
 }
@@ -2548,7 +2640,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     }
     unset($v);
     $ciencias = array();
-    if(sgi_nivel($me['papel']) >= 2 && $d['versao_vigente']){
+    if(sgi_nivel($me['papel']) >= 2 && $d['versao_vigente'] !== null){
       foreach($db->q("SELECT usuario_id, em FROM sgi_doc_ciencias WHERE documento_id=? AND versao=? ORDER BY em",
                      array((int)$d['id'], (int)$d['versao_vigente'])) as $c)
         $ciencias[] = array('nome'=>$n[(int)$c['usuario_id']] ?? '?', 'em'=>$c['em']);
@@ -2814,13 +2906,13 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
   case 'importar': {
     sgi_exige($me, 'gestor');
     $tipo = (string)($b['tipo'] ?? '');
-    if(!in_array($tipo, array('documentos','indicadores','valores','ocorrencias'), true)) sgi_erro('Tipo de importação inválido.');
+    if(!in_array($tipo, array('documentos','indicadores','valores','ocorrencias','acoes'), true)) sgi_erro('Tipo de importação inválido.');
     $linhas = $b['linhas'] ?? array();
     if(!is_array($linhas) || !$linhas) sgi_erro('Nenhuma linha para importar.');
     if(count($linhas) > 500) sgi_erro('Mande no máximo 500 linhas por vez.');
     $emp = (int)($b['empresa_id'] ?? 0);
     if($emp) sgi_empresa_ok($me, $emp);
-    elseif($tipo !== 'documentos') sgi_erro('Escolha a empresa.');
+    elseif($tipo !== 'documentos' && $tipo !== 'acoes') sgi_erro('Escolha a empresa.');
     $simular = !empty($b['simular']);
     $base = (int)($b['inicio'] ?? 0);
 
@@ -2841,6 +2933,43 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     if($simular) $db->desfaz(); else $db->fim();
     $r['erros'] = array_slice($r['erros'], 0, 50);
     return $r;
+  }
+
+  /* Arquivo de um documento vindo do pacote do Qualyteam: entra como revisão
+     já aprovada (vigente=1) ou como revisão antiga (substituída), sem passar
+     pelo fluxo de elaboração, consenso e aprovação, que lá já aconteceu.
+     A mesma revisão do mesmo documento não entra duas vezes. */
+  case 'importar_arquivo': {
+    sgi_exige($me, 'gestor');
+    $cod = strtoupper(trim((string)($b['codigo'] ?? '')));
+    $d = $cod !== '' ? $db->linha("SELECT * FROM sgi_documentos WHERE codigo=?", array($cod)) : null;
+    if(!$d) sgi_erro('Documento '.$cod.' não está no SGI. Importe o cadastro antes.');
+    $rv = trim((string)($b['revisao'] ?? ''));
+    if(!preg_match('/^\d{1,4}$/', $rv)) sgi_erro('Revisão inválida em '.$cod.'.');
+    $rv = (int)$rv;
+    if($db->valor("SELECT id FROM sgi_doc_versoes WHERE documento_id=? AND versao=?", array((int)$d['id'], $rv)))
+      return array('res'=>'ignorado');
+    $vig = !empty($b['vigente']);
+    $f = sgi_guardar_arquivo($arquivos['arquivo'] ?? null, array('vsd','vsdx','msg','rar','7z','tif','tiff','bmp','xlsm','dot','dotx'), 100 * 1024 * 1024); /* arquivos antigos: até 100 MB */
+    $quando = imp_data($b['data'] ?? null);
+    $quando = $quando ? $quando.' 00:00:00' : sgi_agora();
+    $alt = mb_substr(trim((string)($b['alteracao'] ?? '')), 0, 2000, 'UTF-8') ?: 'Importado do Qualyteam.';
+    $db->inicio();
+    try {
+      if($vig) $db->q("UPDATE sgi_doc_versoes SET status='substituida' WHERE documento_id=? AND status='aprovada'", array((int)$d['id']));
+      $db->inserir('sgi_doc_versoes', $f + array('documento_id'=>(int)$d['id'], 'versao'=>$rv, 'alteracao'=>$alt,
+        'status'=>$vig ? 'aprovada' : 'substituida', 'enviado_por'=>$me['id'], 'enviado_em'=>$quando,
+        'decidido_por'=>$me['id'], 'decidido_em'=>$quando));
+      if($vig) $db->atualizar('sgi_documentos', array('status'=>'vigente', 'versao_vigente'=>$rv, 'etapa'=>null, 'etapa_prazo'=>null,
+        'atualizado_em'=>sgi_agora()), $d['id']);
+      sgi_hist($db, 'documento', $d['id'], $me, 'Arquivo da rev. '.$rv.' importado do Qualyteam ('.$f['nome_original'].').');
+      $db->fim();
+    } catch(Throwable $e){
+      $db->desfaz();
+      @unlink(sgi_pasta().'/'.$f['arquivo']);
+      throw $e;
+    }
+    return array('res'=>'criado');
   }
 
   case 'ind_lista': {
