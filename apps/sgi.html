@@ -167,6 +167,30 @@ td b{font-weight:500}
 .fase-l .bar{height:8px;background:var(--sup2);border-radius:4px;overflow:hidden}
 .fase-l .bar i{display:block;height:100%;background:var(--azul);border-radius:4px}
 .fase-l .q{text-align:right;font:500 13px var(--mono)}
+/* Indicadores das NCs */
+.ncp-filtros{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:16px}
+.ncp-filtros .chips{display:flex;flex-wrap:wrap;gap:6px}
+.ncp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px;align-items:start}
+.ncp-larga{grid-column:1/-1}
+@media(max-width:900px){.ncp{grid-template-columns:minmax(0,1fr)}}
+.ncp-barras{display:grid;gap:10px;margin-top:14px}
+.ncp-barras .fase-l{grid-template-columns:minmax(90px,170px) 1fr 32px}
+.ncp-barras .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ncp-barras .fase-l.top .bar i{background:var(--ok)}
+.ncp-barras .fase-l.top .nm{color:var(--txt);font-weight:500}
+.ncp-ruim .bar i{background:var(--ruim)}
+.ncp-leg{margin-left:auto;display:flex;gap:6px;align-items:center;font-size:12.5px;color:var(--txt2)}
+.ncp-leg i{width:10px;height:10px;border-radius:3px;display:inline-block;margin-left:8px}
+.ncp-leg i.a,.ncp-col i.a{background:var(--azul)}.ncp-leg i.e,.ncp-col i.e{background:var(--ouro-cl)}
+html[data-tema="escuro"] .ncp-leg i.a,html[data-tema="escuro"] .ncp-col i.a{background:var(--info)}
+.ncp-col{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:6px;height:200px;margin-top:22px;align-items:end}
+.ncp-col .m{display:flex;flex-direction:column;height:100%;min-width:0}
+.ncp-col .b{flex:1;display:flex;gap:3px;align-items:flex-end;justify-content:center;border-bottom:1px solid var(--borda2)}
+.ncp-col i{position:relative;width:min(16px,40%);border-radius:4px 4px 0 0;min-height:0;transition:height .5s var(--ease)}
+.ncp-col i span{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);font:500 11px var(--mono);color:var(--txt2);padding-bottom:2px;font-style:normal}
+.ncp-col small{text-align:center;font-size:11.5px;color:var(--txt3);margin-top:6px;white-space:nowrap}
+.ncp .vg-cab{flex-wrap:wrap}
+@media(max-width:600px){.ncp-col{gap:3px}.ncp-col i span{font-size:10px}.ncp-col small{font-size:10.5px}.ncp-col .m:nth-child(even) small{visibility:hidden}.ncp-leg{margin-left:0;width:100%}}
 /* Visão geral: a lista do que está com a pessoa manda na tela; ao lado,
    um quadro de situação em linhas (número só pesa quando há atraso);
    embaixo, uma barra única com as NCs por fase. */
@@ -444,6 +468,55 @@ html[data-tema="escuro"] .t-contencao{--tc:#f59e0b}html[data-tema="escuro"] .t-c
 .raiz-ok b{color:var(--ok);font-weight:600}
 .raiz-ok a{margin-left:auto;font-size:12.5px}
 .m6{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+/* Análise em 3 passos: 6M (espinha de peixe), 5 porquês e causa raiz. */
+.an-passo{display:flex;gap:10px;align-items:flex-start;margin:14px 0 8px}
+.an-passo>b{flex:none;width:22px;height:22px;border-radius:50%;background:var(--azul);color:#fff;font-size:12px;display:flex;align-items:center;justify-content:center;margin-top:1px}
+.an-passo strong{display:block;font-size:13.5px;font-weight:600}
+.an-passo span{display:block;font-size:12.5px;color:var(--txt2)}
+html[data-tema="escuro"] .an-passo>b{background:var(--info);color:#111}
+.espinha{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 150px;grid-template-rows:auto 30px auto;gap:0 10px;margin:4px 0 6px}
+.esp-cat{position:relative;padding:8px 10px 6px;border:1px solid var(--borda);border-radius:10px;background:var(--sup);transition:border-color .15s var(--ease), box-shadow .15s var(--ease)}
+.esp-cat.cima{grid-row:1}.esp-cat.baixo{grid-row:3}
+.esp-cat::after{content:'';position:absolute;left:50%;width:2px;height:16px;background:var(--borda2)}
+.esp-cat.cima::after{top:100%}.esp-cat.baixo::after{bottom:100%}
+.esp-cat.cat-on{border-color:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb, var(--ok) 15%, transparent)}
+.esp-cat.cat-on::after{background:var(--ok)}
+.esp-n{display:block;font-size:12px;font-weight:600;color:var(--azul);margin-bottom:4px}
+html[data-tema="escuro"] .esp-n{color:var(--info)}
+.esp-cat textarea{min-height:44px;font-size:13px;padding:6px 8px;resize:vertical}
+.esp-ir{margin-top:4px;padding:2px 0;border:0;background:none;color:var(--azul);font:inherit;font-size:12px;cursor:pointer}
+.esp-ir:hover{text-decoration:underline}
+html[data-tema="escuro"] .esp-ir{color:var(--info)}
+.esp-linha{grid-row:2;grid-column:1/4;align-self:center;height:3px;background:var(--azul);border-radius:2px;position:relative;margin-right:8px}
+.esp-linha::after{content:'';position:absolute;right:-10px;top:-5px;border-left:11px solid var(--azul);border-top:6.5px solid transparent;border-bottom:6.5px solid transparent}
+.esp-cab{grid-column:4;grid-row:1/4;align-self:center;padding:12px 14px;border-radius:10px;background:var(--azul);color:#fff;font-size:13.5px;font-weight:500;line-height:1.35}
+.esp-cab small{display:block;font-size:11px;font-weight:400;opacity:.75;margin-bottom:2px}
+html[data-tema="escuro"] .esp-linha{background:var(--info)} html[data-tema="escuro"] .esp-linha::after{border-left-color:var(--info)}
+@media(max-width:760px){.espinha{grid-template-columns:1fr;grid-template-rows:none;gap:8px}.esp-cat.cima,.esp-cat.baixo{grid-row:auto}.esp-cat::after,.esp-linha{display:none}.esp-cab{grid-column:1;grid-row:1}}
+.cat-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.m6-lei{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px;margin-bottom:10px}
+.m6-lei div{padding:6px 10px;border:1px solid var(--borda);border-radius:8px;font-size:13px}
+.m6-lei div.on{border-color:var(--ok);background:var(--ok-bg)}
+.m6-lei b{display:block;font-size:11.5px;font-weight:600;color:var(--txt3)}
+/* Reincidência e tentativas anteriores. */
+.oc-reinc{margin:0 0 14px;padding:12px 14px;border-radius:10px;background:var(--alerta-bg);border:1px solid color-mix(in srgb, var(--alerta) 35%, transparent);font-size:13.5px}
+.oc-reinc-t{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;color:var(--alerta)}
+.oc-reinc-t svg{width:18px;height:18px}
+.oc-reinc-t span{color:var(--txt2);font-size:12.5px}
+.oc-reinc-it{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;margin-bottom:6px;border-radius:8px;background:var(--sup);border:1px solid var(--borda);text-decoration:none;color:var(--txt)}
+.oc-reinc-it:hover{border-color:var(--alerta)}
+.oc-reinc-tx b{display:block;font-weight:500}
+.oc-reinc-tx small{display:block;color:var(--txt3);font-size:12px}
+.tent-ant summary{cursor:pointer;list-style:none}
+.tent-ant summary::-webkit-details-marker{display:none}
+.tent-ant summary h3::before{content:'▸ ';color:var(--txt3)}
+.tent-ant[open] summary h3::before{content:'▾ '}
+.tent-ant summary h3 small{color:var(--ruim)}
+.tent-ef{display:flex;gap:10px;margin:0 0 12px;padding:10px 12px;border-radius:8px;background:var(--ruim-bg);font-size:13.5px}
+.tent-ef svg{width:18px;height:18px;color:var(--ruim);flex:none;margin-top:1px}
+.tent-ef b{color:var(--ruim)}
+.tent-ef small{display:block;color:var(--txt3);margin-top:2px}
+.tent-plano .acao-it{opacity:.85}
 @media(max-width:600px){.m6{grid-template-columns:1fr}.def{grid-template-columns:1fr}.def dt{margin-top:8px}}
 
 /* Modal */
@@ -1386,7 +1459,9 @@ var ICONES = {
   clip:'<path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.3 3.3 0 0 1 4.7 4.7L10.2 17a1.7 1.7 0 0 1-2.4-2.4l7.7-7.7"/>',
   lock:'<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   building:'<path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 9h2a2 2 0 0 1 2 2v10M3 21h18M8 7h4M8 11h4M8 15h4"/>',
-  pencil:'<path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'
+  pencil:'<path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+  alert:'<path d="M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
+  repete:'<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>'
 };
 function IC(n){ return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">'+(ICONES[n] || '')+'</svg>'; }
 function dt(s){ if(!s) return ''; var p = String(s).slice(0,10).split('-'); return p.length === 3 ? p[2]+'/'+p[1]+'/'+p[0] : s; }
@@ -1551,6 +1626,7 @@ var ABAS = [
   {k:'painel', t:'Painel', st:'', ic:'<path d="M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z"/>'},
   {k:'processos', t:'Mapa de processos', st:'Processos de gestão, principais e de apoio', ic:'<rect x="3" y="4" width="6" height="5" rx="1"/><rect x="15" y="4" width="6" height="5" rx="1"/><rect x="9" y="15" width="6" height="5" rx="1"/><path d="M9 6.5h6M6 9v3h12V9M12 12v3"/>'},
   {k:'novidades', t:'Novidades do sistema', st:'O que mudou no SGI, módulo por módulo', ic:'<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>'},
+  {k:'nc_painel', t:'Indicadores das NCs', st:'Abertas, encerradas, eficácia, reincidência e onde estão as causas', solo:true, ic:'<path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-6"/>'},
   {k:'nc_inicio', t:'Minhas pendências', st:'O que depende de você em não conformidades', solo:true, ic:'<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>'},
   {k:'doc_inicio', t:'Minhas pendências', st:'Documentos para elaborar, avaliar, aprovar ou ler', solo:true, ic:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>'},
   {k:'ocorrencias', t:'Ocorrências', st:'Não conformidades e melhorias', ic:'<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>'},
@@ -1608,7 +1684,7 @@ function irPara(aba){
 function desenharAba(aba){
   if(/^reg_/.test(aba)){ telaReg(aba.slice(4)); return; }
   if(/^(aud|cal|risco|oport|forn)_inicio$/.test(aba)){ telaPendencias(aba.split('_')[0]); return; }
-  ({painel:telaPainel, nc_inicio:function(){ telaPendencias('nc'); }, doc_inicio:function(){ telaPendencias('doc'); }, ocorrencias:telaOcorrencias, acoes:telaAcoes, documentos:telaDocumentos,
+  ({painel:telaPainel, nc_painel:telaNcPainel, nc_inicio:function(){ telaPendencias('nc'); }, doc_inicio:function(){ telaPendencias('doc'); }, ocorrencias:telaOcorrencias, acoes:telaAcoes, documentos:telaDocumentos,
     indicadores:telaIndicadores, config:telaConfig, processos:telaProcessos, agenda:telaAgenda, novidades:telaNovidades})[aba]();
 }
 function recarregar(){ irPara(S.aba); }
@@ -1658,7 +1734,7 @@ function contarNumeros(raiz){
 /* ── Módulos (modo separado): cada um com o seu menu ── */
 var MODULOS = [
   {k:'geral', t:'Visão geral', abas:[['painel','Início'],['processos','Mapa de processos'],['novidades','Novidades']]},
-  {k:'nc', t:'Não conformidades', perm:'nc._modulo', abas:[['nc_inicio','Início'],['ocorrencias','Consultas'],['acoes','Plano de ação']]},
+  {k:'nc', t:'Não conformidades', perm:'nc._modulo', abas:[['nc_inicio','Início'],['ocorrencias','Consultas'],['acoes','Plano de ação'],['nc_painel','Indicadores']]},
   {k:'doc', t:'Documentos', perm:'doc._modulo', abas:[['doc_inicio','Início'],['documentos','Consultas']]},
   {k:'ind', t:'Indicadores', perm:'ind._modulo', abas:[['indicadores','Indicadores']]},
   {k:'aud', t:'Auditorias', perm:'aud._modulo', abas:[['aud_inicio','Início'],['reg_aud','Consultas']]},
@@ -2478,6 +2554,72 @@ function rncDeIndicador(x){
     descricao:'Indicador "'+x.n+'" ficou em '+x.v+(x.u ? ' '+x.u : '')+' em '+mesNome(x.c)+', contra a meta de '+x.m+(x.u ? ' '+x.u : '')+'.', gravidade:'media' });
 }
 
+/* ═════════ INDICADORES DAS NÃO CONFORMIDADES ═════════ */
+function telaNcPainel(){
+  var c = $('conteudo'); c.classList.add('carregando');
+  S.ncp = S.ncp || {meses:12, tipo:'nc'};
+  api('oc_indicadores', {empresa:S.empresa, meses:S.ncp.meses, tipo:S.ncp.tipo}).then(function(p){
+    c.classList.remove('carregando');
+    var nc = p.tipo === 'nc';
+    var filtros = '<div class="ncp-filtros"><div class="chips">'+[3, 6, 12, 24].map(function(m){
+        return '<button type="button" class="chip'+(m === p.meses ? ' on' : '')+'" data-m="'+m+'">'+(m === 24 ? '2 anos' : m+' meses')+'</button>'; }).join('')+'</div>'+
+      '<div class="chips">'+Object.keys(S.L.tipos_ocorrencia).map(function(t){
+        return '<button type="button" class="chip'+(t === p.tipo ? ' on' : '')+'" data-t="'+t+'">'+esc(S.L.tipos_ocorrencia[t])+'</button>'; }).join('')+'</div>'+
+      '<span class="mudo peq">'+(S.empresa ? esc(empNome(S.empresa)) : 'Todas as empresas')+' · desde '+mesNome(p.desde.slice(0, 7))+'</span></div>';
+    var totEf = p.eficacia.eficaz + p.eficacia.ineficaz, pctEf = totEf ? Math.round(100 * p.eficacia.eficaz / totEf) : null;
+    var kpis = '<div class="kpis">'+
+      kpi(p.abertas, 'Em andamento', 'agora, em todas as fases', '', "irOc('"+p.tipo+"')")+
+      kpi(p.vencidas, 'Com prazo vencido', 'aberta, em análise ou em ação', p.vencidas ? 'ruim' : 'ok', "irOc('"+p.tipo+"')")+
+      kpi(p.novas, 'Abertas no período', p.encerradas+' encerradas no mesmo período', '', '')+
+      kpi(p.tempo_medio === null ? '—' : p.tempo_medio+(p.tempo_medio === 1 ? ' dia' : ' dias'), 'Tempo médio até encerrar', 'das encerradas no período', '', '')+
+      (nc ? kpi(pctEf === null ? '—' : pctEf+'%', 'Eficácia das ações', totEf ? p.eficacia.eficaz+' eficazes de '+totEf+' verificações' : 'nenhuma verificação no período', pctEf !== null && pctEf < 80 ? 'alerta' : (pctEf !== null ? 'ok' : ''), '') : '')+
+      kpi(p.n_reincidencias, 'Reincidências', 'parecidas com outra de até 12 meses antes', p.n_reincidencias ? 'alerta' : 'ok', "document.getElementById('ncpReinc')&&document.getElementById('ncpReinc').scrollIntoView({behavior:'smooth'})")+
+      '</div>';
+
+    /* Abertas × encerradas por mês: duas colunas por mês, na mesma escala. */
+    var maxM = 1; p.por_mes.forEach(function(m){ maxM = Math.max(maxM, m.novas, m.encerradas); });
+    var mesCurto = function(k){ var x = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'][+k.slice(5) - 1]; return k.slice(5) === '01' ? x+'/'+k.slice(2, 4) : x; };
+    var colunas = '<section class="vg-sec"><div class="vg-cab"><h2>Abertas × encerradas por mês</h2>'+
+      '<span class="ncp-leg"><i class="a"></i>Abertas <i class="e"></i>Encerradas</span></div>'+
+      '<div class="ncp-col" style="--n:'+p.por_mes.length+'">'+p.por_mes.map(function(m){
+        return '<div class="m" title="'+esc(mesNome(m.mes))+': '+m.novas+' abertas, '+m.encerradas+' encerradas"><div class="b">'+
+          '<i class="a" style="height:'+(100 * m.novas / maxM)+'%">'+(m.novas ? '<span>'+m.novas+'</span>' : '')+'</i>'+
+          '<i class="e" style="height:'+(100 * m.encerradas / maxM)+'%">'+(m.encerradas ? '<span>'+m.encerradas+'</span>' : '')+'</i></div><small>'+mesCurto(m.mes)+'</small></div>';
+      }).join('')+'</div></section>';
+
+    var barras = function(tit, lista, sub, cls){
+      var mx = 1; lista.forEach(function(x){ mx = Math.max(mx, x.n); });
+      var tem = lista.some(function(x){ return x.n; });
+      return '<section class="vg-sec '+(cls || '')+'"><div class="vg-cab"><h2>'+tit+'</h2>'+(sub ? '<span class="q">'+sub+'</span>' : '')+'</div>'+
+        (tem ? '<div class="ncp-barras">'+lista.map(function(x){
+          return '<div class="fase-l'+(x.top ? ' top' : '')+'"><span class="nm" title="'+esc(x.nome)+'">'+esc(x.nome)+'</span><span class="bar"><i style="width:'+(100 * x.n / mx)+'%"></i></span><span class="q">'+x.n+'</span></div>';
+        }).join('')+'</div>' : '<div class="vg-vazio">Nada no período.</div>')+'</section>';
+    };
+    var fases = ['aberta','analise','acao','verificacao'].map(function(f){ return {nome:S.L.status[f], n:p.por_fase[f] || 0}; });
+    var grav = ['alta','media','baixa'].map(function(g){ return {nome:(S.L.gravidades || {})[g] || g, n:p.por_gravidade[g] || 0}; });
+    var m6 = p.por_6m.slice(), m6max = Math.max.apply(null, m6.map(function(x){ return x.n; }).concat(0));
+    m6.forEach(function(x){ x.top = m6max && x.n === m6max; });
+    var pessoas = p.acoes_vencidas_pessoa;
+
+    var reinc = '<section class="vg-sec" id="ncpReinc"><div class="vg-cab"><h2>Reincidências no período</h2><span class="q">'+p.n_reincidencias+'</span></div>'+
+      (p.reincidencias.length ? p.reincidencias.map(function(x){
+        return '<div class="pend" onclick="abrirOc('+x.id+')"><span class="pi">'+IC('repete')+'</span><div><div class="pt">'+esc(x.numero)+' · '+esc(x.titulo)+'</div>'+
+          '<div class="mudo peq">Parecida com a '+esc(x.antes)+' · '+esc(S.L.status[x.status] || x.status)+'</div></div></div>';
+      }).join('') : '<div class="vg-vazio">Nenhum problema repetido no período.</div>')+'</section>';
+
+    c.innerHTML = filtros+kpis+'<div class="ncp">'+
+      '<div class="ncp-larga">'+colunas+'</div>'+
+      barras('Em andamento por fase', fases, p.abertas+' em andamento')+
+      (nc ? barras('Onde estão as causas (6M)', m6, 'causa raiz das abertas no período') : barras('Por gravidade', grav, 'abertas no período'))+
+      barras('Por processo', p.por_processo, 'abertas no período')+
+      barras('Por origem', p.por_origem, 'abertas no período')+
+      (pessoas.length ? barras('Ações vencidas por pessoa', pessoas, 'responsável pela ação', 'ncp-ruim') : barras('Ações vencidas por pessoa', [], ''))+
+      reinc+'</div>';
+    Array.prototype.forEach.call(c.querySelectorAll('[data-m]'), function(b){ b.onclick = function(){ S.ncp.meses = +b.getAttribute('data-m'); telaNcPainel(); }; });
+    Array.prototype.forEach.call(c.querySelectorAll('[data-t]'), function(b){ b.onclick = function(){ S.ncp.tipo = b.getAttribute('data-t'); telaNcPainel(); }; });
+  }).catch(function(e){ c.classList.remove('carregando'); c.innerHTML = '<div class="erro-caixa">'+esc(e.message)+'</div>'; });
+}
+
 /* ═════════ OCORRÊNCIAS ═════════ */
 function telaOcorrencias(){
   var f = S.filtros.oc, c = $('conteudo');
@@ -2671,14 +2813,19 @@ function desenharOc(r){
     encerrada:o.eficacia ? ['eficacia'] : ['registro'], cancelada:['registro']}[o.status] || ['registro'];
   if(!nc && o.status === 'acao' && !rec && o.causa_raiz) foco = ['analise', 'plano'];
   var mais = function(k){ return foco.indexOf(k) < 0 ? ' oc-mais' : ''; };
-  var pend = r.acoes.filter(function(a){ return a.status === 'pendente'; }).length;
+  /* Tentativa atual: depois de uma verificação ineficaz, o plano novo
+     começa vazio e o das tentativas anteriores fica só para consulta. */
+  var ciclo = +o.ciclo || 1, antes = o.ciclos_ant || [];
+  var acoesAt = r.acoes.filter(function(a){ return (+a.ciclo || 1) === ciclo; });
+  var pend = acoesAt.filter(function(a){ return a.status === 'pendente'; }).length;
   var agora = {
     aberta: nc ? ['Ocorrência registrada', 'Confira os dados abaixo. O próximo passo é iniciar a análise de causa.']
                : ['Ocorrência registrada', 'Confira os dados abaixo e inicie o tratamento.'],
-    analise: ['Análise de causa', 'Descubra por que o problema aconteceu (5 porquês ou 6M) e registre a causa raiz. Depois, aprove a causa e monte o plano.'],
+    analise: ciclo > 1 ? ['Nova análise de causa ('+ciclo+'ª tentativa)', 'A verificação de eficácia deu INEFICAZ: a causa encontrada antes não resolveu o problema. Revise a análise, marque a causa raiz e monte um novo plano. O que foi feito antes está logo abaixo, em "Tentativa anterior".']
+      : ['Análise de causa', 'Descubra por que o problema aconteceu (6M e 5 porquês) e registre a causa raiz. Depois, aprove a causa e monte o plano.'],
     acao: [rec ? 'Tratamento' : 'Plano de ação', pend ? (nc ? 'Falta evidência em '+pend+' ação(ões). Cada responsável escreve o que foi feito (e anexa, se tiver) e conclui a sua. Quando todas tiverem evidência, aparece o botão para enviar à verificação de eficácia.'
                                                       : pend+' ação(ões) pendente(s). Quando todas forem concluídas, encerre.')
-               : (r.acoes.length ? 'Todas as ações foram concluídas. '+(nc ? 'Envie para a verificação de eficácia.' : 'Pode encerrar.') : 'Cadastre as ações que vão eliminar a causa.')],
+               : (acoesAt.length ? 'Todas as ações foram concluídas. '+(nc ? 'Envie para a verificação de eficácia.' : 'Pode encerrar.') : (ciclo > 1 ? 'Cadastre as ações do novo plano: o plano anterior não foi eficaz.' : 'Cadastre as ações que vão eliminar a causa.'))],
     verificacao: ['Verificação de eficácia'+(o.eficacia_prazo ? ' em '+dt(o.eficacia_prazo) : ''),
       (o.eficacia_prazo ? (vencido(o.eficacia_prazo) ? 'A data da verificação já passou. ' : (o.eficacia_prazo > S.hoje ? 'Até lá, acompanhe se o problema volta. ' : 'A verificação é hoje. ')) : 'Ainda sem data marcada para a verificação. ')+
       'As ações foram concluídas (veja abaixo o que foi feito). Confira se o problema deixou de acontecer e registre em "Verificar eficácia".'],
@@ -2697,7 +2844,7 @@ function desenharOc(r){
     if((p === 'cancelada' || fechada) && !gestor) return;
     if(nc && p === 'encerrada' && !gestor) return;
     /* Só vai para a verificação quando todas as ações têm evidência. */
-    if(nc && p === 'verificacao' && (pend || !r.acoes.some(function(a){ return a.status === 'concluida'; }))) return;
+    if(nc && p === 'verificacao' && (pend || !acoesAt.some(function(a){ return a.status === 'concluida'; }))) return;
     var rot = {analise:'Iniciar análise de causa', acao:(nc ? (o.status === 'verificacao' ? 'Voltar ao plano' : (o.status === 'analise' ? 'Aprovar causa e montar plano' : 'Voltar ao plano')) : (o.status === 'aberta' ? 'Iniciar tratamento' : 'Reabrir tratamento')),
       verificacao:'Enviar para verificação de eficácia', encerrada:(nc ? 'Verificar eficácia' : 'Encerrar'), cancelada:'Cancelar', aberta:(fechada ? 'Reabrir' : 'Voltar para aberta')}[p];
     if(nc && p === 'analise' && o.status !== 'aberta') rot = fechada ? 'Reabrir (nova análise)' : 'Voltar para análise';
@@ -2714,6 +2861,18 @@ function desenharOc(r){
   h += '<div class="botoes" style="margin-bottom:16px">'+bt+'</div>';
   if(agora) h += '<div class="oc-agora'+(btPri ? ' tem-cta' : '')+'"><div class="oc-agora-t">'+IC('flag')+'<b>Agora: '+esc(agora[0])+'</b></div>'+
     '<div class="oc-agora-d">'+esc(agora[1])+'</div>'+(btPri ? '<div class="oc-cta">'+btPri+'</div>' : '')+'</div>';
+  /* Reincidência: o mesmo problema já apareceu na empresa nos últimos 12 meses. */
+  var reinc = r.reincidencias || [];
+  if(nc && reinc.length)
+    h += '<div class="oc-reinc'+(['aberta','analise','acao'].indexOf(o.status) < 0 ? ' oc-mais' : '')+'"><div class="oc-reinc-t">'+IC('alert')+'<b>Possível reincidência</b>'+
+      '<span>'+(reinc.length > 1 ? reinc.length+' casos parecidos' : '1 caso parecido')+' nos 12 meses antes desta</span></div>'+
+      reinc.map(function(x){
+        return '<a href="#" class="oc-reinc-it" onclick="abrirOc('+(+x.id)+');return false"><span class="placa">'+esc(x.numero)+'</span>'+
+          '<span class="oc-reinc-tx"><b>'+esc(x.titulo)+'</b><small>'+esc(S.L.status[x.status] || x.status)+' · aberta em '+dt(String(x.criado_em).slice(0, 10))+
+          (x.eficacia ? ' · '+(x.eficacia === 'eficaz' ? 'eficaz' : 'ineficaz') : '')+'</small>'+
+          (x.causa_raiz ? '<small>Causa raiz: '+esc(x.causa_raiz)+'</small>' : '')+'</span></a>';
+      }).join('')+
+      '<div class="mudo peq">Vale olhar a causa e o plano dessas antes de analisar: se a ação não segurou, o problema volta.</div></div>';
   if(foco.indexOf('registro') < 0)
     h += '<div class="oc-sobre oc-so-foco"><div class="mudo">Sobre esta ocorrência</div>'+esc(o.descricao || o.titulo)+
       '<div class="mudo" style="margin-top:4px">'+[o.responsavel ? 'Responsável: '+esc(o.responsavel) : '', o.prazo ? 'Prazo para tratar: '+dt(o.prazo)+(vencido(o.prazo) && ['aberta','analise','acao'].indexOf(o.status) >= 0 ? ' (vencido)' : '') : '',
@@ -2741,7 +2900,7 @@ function desenharOc(r){
     var edita = membro && ['aberta','analise'].indexOf(o.status) >= 0;
     h += '<div class="cartao'+mais('analise')+'"><h3>Análise de causa</h3>';
     if(edita){
-      h += '<label class="campo"><span>Método</span><select id="anMet">'+opcoes(paresObj(S.L.metodos_causa), met)+'</select></label><div id="anCampos"></div>'+
+      h += '<label class="campo an-met"><span>Método</span><select id="anMet">'+opcoes(paresObj(S.L.metodos_causa), met)+'</select></label><div id="anCampos"></div>'+
         '<div class="campo"><span>Causa raiz</span><div id="anRaizOpc"></div><textarea id="anRaiz" placeholder="A causa que, eliminada, impede o problema de voltar">'+esc(o.causa_raiz)+'</textarea></div>'+
         '<button class="btn pri sm" id="btSalvarAn">Salvar análise</button>';
     } else {
@@ -2750,10 +2909,24 @@ function desenharOc(r){
     h += '</div>';
   }
 
-  /* Plano de ação */
+  /* Tentativas anteriores (verificação ineficaz): análise, plano e o que foi visto. */
+  if(antes.length){
+    var vis = ['analise','acao'].indexOf(o.status) >= 0;
+    antes.slice().reverse().forEach(function(c){
+      var ac = r.acoes.filter(function(a){ return (+a.ciclo || 1) === +c.ciclo; });
+      h += '<details class="cartao tent-ant'+(vis ? '' : ' oc-mais')+'"'+(vis && +c.ciclo === ciclo - 1 ? ' open' : '')+'><summary><h3>Tentativa anterior <small>'+c.ciclo+'ª · ineficaz</small></h3></summary>'+
+        '<div class="tent-ef">'+IC('alert')+'<div><b>Verificação de eficácia: ineficaz</b><div>'+esc(c.eficacia_obs || '')+'</div>'+
+        '<small>'+esc(c.verificado_por_nome || '')+(c.verificado_em ? ' em '+dth(c.verificado_em) : '')+'</small></div></div>'+
+        '<dl class="def"><dt>Causa raiz</dt><dd>'+(esc(c.causa_raiz) || '<span class="mudo">Não registrada.</span>')+'</dd></dl>'+
+        metodoLeitura(c.causa_metodo || '5porques', c.causa_dados || {})+
+        '<div class="tent-plano"><div class="mudo peq" style="margin:12px 0 4px">Plano executado ('+ac.length+(ac.length === 1 ? ' ação' : ' ações')+')</div>'+(ac.length ? planoPorTipo(ac) : '')+'</div></details>';
+    });
+  }
+
+  /* Plano de ação (só o da tentativa atual) */
   var planoAberto = membro && ['encerrada','cancelada','verificacao'].indexOf(o.status) < 0;
-  h += '<div class="cartao'+mais('plano')+'"><h3>Plano de ação <small>'+r.acoes.length+' ação(ões)</small></h3>'+
-    (r.acoes.length ? planoPorTipo(r.acoes) : '<div class="mudo" style="margin-bottom:10px">Nenhuma ação ainda.</div>')+
+  h += '<div class="cartao'+mais('plano')+'"><h3>'+(ciclo > 1 ? 'Novo plano de ação' : 'Plano de ação')+' <small>'+acoesAt.length+' ação(ões)'+(ciclo > 1 ? ' · '+ciclo+'ª tentativa' : '')+'</small></h3>'+
+    (acoesAt.length ? planoPorTipo(acoesAt) : '<div class="mudo" style="margin-bottom:10px">'+(ciclo > 1 ? 'Nenhuma ação no novo plano ainda.' : 'Nenhuma ação ainda.')+'</div>')+
     (planoAberto ? '<button class="btn sm" id="btNovaAcao">+ Nova ação</button>' : '')+'</div>';
 
   /* Eficácia */
@@ -2788,7 +2961,7 @@ function desenharOc(r){
     executar(b, api('oc_gerar_nc', {id:o.id}), function(x){ avisar('Gerada '+x.numero+'.'); abrirOc(x.id); }); };
   if($('btSalvarResp')) $('btSalvarResp').onclick = function(){ executar(this, api('oc_analise', {id:o.id, resposta:val('anResp')}), function(){ avisar('Resposta salva.'); recarregarOc(); }); };
   if($('anMet')){
-    var desenhaMet = function(){ $('anCampos').innerHTML = metodoEdicao(val('anMet'), cd); ligarPorques(); };
+    var desenhaMet = function(){ $('anCampos').innerHTML = metodoEdicao(val('anMet'), cd, o.titulo); ligarPorques(); ligar6M(); };
     $('anMet').onchange = desenhaMet; desenhaMet();
     $('btSalvarAn').onclick = function(){
       executar(this, api('oc_analise', {id:o.id, causa_metodo:val('anMet'), causa_dados:lerMetodo(val('anMet')), causa_raiz:val('anRaiz')}),
@@ -2887,20 +3060,65 @@ function concluirComEvidencia(a, b){
 }
 
 var M6 = [['metodo','Método'],['maquina','Máquina'],['mao','Mão de obra'],['material','Material'],['meio','Meio ambiente'],['medicao','Medição']];
-function metodoEdicao(met, cd){
+/* Espinha de peixe (6M): três categorias em cima, três embaixo, a espinha
+   apontando para o problema. Cada causa anotada pode virar o 1º por quê. */
+function espinha6M(cd, titulo){
+  var cel = function(m, pos){
+    return '<div class="esp-cat '+pos+(cd.cat === m[0] ? ' cat-on' : '')+'" data-k="'+m[0]+'"><span class="esp-n">'+esc(m[1])+'</span>'+
+      '<textarea id="ik_'+m[0]+'" maxlength="500" rows="2" placeholder="Causas possíveis">'+esc(cd[m[0]])+'</textarea>'+
+      '<button type="button" class="esp-ir" data-k="'+m[0]+'" title="Investigar esta causa com os 5 porquês">Investigar &rarr;</button></div>';
+  };
+  return '<div class="espinha">'+M6.slice(0, 3).map(function(m){ return cel(m, 'cima'); }).join('')+
+    '<div class="esp-linha" aria-hidden="true"></div>'+
+    '<div class="esp-cab"><small>Problema</small>'+esc(titulo || 'O problema')+'</div>'+
+    M6.slice(3).map(function(m){ return cel(m, 'baixo'); }).join('')+'</div>';
+}
+function metodoEdicao(met, cd, titulo){
   if(met === '5porques'){
     var p = cd.porques || [];
     /* Mostra o 1º e os já preenchidos; o próximo abre no botão. */
     var ult = 0; for(var k = 0; k < 5; k++) if(p[k]) ult = k;
-    return '<div class="mudo peq" style="margin-bottom:8px">Comece pelo problema: por que ele aconteceu? Responda e, se a resposta ainda não for a causa que dá para eliminar, pergunte "por quê?" de novo (até 5 vezes).</div>'+
+    return '<div class="an-passo"><b>1</b><div><strong>Onde pode estar a causa? (6M)</strong><span>Anote as causas possíveis em cada categoria. Em "Investigar", a causa vira o 1º por quê.</span></div></div>'+
+      espinha6M(cd, titulo)+
+      '<input type="hidden" id="anCat" value="'+esc(cd.cat || '')+'">'+
+      '<div class="an-passo"><b>2</b><div><strong>5 porquês</strong><span>Responda e, se a resposta ainda não for a causa que dá para eliminar, pergunte "por quê?" de novo (até 5 vezes).</span></div></div>'+
       [0,1,2,3,4].map(function(i){ return '<div class="porque'+(i > ult ? ' esconde' : '')+'" id="pqL'+i+'"><b>'+(i+1)+'º por quê</b><input type="text" maxlength="500" id="pq'+i+'" value="'+esc(p[i])+'" placeholder="'+(i ? 'E por que isso aconteceu?' : 'Por que o problema aconteceu?')+'"><button type="button" class="pq-raiz" data-i="'+i+'" title="Usar esta resposta como causa raiz">É a causa raiz</button></div>'; }).join('')+
-      '<button type="button" class="btn sm pq-mais" id="pqMais">+ Perguntar de novo: por quê?</button>';
+      '<button type="button" class="btn sm pq-mais" id="pqMais">+ Perguntar de novo: por quê?</button>'+
+      '<div class="an-passo"><b>3</b><div><strong>Causa raiz</strong><span>Toque em "É a causa raiz" na resposta certa e marque em qual dos 6M ela está.</span></div></div>'+
+      '<div class="cat-chips" role="group" aria-label="Categoria da causa raiz (6M)">'+M6.map(function(m){
+        return '<button type="button" class="chip'+(cd.cat === m[0] ? ' on' : '')+'" data-cat="'+m[0]+'">'+esc(m[1])+'</button>'; }).join('')+'</div>';
   }
   if(met === 'ishikawa'){
     return '<div class="mudo peq" style="margin-bottom:8px">Liste as causas possíveis em cada categoria (6M).</div><div class="m6">'+
       M6.map(function(m){ return '<label class="campo"><span>'+m[1]+'</span><textarea style="min-height:52px" id="ik_'+m[0]+'" maxlength="500">'+esc(cd[m[0]])+'</textarea></label>'; }).join('')+'</div>';
   }
   return '';
+}
+/* 6M: escolher a categoria da causa raiz e levar uma causa para os porquês. */
+function ligar6M(){
+  if(!$('anCat')) return;
+  var marca = function(k){
+    $('anCat').value = k;
+    Array.prototype.forEach.call(document.querySelectorAll('.cat-chips .chip'), function(c){ c.classList.toggle('on', c.getAttribute('data-cat') === k); });
+    Array.prototype.forEach.call(document.querySelectorAll('.esp-cat'), function(c){ c.classList.toggle('cat-on', c.getAttribute('data-k') === k); });
+  };
+  Array.prototype.forEach.call(document.querySelectorAll('.cat-chips .chip'), function(c){
+    c.onclick = function(){ var k = c.getAttribute('data-cat'); marca($('anCat').value === k ? '' : k); };
+  });
+  var mostra = function(){
+    Array.prototype.forEach.call(document.querySelectorAll('.esp-ir'), function(b){ b.style.visibility = val('ik_'+b.getAttribute('data-k')) ? '' : 'hidden'; });
+  };
+  M6.forEach(function(m){ $('ik_'+m[0]).addEventListener('input', mostra); });
+  Array.prototype.forEach.call(document.querySelectorAll('.esp-ir'), function(b){
+    b.onclick = function(){
+      var k = b.getAttribute('data-k'), t = val('ik_'+k).split('\n')[0].trim(), pq = $('pq0');
+      if(!t || !pq) return;
+      if(pq.value && pq.value !== t && !confirm('Trocar o 1º por quê por "'+t+'"?')) return;
+      pq.value = t; pq.dispatchEvent(new Event('input')); marca(k);
+      pq.scrollIntoView({block:'center', behavior:'smooth'}); pq.focus();
+    };
+  });
+  mostra();
 }
 /* 5 porquês: abre um de cada vez e oferece cada resposta como causa raiz. */
 function ligarPorques(){
@@ -2960,13 +3178,21 @@ function ligarPorques(){
   botao(); opcoes();
 }
 function lerMetodo(met){
-  if(met === '5porques'){ var p = []; for(var i = 0; i < 5; i++) p.push(val('pq'+i)); return {porques:p}; }
+  if(met === '5porques'){
+    var p = []; for(var i = 0; i < 5; i++) p.push(val('pq'+i));
+    var r = {porques:p, cat:val('anCat')}; M6.forEach(function(m){ if($('ik_'+m[0])) r[m[0]] = val('ik_'+m[0]); });
+    return r;
+  }
   if(met === 'ishikawa'){ var o = {}; M6.forEach(function(m){ o[m[0]] = val('ik_'+m[0]); }); return o; }
   return null;
 }
 function metodoLeitura(met, cd){
-  if(met === '5porques' && cd.porques && cd.porques.some(Boolean))
-    return '<dl class="def">'+cd.porques.map(function(p, i){ return p ? '<dt>'+(i+1)+'º por quê</dt><dd>'+esc(p)+'</dd>' : ''; }).join('')+'</dl>';
+  if(met === '5porques'){
+    var m6 = M6.filter(function(m){ return cd[m[0]]; }), cat = M6.filter(function(m){ return m[0] === cd.cat; })[0];
+    return (m6.length ? '<div class="m6-lei">'+m6.map(function(m){ return '<div'+(cd.cat === m[0] ? ' class="on"' : '')+'><b>'+esc(m[1])+'</b>'+esc(cd[m[0]])+'</div>'; }).join('')+'</div>' : '')+
+      (cd.porques && cd.porques.some(Boolean) ? '<dl class="def">'+cd.porques.map(function(p, i){ return p ? '<dt>'+(i+1)+'º por quê</dt><dd>'+esc(p)+'</dd>' : ''; }).join('')+'</dl>' : '')+
+      (cat ? '<dl class="def" style="margin-top:8px"><dt>Categoria (6M)</dt><dd>'+esc(cat[1])+'</dd></dl>' : '');
+  }
   if(met === 'ishikawa') return '<dl class="def">'+M6.map(function(m){ return cd[m[0]] ? '<dt>'+m[1]+'</dt><dd>'+esc(cd[m[0]])+'</dd>' : ''; }).join('')+'</dl>';
   return '';
 }

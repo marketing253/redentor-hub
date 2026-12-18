@@ -188,9 +188,19 @@ confere('membro não encerra', erro(3, 'oc_status', array('id'=>$idNc, 'para'=>'
 confere('encerrar exige evidência de eficácia', erro(2, 'oc_status', array('id'=>$idNc, 'para'=>'encerrada', 'eficacia'=>'eficaz')) !== null);
 $s = api(2, 'oc_status', array('id'=>$idNc, 'para'=>'encerrada', 'eficacia'=>'ineficaz', 'obs'=>'Voltou a acontecer no 1250'));
 confere('ineficaz volta para análise', $s['status'] === 'analise');
+$d = api(3, 'oc_detalhe', array('id'=>$idNc));
+confere('ineficaz abre a 2ª tentativa e guarda a anterior', $d['ocorrencia']['ciclo'] === 2 && count($d['ocorrencia']['ciclos_ant']) === 1
+  && $d['ocorrencia']['ciclos_ant'][0]['eficacia_obs'] === 'Voltou a acontecer no 1250' && $d['ocorrencia']['ciclos_ant'][0]['causa_raiz']
+  && $d['ocorrencia']['ciclos_ant'][0]['verificado_por_nome']);
+confere('nova tentativa: causa raiz precisa ser revista', !$d['ocorrencia']['causa_raiz'] && $d['ocorrencia']['eficacia'] === null
+  && strpos((string)erro(3, 'oc_status', array('id'=>$idNc, 'para'=>'acao')), 'causa raiz') !== false);
+api(3, 'oc_analise', array('id'=>$idNc, 'causa_metodo'=>'5porques', 'causa_dados'=>array('porques'=>array('Suporte solto', 'Sem lacre'), 'cat'=>'material', 'material'=>'Suporte de plástico'), 'causa_raiz'=>'Sem lacre'));
+confere('6M e 5 porquês juntos ficam gravados', ($c6 = api(3, 'oc_detalhe', array('id'=>$idNc))['ocorrencia']['causa_dados']) && $c6['cat'] === 'material' && $c6['material'] === 'Suporte de plástico' && $c6['porques'][1] === 'Sem lacre');
 api(3, 'oc_status', array('id'=>$idNc, 'para'=>'acao'));
+confere('plano antigo não vale para a nova verificação', strpos((string)erro(3, 'oc_status', array('id'=>$idNc, 'para'=>'verificacao', 'eficacia_prazo'=>date('Y-m-d'))), 'novo plano') !== false);
 $a3 = api(3, 'acao_salvar', array('ocorrencia_id'=>$idNc, 'descricao'=>'Lacre no suporte', 'responsavel_id'=>3, 'prazo'=>date('Y-m-d')))['id'];
 api(3, 'acao_concluir', array('id'=>$a3, 'evidencia'=>'Fotos'));
+confere('ação nova entra na 2ª tentativa', (int)$db->valor("SELECT ciclo FROM sgi_acoes WHERE id=?", array($a3)) === 2);
 confere('ineficaz limpa a data da verificação', api(3, 'oc_detalhe', array('id'=>$idNc))['ocorrencia']['eficacia_prazo'] === null);
 api(3, 'oc_status', array('id'=>$idNc, 'para'=>'verificacao', 'eficacia_prazo'=>date('Y-m-d')));
 $s = api(2, 'oc_status', array('id'=>$idNc, 'para'=>'encerrada', 'eficacia'=>'eficaz', 'obs'=>'30 dias sem reincidência'));
@@ -1624,6 +1634,24 @@ if(date('H:i') < '23:40' && date('H:i') > '00:05'){
   confere('lembrete vem no painel', count(api(3, 'painel')['minhas']['lembretes']) === 1);
   $itP = sgi_push_itens(api(3, 'painel')['minhas']);
   confere('lembrete vira aviso do Windows', (bool)array_filter($itP, function($i){ return strpos($i['k'], 'lem') === 0 && strpos($i['t'], 'Reunião às') === 0; }));
+}
+
+echo "\nReincidência e indicadores das NCs\n";
+{
+  confere('reincidência: mesmo problema escrito de outro jeito', sgi_reincidente('Ônibus saiu da garagem sem extintor', 'Onibus sem extintor saiu da garagem 1250'));
+  confere('reincidência: assuntos diferentes não contam', !sgi_reincidente('Ônibus saiu sem extintor', 'Atraso na entrega de uniformes'));
+  $r1 = api(2, 'oc_salvar', array('tipo'=>'nc', 'empresa_id'=>$A, 'titulo'=>'Pneu careca no carro da linha Centro', 'descricao'=>'x', 'gravidade'=>'alta', 'processo'=>'Manutenção', 'ignorar_parecido'=>1))['id'];
+  $db->q("UPDATE sgi_ocorrencias SET criado_em=? WHERE id=?", array(date('Y-m-d H:i:s', strtotime('-40 days')), $r1));
+  $r2 = api(2, 'oc_salvar', array('tipo'=>'nc', 'empresa_id'=>$A, 'titulo'=>'Carro da linha Centro rodando com pneu careca', 'descricao'=>'y', 'gravidade'=>'alta', 'processo'=>'Manutenção', 'ignorar_parecido'=>1))['id'];
+  $d2 = api(2, 'oc_detalhe', array('id'=>$r2));
+  confere('detalhe da NC mostra a reincidência', count(array_filter($d2['reincidencias'], function($x) use ($r1){ return (int)$x['id'] === $r1; })) === 1);
+  confere('a NC mais antiga não aponta para a nova', !array_filter(api(2, 'oc_detalhe', array('id'=>$r1))['reincidencias'], function($x) use ($r2){ return (int)$x['id'] === $r2; }));
+  api(2, 'oc_analise', array('id'=>$r2, 'causa_metodo'=>'5porques', 'causa_dados'=>array('porques'=>array('Sem inspeção'), 'cat'=>'metodo'), 'causa_raiz'=>'Sem inspeção'));
+  $ind = api(2, 'oc_indicadores', array('meses'=>3));
+  confere('indicadores: reincidência contada', $ind['n_reincidencias'] >= 1 && (bool)array_filter($ind['reincidencias'], function($x) use ($r2){ return $x['id'] === $r2; }));
+  confere('indicadores: causa por 6M', array_values(array_filter($ind['por_6m'], function($x){ return $x['k'] === 'metodo'; }))[0]['n'] >= 1);
+  confere('indicadores: meses, processo e eficácia', count($ind['por_mes']) === 3 && $ind['por_processo'] && isset($ind['eficacia']['eficaz'], $ind['eficacia']['ineficaz']) && $ind['eficacia']['ineficaz'] >= 1);
+  confere('indicadores: só empresas liberadas', erro(3, 'oc_indicadores', array('empresa'=>999)) !== null);
 }
 
 echo "\n$ok ok, ".count($falhas)." falha(s)\n";

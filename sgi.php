@@ -36,7 +36,7 @@ date_default_timezone_set('America/Sao_Paulo');
    (testes/sgi_teste.php).
    ============================================================ */
 
-define('SGI_SCHEMA', 36);
+define('SGI_SCHEMA', 37);
 /* Senha de primeiro acesso (e de quando o gestor reseta). Quem entra com
    ela é obrigado a criar a própria senha antes de continuar. */
 define('SGI_SENHA_INICIAL', '12345678');
@@ -651,6 +651,12 @@ function sgi_estrutura(SgiDb $db){
   /* Esquema 33: data prevista para verificar a eficácia. Na fase de
      verificação, o atraso conta por ela, e não pelo prazo de tratar. */
   try { $db->ddl("ALTER TABLE sgi_ocorrencias ADD COLUMN eficacia_prazo DATE NULL"); } catch(Throwable $e){}
+  /* Esquema 37: tentativas. Verificação ineficaz abre uma nova tentativa
+     (ciclo): a análise e o plano anteriores ficam guardados em ciclos_ant e
+     o plano novo começa vazio. */
+  try { $db->ddl("ALTER TABLE sgi_ocorrencias ADD COLUMN ciclo INT NOT NULL DEFAULT 1"); } catch(Throwable $e){}
+  try { $db->ddl("ALTER TABLE sgi_ocorrencias ADD COLUMN ciclos_ant TEXT NULL"); } catch(Throwable $e){}
+  try { $db->ddl("ALTER TABLE sgi_acoes ADD COLUMN ciclo INT NOT NULL DEFAULT 1"); } catch(Throwable $e){}
 
   /* Esquema 17: módulo Agenda. Quem já usa Auditorias ganha na Agenda as
      mesmas permissões (cadastrar, ata, situação, excluir), para o módulo
@@ -730,7 +736,7 @@ function sgi_listas_base(){
       'preventiva'=>'Preventiva', 'melhoria'=>'Melhoria'),
     'tipos_documento' => array('Manual', 'Política', 'Procedimento (POP)', 'Instrução de trabalho',
       'Formulário', 'Plano', 'Registro', 'Documento externo'),
-    'metodos_causa' => array('5porques'=>'5 Porquês', 'ishikawa'=>'Ishikawa (6M)', 'livre'=>'Descrição livre'),
+    'metodos_causa' => array('5porques'=>'6M + 5 Porquês', 'ishikawa'=>'Só Ishikawa (6M)', 'livre'=>'Descrição livre'),
     'papeis' => array('gestor'=>'Gestor do SGI', 'membro'=>'Membro', 'leitor'=>'Leitor'),
   );
 }
@@ -1356,6 +1362,47 @@ function sgi_parecido($a, $b){
   similar_text($a, $b, $pct);
   return $pct >= 90;
 }
+/* Reincidência: o mesmo problema de novo, mesmo escrito de outro jeito.
+   Compara as palavras que importam do título (sem acento, sem as curtas). */
+function sgi_palavras($t){
+  $t = mb_strtolower((string)$t, 'UTF-8');
+  $t = strtr($t, array('á'=>'a','à'=>'a','â'=>'a','ã'=>'a','é'=>'e','ê'=>'e','í'=>'i','ó'=>'o','ô'=>'o','õ'=>'o','ú'=>'u','ü'=>'u','ç'=>'c'));
+  $fora = array('para','pela','pelo','como','sobre','entre','sem','com','dos','das','que','nao','uma','foi','esta','estao');
+  $l = array();
+  /* Número (carro, linha) não conta: o mesmo problema em outro carro é reincidência. */
+  foreach(preg_split('/[^a-z0-9]+/', $t) as $w) if(strlen($w) >= 4 && !ctype_digit($w) && !in_array($w, $fora, true)) $l[$w] = 1;
+  return array_keys($l);
+}
+/* Peso de cada palavra: as que aparecem em muitos títulos da empresa
+   ("ônibus", "garagem") pesam pouco; as que dizem o problema pesam mais. */
+function sgi_peso_palavras($titulos){
+  $df = array(); $n = 0;
+  foreach($titulos as $t){ $n++; foreach(sgi_palavras($t) as $w) $df[$w] = ($df[$w] ?? 0) + 1; }
+  $p = array(); foreach($df as $w => $q) $p[$w] = log(($n + 1) / ($q + 1)) + 1;
+  return $p;
+}
+function sgi_reincidente($a, $b, $peso = null){
+  if(sgi_parecido($a, $b)) return true;
+  $x = sgi_palavras($a); $y = sgi_palavras($b);
+  if(count($x) < 2 || count($y) < 2) return false;
+  $comum = array_intersect($x, $y);
+  if(count($comum) < 2) return false;
+  $w = function($l) use ($peso){ $s = 0; foreach($l as $k) $s += $peso ? ($peso[$k] ?? max($peso ?: array(1))) : 1; return $s; };
+  return $w($comum) / $w(array_unique(array_merge($x, $y))) >= 0.6;
+}
+/* NCs parecidas com esta na mesma empresa, de até 12 meses antes. */
+function sgi_oc_reincidencias(SgiDb $db, $o){
+  $ini = date('Y-m-d', strtotime(substr((string)$o['criado_em'], 0, 10).' -365 days'));
+  $r = array();
+  $peso = sgi_peso_palavras(array_column($db->q("SELECT titulo FROM sgi_ocorrencias WHERE empresa_id=? AND tipo=? ORDER BY id DESC LIMIT 2000",
+    array((int)$o['empresa_id'], $o['tipo'])), 'titulo'));
+  foreach($db->q("SELECT id, numero, titulo, status, criado_em, causa_raiz, eficacia FROM sgi_ocorrencias
+      WHERE empresa_id=? AND tipo=? AND id<>? AND status<>'cancelada' AND criado_em >= ? AND (criado_em < ? OR (criado_em=? AND id<?))
+      ORDER BY criado_em DESC, id DESC LIMIT 500",
+      array((int)$o['empresa_id'], $o['tipo'], (int)$o['id'], $ini, $o['criado_em'], $o['criado_em'], (int)$o['id'])) as $x)
+    if(sgi_reincidente($x['titulo'], $o['titulo'], $peso)) $r[] = $x;
+  return array_slice($r, 0, 5);
+}
 
 function sgi_cfg(SgiDb $db){
   $r = array();
@@ -1438,7 +1485,7 @@ function sgi_oc_pendencias_minhas(SgiDb $db, $me){
     ORDER BY (a.prazo IS NULL), a.prazo LIMIT 50", array_merge(array($me['id'], $me['id']), $pin));
   /* Na verificação de eficácia o responsável já fez a parte dele: a
      tarefa passa a ser do gestor, com a data prevista da verificação. */
-  $ocs = $db->q("SELECT id, numero, titulo, status, prazo, tipo FROM sgi_ocorrencias
+  $ocs = $db->q("SELECT id, numero, titulo, status, prazo, tipo, ciclo FROM sgi_ocorrencias
     WHERE responsavel_id=? AND status NOT IN ('encerrada','cancelada','verificacao') AND empresa_id IN $in ORDER BY (prazo IS NULL), prazo LIMIT 50",
     array_merge(array($me['id']), $pin));
   $verif = $me['papel'] === 'gestor' ? $db->q("SELECT id, numero, titulo, eficacia_prazo prazo FROM sgi_ocorrencias
@@ -1990,6 +2037,80 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     return array('itens'=>$linhas);
   }
 
+  /* Painel de indicadores das ocorrências (padrão: não conformidades). */
+  case 'oc_indicadores': {
+    sgi_exige_modulo($me, 'nc');
+    $ids = $me['empresas'];
+    if(!empty($b['empresa'])){ sgi_empresa_ok($me, $b['empresa']); $ids = array((int)$b['empresa']); }
+    if(!$ids) sgi_erro('Sem empresa liberada.');
+    list($in, $p) = sgi_in($ids);
+    $tipo = sgi_escolha($b, 'tipo', array_keys($L['tipos_ocorrencia']), 'nc');
+    $meses = (int)($b['meses'] ?? 12); if(!in_array($meses, array(3, 6, 12, 24), true)) $meses = 12;
+    $mes0 = date('Y-m-01', strtotime(date('Y-m-01').' -'.($meses - 1).' months'));
+    $todas = $db->q("SELECT id, numero, titulo, status, gravidade, processo, origem, prazo, criado_em, encerrada_em, eficacia, verificado_em,
+        causa_dados, ciclos_ant, empresa_id FROM sgi_ocorrencias WHERE tipo=? AND status<>'cancelada' AND empresa_id IN $in ORDER BY criado_em, id",
+      array_merge(array($tipo), $p));
+    $porMes = array();
+    for($i = 0; $i < $meses; $i++) $porMes[date('Y-m', strtotime($mes0.' +'.$i.' months'))] = array('novas'=>0, 'encerradas'=>0);
+    $fase = array('aberta'=>0, 'analise'=>0, 'acao'=>0, 'verificacao'=>0);
+    $proc = array(); $orig = array(); $grav = array('alta'=>0, 'media'=>0, 'baixa'=>0); $cat = array();
+    $abertas = 0; $vencidas = 0; $novas = 0; $enc = 0; $dias = array(); $efOk = 0; $efNao = 0; $reinc = array();
+    $conta = function(&$l, $k){ $l[$k] = ($l[$k] ?? 0) + 1; };
+    $peso = sgi_peso_palavras(array_column($todas, 'titulo'));
+    foreach($todas as $i => $o){
+      $ab = $o['status'] !== 'encerrada';
+      if($ab){ $abertas++; if(isset($fase[$o['status']])) $fase[$o['status']]++;
+        if($o['prazo'] && $o['prazo'] < $hoje && in_array($o['status'], array('aberta','analise','acao'), true)) $vencidas++; }
+      $mc = substr((string)$o['criado_em'], 0, 7);
+      if(isset($porMes[$mc])){
+        $novas++; $porMes[$mc]['novas']++;
+        $conta($proc, trim((string)$o['processo']) ?: 'Sem processo'); $conta($orig, trim((string)$o['origem']) ?: 'Sem origem');
+        if(isset($grav[$o['gravidade']])) $grav[$o['gravidade']]++;
+        $cd = $o['causa_dados'] ? json_decode($o['causa_dados'], true) : null;
+        if(is_array($cd) && !empty($cd['cat']) && is_string($cd['cat'])) $conta($cat, $cd['cat']);
+        /* Reincidência: houve outra parecida até 12 meses antes. */
+        $lim = date('Y-m-d', strtotime(substr($o['criado_em'], 0, 10).' -365 days'));
+        for($j = $i - 1; $j >= 0; $j--){
+          $x = $todas[$j];
+          if($x['criado_em'] < $lim) break;
+          if((int)$x['empresa_id'] === (int)$o['empresa_id'] && sgi_reincidente($x['titulo'], $o['titulo'], $peso)){
+            $reinc[] = array('id'=>(int)$o['id'], 'numero'=>$o['numero'], 'titulo'=>$o['titulo'], 'status'=>$o['status'],
+              'antes_id'=>(int)$x['id'], 'antes'=>$x['numero']);
+            break;
+          }
+        }
+      }
+      $me2 = substr((string)$o['encerrada_em'], 0, 7);
+      if($o['status'] === 'encerrada' && isset($porMes[$me2])){
+        $enc++; $porMes[$me2]['encerradas']++;
+        $dias[] = max(0, (int)round((strtotime(substr($o['encerrada_em'], 0, 10)) - strtotime(substr($o['criado_em'], 0, 10))) / 86400));
+      }
+      if($o['eficacia'] && $o['verificado_em'] && substr($o['verificado_em'], 0, 10) >= $mes0){ if($o['eficacia'] === 'eficaz') $efOk++; else $efNao++; }
+      foreach((array)(json_decode((string)$o['ciclos_ant'], true) ?: array()) as $c)
+        if(!empty($c['verificado_em']) && substr($c['verificado_em'], 0, 10) >= $mes0) $efNao++;
+    }
+    arsort($proc); arsort($orig); arsort($cat);
+    $top = function($l){ $r = array(); foreach(array_slice($l, 0, 8, true) as $k => $v) $r[] = array('nome'=>(string)$k, 'n'=>$v); return $r; };
+    $nomes6 = explode('|', sgi_cfg($db)['ishikawa']);
+    $chaves6 = array('metodo','maquina','mao','material','meio','medicao');
+    $cats = array(); foreach($chaves6 as $k => $c) $cats[] = array('k'=>$c, 'nome'=>$nomes6[$k] ?? $c, 'n'=>$cat[$c] ?? 0);
+    /* Ações vencidas por pessoa (responsável), das ocorrências deste tipo. */
+    $n = sgi_nomes($db);
+    $porPessoa = array();
+    foreach($db->q("SELECT a.responsavel_id, COUNT(*) q FROM sgi_acoes a JOIN sgi_ocorrencias o ON o.id=a.ocorrencia_id
+        WHERE o.tipo=? AND o.empresa_id IN $in AND a.status='pendente' AND a.prazo < ? GROUP BY a.responsavel_id ORDER BY q DESC",
+        array_merge(array($tipo), $p, array($hoje))) as $x)
+      $porPessoa[] = array('id'=>(int)$x['responsavel_id'], 'nome'=>$n[(int)$x['responsavel_id']] ?? 'Sem responsável', 'n'=>(int)$x['q']);
+    $meses_l = array(); foreach($porMes as $k => $v) $meses_l[] = array('mes'=>$k) + $v;
+    return array('tipo'=>$tipo, 'meses'=>$meses, 'desde'=>$mes0,
+      'abertas'=>$abertas, 'vencidas'=>$vencidas, 'novas'=>$novas, 'encerradas'=>$enc,
+      'tempo_medio'=>$dias ? (int)round(array_sum($dias) / count($dias)) : null,
+      'eficacia'=>array('eficaz'=>$efOk, 'ineficaz'=>$efNao),
+      'por_fase'=>$fase, 'por_mes'=>$meses_l, 'por_processo'=>$top($proc), 'por_origem'=>$top($orig), 'por_gravidade'=>$grav,
+      'por_6m'=>$cats, 'reincidencias'=>array_slice(array_reverse($reinc), 0, 20), 'n_reincidencias'=>count($reinc),
+      'acoes_vencidas_pessoa'=>array_slice($porPessoa, 0, 10));
+  }
+
   case 'oc_detalhe': {
     sgi_exige_modulo($me, 'nc');
     $o = sgi_oc_carregar($db, $me, $b['id'] ?? 0);
@@ -1998,6 +2119,9 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     $o['aberta_por_nome'] = $n[(int)$o['aberta_por']] ?? null;
     $o['verificado_por_nome'] = $n[(int)$o['verificado_por']] ?? null;
     $o['causa_dados'] = $o['causa_dados'] ? json_decode($o['causa_dados'], true) : null;
+    $o['ciclo'] = (int)$o['ciclo'] ?: 1;
+    $o['ciclos_ant'] = array_map(function($c) use ($n){ $c['verificado_por_nome'] = $n[(int)($c['verificado_por'] ?? 0)] ?? null; return $c; },
+      (array)(json_decode((string)$o['ciclos_ant'], true) ?: array()));
     $acoes = $db->q("SELECT * FROM sgi_acoes WHERE ocorrencia_id=? ORDER BY id", array((int)$o['id']));
     $idsAcao = array_map('intval', array_column($acoes, 'id'));
     foreach($acoes as &$a){
@@ -2020,8 +2144,10 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     $ligadas = $db->q("SELECT id, numero, titulo, status FROM sgi_ocorrencias WHERE origem_id=? OR id=?",
       array((int)$o['id'], (int)$o['origem_id']));
     $ligadas = array_values(array_filter($ligadas, function($x) use ($o){ return (int)$x['id'] !== (int)$o['id']; }));
+    $idsLig = array_map('intval', array_column($ligadas, 'id'));
+    $reinc = $o['tipo'] === 'nc' ? array_values(array_filter(sgi_oc_reincidencias($db, $o), function($x) use ($idsLig){ return !in_array((int)$x['id'], $idsLig, true); })) : array();
     return array('ocorrencia'=>$o, 'acoes'=>$acoes, 'anexos'=>$anexos, 'historico'=>$hist,
-      'ligadas'=>$ligadas, 'pode_editar'=>sgi_pode_editar_oc($me, $o),
+      'ligadas'=>$ligadas, 'reincidencias'=>$reinc, 'pode_editar'=>sgi_pode_editar_oc($me, $o),
       'transicoes'=>sgi_transicoes($o['tipo'])[$o['status']] ?? array());
   }
 
@@ -2104,8 +2230,10 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     sgi_exige_perm($me, 'nc.analise', 'membro');
 
     $obs = sgi_txt($b, 'obs', 4000);
+    /* Só conta o plano da tentativa atual: o das anteriores já foi verificado. */
+    $ciclo = (int)$o['ciclo'] ?: 1;
     $pend = (int)$db->valor("SELECT COUNT(*) FROM sgi_acoes WHERE ocorrencia_id=? AND status='pendente'", array((int)$o['id']));
-    $total = (int)$db->valor("SELECT COUNT(*) FROM sgi_acoes WHERE ocorrencia_id=? AND status<>'cancelada'", array((int)$o['id']));
+    $total = (int)$db->valor("SELECT COUNT(*) FROM sgi_acoes WHERE ocorrencia_id=? AND ciclo=? AND status<>'cancelada'", array((int)$o['id'], $ciclo));
     $mud = array('status'=>$para, 'atualizado_em'=>sgi_agora());
     $texto = 'Fase: '.$L['status'][$de].' → '.$L['status'][$para].'.';
 
@@ -2123,9 +2251,9 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       if($para === 'acao' && $de === 'analise' && !trim((string)$o['causa_raiz']))
         sgi_erro('Registre a causa raiz antes de montar o plano de ação.');
       if($para === 'verificacao'){
-        if(!$total) sgi_erro('Cadastre pelo menos uma ação no plano.');
+        if(!$total) sgi_erro($ciclo > 1 ? 'Cadastre pelo menos uma ação no novo plano (o anterior não foi eficaz).' : 'Cadastre pelo menos uma ação no plano.');
         if($pend) sgi_erro('Ainda há '.$pend.' ação(ões) pendente(s), sem evidência, no plano. Cada responsável registra a evidência ao concluir a sua.');
-        $semEv = (int)$db->valor("SELECT COUNT(*) FROM sgi_acoes WHERE ocorrencia_id=? AND status='concluida' AND (evidencia IS NULL OR TRIM(evidencia)='')", array((int)$o['id']));
+        $semEv = (int)$db->valor("SELECT COUNT(*) FROM sgi_acoes WHERE ocorrencia_id=? AND ciclo=? AND status='concluida' AND (evidencia IS NULL OR TRIM(evidencia)='')", array((int)$o['id'], $ciclo));
         if($semEv) sgi_erro($semEv.' ação(ões) concluída(s) sem evidência. Registre a evidência antes de enviar para a verificação.');
         $dv = sgi_oc_data_eficacia($b);
         $mud['eficacia_prazo'] = $dv;
@@ -2138,16 +2266,22 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
         if(!$ef) sgi_erro('Diga se as ações foram eficazes.');
         if(!$obs) sgi_erro('Descreva a evidência de eficácia (o que foi verificado).');
         if($ef === 'ineficaz'){
-          /* Ação ineficaz não encerra: volta para a análise, porque a causa
-             encontrada provavelmente não era a raiz. */
-          $mud['status'] = 'analise'; $mud['eficacia_prazo'] = null;
-          $texto = 'Verificação: ações INEFICAZES. Volta para análise de causa.';
+          /* Ação ineficaz não encerra: abre uma nova tentativa. A análise e o
+             plano desta ficam guardados para consulta; a causa raiz precisa
+             ser revista e o plano novo começa vazio. */
+          $ant = (array)(json_decode((string)$o['ciclos_ant'], true) ?: array());
+          $ant[] = array('ciclo'=>$ciclo, 'causa_metodo'=>$o['causa_metodo'], 'causa_dados'=>$o['causa_dados'] ? json_decode($o['causa_dados'], true) : null,
+            'causa_raiz'=>$o['causa_raiz'], 'eficacia_obs'=>$obs, 'verificado_por'=>(int)$me['id'], 'verificado_em'=>sgi_agora());
+          $mud['status'] = 'analise'; $mud['eficacia_prazo'] = null; $mud['causa_raiz'] = null;
+          $mud['ciclo'] = $ciclo + 1; $mud['ciclos_ant'] = json_encode($ant, JSON_UNESCAPED_UNICODE);
+          $mud['eficacia'] = null; $mud['eficacia_obs'] = null; $mud['verificado_por'] = null; $mud['verificado_em'] = null;
+          $texto = 'Verificação: ações INEFICAZES ('.$ciclo.'ª tentativa). Volta para a análise de causa, com um novo plano de ação; a análise e o plano anteriores ficam guardados.';
         } else {
           $mud['encerrada_em'] = sgi_agora();
           $texto = 'Verificação: ações eficazes. Ocorrência encerrada.';
+          $mud['eficacia'] = $ef; $mud['eficacia_obs'] = $obs;
+          $mud['verificado_por'] = $me['id']; $mud['verificado_em'] = sgi_agora();
         }
-        $mud['eficacia'] = $ef; $mud['eficacia_obs'] = $obs;
-        $mud['verificado_por'] = $me['id']; $mud['verificado_em'] = sgi_agora();
       }
     } else if($para === 'encerrada'){
       if($pend) sgi_erro('Ainda há '.$pend.' ação(ões) pendente(s).');
@@ -2231,7 +2365,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       sgi_hist($db, 'ocorrencia', $o['id'], $me, 'Ação editada: '.$c['descricao']);
     } else {
       if($c['prazo'] < $hoje) sgi_erro('O prazo não pode ser no passado.');
-      $id = $db->inserir('sgi_acoes', $c + array('ocorrencia_id'=>(int)$o['id'], 'status'=>'pendente',
+      $id = $db->inserir('sgi_acoes', $c + array('ocorrencia_id'=>(int)$o['id'], 'status'=>'pendente', 'ciclo'=>(int)$o['ciclo'] ?: 1,
         'criado_por'=>$me['id'], 'criado_em'=>sgi_agora()));
       sgi_hist($db, 'ocorrencia', $o['id'], $me, 'Nova ação ('.$L['tipos_acao'][$c['tipo']].'): '.$c['descricao']);
     }
@@ -3909,7 +4043,8 @@ function sgi_avisos_oc(SgiDb $db){
     $itens = array();
     foreach($acoes as $a) $itens[] = array('chave'=>'acao:'.$a['id'], 'acao'=>'Ação '.($tiposA[$a['tipo']] ?? 'a fazer').': '.$a['descricao'],
       'doc'=>$a['numero'], 'titulo'=>$a['titulo'], 'prazo'=>$a['prazo']);
-    foreach($ocs as $o) $itens[] = array('chave'=>'ocresp:'.$o['id'], 'acao'=>($fase[$o['status']] ?? 'Tratar').' (você é o responsável)',
+    foreach($ocs as $o) $itens[] = array('chave'=>'ocresp:'.$o['id'].((int)$o['ciclo'] > 1 ? ':c'.(int)$o['ciclo'] : ''),
+      'acao'=>((int)$o['ciclo'] > 1 && $o['status'] === 'analise' ? 'Refazer a análise de causa: a verificação deu ineficaz' : ($fase[$o['status']] ?? 'Tratar')).' (você é o responsável)',
       'doc'=>$o['numero'], 'titulo'=>$o['titulo'], 'prazo'=>$o['prazo']);
     foreach($verif as $o) $itens[] = array('chave'=>'verif:'.$o['id'], 'acao'=>'Verificar eficácia', 'doc'=>$o['numero'], 'titulo'=>$o['titulo'], 'prazo'=>$o['prazo']);
     $mandar = array();
