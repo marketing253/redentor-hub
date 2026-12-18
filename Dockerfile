@@ -31,14 +31,14 @@ RUN set -eux; \
     apt-get purge -y --auto-remove -o APT::AutoRemove::RecommendsImportant=false; \
     rm -rf /var/lib/apt/lists/*
 
-# LibreOffice sem interface: o SGI converte Word antigo (.doc), PowerPoint
+# LibreOffice sem interface: o SGI converte Word antigo (.doc), Excel, Visio, PowerPoint
 # e afins em PDF para mostrar o documento na tela de revisão. As fontes
 # Carlito e Caladea têm as mesmas medidas de Calibri e Cambria, para o
 # documento não mudar de página na conversão.
 RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
-        libreoffice-writer-nogui libreoffice-impress-nogui \
+        libreoffice-writer-nogui libreoffice-impress-nogui libreoffice-calc-nogui libreoffice-draw-nogui \
         fonts-liberation fonts-dejavu-core fonts-crosextra-carlito fonts-crosextra-caladea; \
     rm -rf /var/lib/apt/lists/*
 

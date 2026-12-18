@@ -36,7 +36,7 @@ date_default_timezone_set('America/Sao_Paulo');
    (testes/sgi_teste.php).
    ============================================================ */
 
-define('SGI_SCHEMA', 38);
+define('SGI_SCHEMA', 40);
 /* Senha de primeiro acesso (e de quando o gestor reseta). Quem entra com
    ela é obrigado a criar a própria senha antes de continuar. */
 define('SGI_SENHA_INICIAL', '12345678');
@@ -664,6 +664,18 @@ function sgi_estrutura(SgiDb $db){
   try { $db->ddl("ALTER TABLE sgi_ocorrencias ADD COLUMN ciclo INT NOT NULL DEFAULT 1"); } catch(Throwable $e){}
   try { $db->ddl("ALTER TABLE sgi_ocorrencias ADD COLUMN ciclos_ant TEXT NULL"); } catch(Throwable $e){}
   try { $db->ddl("ALTER TABLE sgi_acoes ADD COLUMN ciclo INT NOT NULL DEFAULT 1"); } catch(Throwable $e){}
+  /* Esquema 39: campos extras da NC. O gestor define os campos em
+     Configurações (cfg_nc_campos); o valor de cada um fica aqui, em JSON
+     {id do campo: valor}. */
+  try { $db->ddl("ALTER TABLE sgi_ocorrencias ADD COLUMN extras TEXT NULL"); } catch(Throwable $e){}
+  /* Esquema 40: revisão importada do Qualyteam (origem='qualyteam').
+     O fluxo dela aconteceu lá; a tela não mostra quem importou como se
+     tivesse elaborado e aprovado. As já importadas são achadas pelo texto. */
+  try { $db->ddl("ALTER TABLE sgi_doc_versoes ADD COLUMN origem VARCHAR(20) NULL"); } catch(Throwable $e){}
+  if((int)$db->valor("SELECT valor FROM sgi_config WHERE chave='schema'") < 40)
+    $db->q("UPDATE sgi_doc_versoes SET origem='qualyteam' WHERE origem IS NULL AND (alteracao LIKE ? OR alteracao LIKE ?
+      OR (enviado_por=decidido_por AND enviado_em=decidido_em AND documento_id IN (SELECT id FROM sgi_documentos WHERE codigo LIKE 'EXT-%')))",
+      array('%importada do Qualyteam%', 'Importado do Qualyteam%'));
 
   /* Esquema 17: módulo Agenda. Quem já usa Auditorias ganha na Agenda as
      mesmas permissões (cadastrar, ata, situação, excluir), para o módulo
@@ -1584,6 +1596,82 @@ function sgi_oc_carregar(SgiDb $db, $me, $id){
   return $o;
 }
 
+/* ── Campos extras da NC ──
+   Definidos pelo gestor: [{id, nome, tipo, opcoes, fase, obrigatorio, ativo}].
+   tipo: texto, longo, sim_nao, lista, data, numero. fase: registro (cadastro
+   da ocorrência) ou analise (análise de causa). Obrigatório vale ao
+   registrar (fase registro) e ao sair da análise para o plano (fase analise). */
+/* Ponto final, a não ser que a frase já termine em ? ou ! */
+function sgi_frase($t){ return preg_match('/[?!.]$/u', $t) ? $t : $t.'.'; }
+function sgi_nc_campos(SgiDb $db){
+  $l = json_decode((string)$db->valor("SELECT valor FROM sgi_config WHERE chave='cfg_nc_campos'"), true);
+  return is_array($l) ? array_values(array_filter($l, 'is_array')) : array();
+}
+function sgi_nc_tipos_campo(){
+  return array('texto'=>'Texto curto', 'longo'=>'Texto longo', 'sim_nao'=>'Sim ou não', 'lista'=>'Lista de opções', 'data'=>'Data', 'numero'=>'Número');
+}
+/* Confere e limpa um valor conforme o tipo do campo. */
+function sgi_nc_extra_valor($c, $v){
+  $v = trim((string)$v);
+  if($v === '') return '';
+  switch($c['tipo']){
+    case 'sim_nao':
+      $n = imp_sem_acento($v);
+      if($n === 'sim' || $n === 's') return 'sim';
+      if($n === 'nao' || $n === 'n') return 'nao';
+      sgi_erro('"'.$c['nome'].'": responda sim ou não.');
+    case 'lista':
+      if(!in_array($v, (array)($c['opcoes'] ?? array()), true)) sgi_erro('"'.$c['nome'].'": escolha uma das opções.');
+      return $v;
+    case 'data':
+      if(!preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) || !strtotime($v)) sgi_erro('"'.$c['nome'].'": data inválida.');
+      return $v;
+    case 'numero':
+      $x = strpos($v, ',') !== false ? str_replace(array('.', ','), array('', '.'), $v) : $v; /* 1.500,50 → 1500.50 */
+      if(!is_numeric($x)) sgi_erro('"'.$c['nome'].'": informe um número.');
+      return $x;
+    case 'longo': return mb_substr($v, 0, 4000, 'UTF-8');
+    default: return mb_substr($v, 0, 500, 'UTF-8');
+  }
+}
+/* Junta aos valores atuais o que a tela mandou para os campos da fase.
+   Devolve null quando a tela não mandou campos extras (não mexe em nada). */
+function sgi_nc_extras_ler(SgiDb $db, $b, $fase, $atual){
+  if(!isset($b['extras']) || !is_array($b['extras'])) return null;
+  $out = is_array($atual) ? $atual : (json_decode((string)$atual, true) ?: array());
+  foreach(sgi_nc_campos($db) as $c){
+    if(($c['fase'] ?? '') !== $fase || empty($c['ativo']) || !array_key_exists($c['id'], $b['extras'])) continue;
+    $v = sgi_nc_extra_valor($c, $b['extras'][$c['id']]);
+    if($v === '') unset($out[$c['id']]); else $out[$c['id']] = $v;
+  }
+  return $out;
+}
+/* Nomes dos campos obrigatórios (ativos) da fase que estão vazios. */
+function sgi_nc_extras_faltando(SgiDb $db, $vals, $fase){
+  $vals = is_array($vals) ? $vals : (json_decode((string)$vals, true) ?: array());
+  $f = array();
+  foreach(sgi_nc_campos($db) as $c)
+    if(($c['fase'] ?? '') === $fase && !empty($c['ativo']) && !empty($c['obrigatorio']) && trim((string)($vals[$c['id']] ?? '')) === '') $f[] = $c['nome'];
+  return $f;
+}
+/* Importação: acha o campo pelo nome (sem acento/maiúscula) ou cria um,
+   ativo, na fase de análise e não obrigatório (o gestor ajusta depois). */
+function sgi_nc_campo_por_nome(SgiDb $db, $nome, $exemplo = '', $modelo = array()){
+  $nome = trim(preg_replace('/\s+/u', ' ', (string)$nome));
+  $def = sgi_nc_campos($db);
+  foreach($def as $c) if(imp_sem_acento($c['nome']) === imp_sem_acento($nome)) return $c;
+  $n = 0; foreach($def as $c) $n = max($n, (int)substr($c['id'], 1));
+  /* $modelo (opcional, do pacote): tipo, fase e obrigatório do campo novo. */
+  $tipo = isset(sgi_nc_tipos_campo()[$modelo['tipo'] ?? '']) && ($modelo['tipo'] ?? '') !== 'lista' ? $modelo['tipo']
+    : (mb_strlen((string)$exemplo, 'UTF-8') > 120 ? 'longo' : 'texto');
+  $c = array('id'=>'c'.($n + 1), 'nome'=>mb_substr($nome, 0, 120, 'UTF-8'), 'tipo'=>$tipo,
+             'opcoes'=>array(), 'fase'=>($modelo['fase'] ?? '') === 'registro' ? 'registro' : 'analise',
+             'obrigatorio'=>!empty($modelo['obrigatorio']) ? 1 : 0, 'ativo'=>1);
+  $def[] = $c;
+  sgi_cfg_gravar($db, 'nc_campos', json_encode($def, JSON_UNESCAPED_UNICODE));
+  return $c;
+}
+
 function sgi_oc_campos(SgiDb $db, $b, $tipo){
   $L = sgi_listas();
   $c = array(
@@ -1871,7 +1959,23 @@ function sgi_importar_linha(SgiDb $db, $me, $tipo, $emp, $l){
   if(!$tit && $desc) $tit = mb_substr($desc, 0, 120, 'UTF-8');
   if(!$tit) return 'ignorados';
   $orig = imp_txt($l, 'numero', 20);
-  if($orig && $db->valor("SELECT id FROM sgi_ocorrencias WHERE numero=?", array($orig))) return 'ignorados';
+  /* Campos extras ({nome: valor}): acha ou cria o campo pelo nome. */
+  $extras = array();
+  foreach((is_array($l['extras'] ?? null) ? $l['extras'] : array()) as $nomeCampo => $valor){
+    $valor = trim((string)$valor);
+    if($valor === '' || $valor === '-' || trim((string)$nomeCampo) === '') continue;
+    $cp = sgi_nc_campo_por_nome($db, $nomeCampo, $valor, (array)($l['extras_def'][$nomeCampo] ?? array()));
+    try { $v = sgi_nc_extra_valor($cp, $valor); } catch(SgiErro $e){ $v = mb_substr($valor, 0, 4000, 'UTF-8'); }
+    if($v !== '') $extras[$cp['id']] = $v;
+  }
+  if($orig && ($ja = $db->linha("SELECT id, extras FROM sgi_ocorrencias WHERE numero=?", array($orig)))){
+    /* Já importada: só completa os campos extras, se ainda não tinha. */
+    if($extras && !trim((string)$ja['extras'])){
+      $db->atualizar('sgi_ocorrencias', array('extras'=>json_encode($extras, JSON_UNESCAPED_UNICODE)), $ja['id']);
+      return 'atualizados';
+    }
+    return 'ignorados';
+  }
   $fato = imp_data($l['data_fato'] ?? null); if($fato === false) $fato = null;
   $prazo = imp_data($l['prazo'] ?? null); if($prazo === false) $prazo = null;
   $tipoOc = imp_tipo_oc($l['tipo'] ?? '');
@@ -1883,6 +1987,7 @@ function sgi_importar_linha(SgiDb $db, $me, $tipo, $emp, $l){
              'data_fato'=>$fato, 'prazo'=>$prazo, 'gravidade'=>imp_gravidade($l['gravidade'] ?? ''),
              'acao_imediata'=>imp_txt_longo($l, 'acao_imediata'), 'causa_raiz'=>imp_txt_longo($l, 'causa_raiz'));
   if($respId) $c['responsavel_id'] = $respId;
+  if($extras) $c['extras'] = json_encode($extras, JSON_UNESCAPED_UNICODE);
   /* Campos que só o pacote do Qualyteam traz (cadastro da RNC no formato deles). */
   $cl = imp_sem_acento($l['classificacao'] ?? '');
   if($cl !== ''){
@@ -2218,6 +2323,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     $o['aberta_por_nome'] = $n[(int)$o['aberta_por']] ?? null;
     $o['verificado_por_nome'] = $n[(int)$o['verificado_por']] ?? null;
     $o['causa_dados'] = $o['causa_dados'] ? json_decode($o['causa_dados'], true) : null;
+    $o['extras'] = json_decode((string)($o['extras'] ?? ''), true) ?: new stdClass();
     $o['ciclo'] = (int)$o['ciclo'] ?: 1;
     $o['ciclos_ant'] = array_map(function($c) use ($n){ $c['verificado_por_nome'] = $n[(int)($c['verificado_por'] ?? 0)] ?? null; return $c; },
       (array)(json_decode((string)$o['ciclos_ant'], true) ?: array()));
@@ -2261,6 +2367,13 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
         sgi_exige($me, 'gestor'); sgi_empresa_ok($me, $b['empresa_id']);
         $c['empresa_id'] = (int)$b['empresa_id'];
       }
+      if($o['tipo'] === 'nc'){
+        $ex = sgi_nc_extras_ler($db, $b, 'registro', $o['extras'] ?? null);
+        if($ex !== null){
+          if($f = sgi_nc_extras_faltando($db, $ex, 'registro')) sgi_erro(sgi_frase('Preencha: '.implode(', ', $f)));
+          $c['extras'] = $ex ? json_encode($ex, JSON_UNESCAPED_UNICODE) : null;
+        }
+      }
       $c['atualizado_em'] = sgi_agora();
       $db->atualizar('sgi_ocorrencias', $c, $id);
       sgi_hist($db, 'ocorrencia', $id, $me, 'Dados da ocorrência atualizados.');
@@ -2272,6 +2385,11 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     if(empty($b['empresa_id'])) sgi_erro('Escolha a empresa.');
     sgi_empresa_ok($me, $b['empresa_id']);
     $c = sgi_oc_campos($db, $b, $tipo);
+    if($tipo === 'nc'){
+      $ex = sgi_nc_extras_ler($db, $b, 'registro', array()) ?: array();
+      if($f = sgi_nc_extras_faltando($db, $ex, 'registro')) sgi_erro(sgi_frase('Preencha: '.implode(', ', $f)));
+      if($ex) $c['extras'] = json_encode($ex, JSON_UNESCAPED_UNICODE);
+    }
     if(sgi_nivel($me['papel']) < 2){ $c['responsavel_id'] = null; $c['prazo'] = null; }
     /* Mesma ocorrência registrada de novo nos últimos 30 dias: avisa antes. */
     if(empty($b['ignorar_parecido'])){
@@ -2309,6 +2427,10 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     if(array_key_exists('causa_metodo', $b)){ $mud['causa_metodo'] = $metodo; $mud['causa_dados'] = $dados; }
     foreach(array('causa_raiz', 'acao_imediata', 'resposta') as $k)
       if(array_key_exists($k, $b)) $mud[$k] = sgi_txt($b, $k, 8000);
+    if($o['tipo'] === 'nc'){
+      $ex = sgi_nc_extras_ler($db, $b, 'analise', $o['extras'] ?? null);
+      if($ex !== null) $mud['extras'] = $ex ? json_encode($ex, JSON_UNESCAPED_UNICODE) : null;
+    }
     /* Quem preenche a análise numa RNC ainda "Aberta" já começou a
        análise: a fase anda sozinha, para a tela mostrar o passo certo. */
     $andou = $o['tipo'] === 'nc' && $o['status'] === 'aberta'
@@ -2349,6 +2471,8 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     if($o['tipo'] === 'nc'){
       if($para === 'acao' && $de === 'analise' && !trim((string)$o['causa_raiz']))
         sgi_erro('Registre a causa raiz antes de montar o plano de ação.');
+      if($para === 'acao' && $de === 'analise' && ($f = sgi_nc_extras_faltando($db, $o['extras'] ?? null, 'analise')))
+        sgi_erro(sgi_frase('Preencha na análise de causa: '.implode(', ', $f)));
       if($para === 'verificacao'){
         if(!$total) sgi_erro($ciclo > 1 ? 'Cadastre pelo menos uma ação no novo plano (o anterior não foi eficaz).' : 'Cadastre pelo menos uma ação no plano.');
         if($pend) sgi_erro('Ainda há '.$pend.' ação(ões) pendente(s), sem evidência, no plano. Cada responsável registra a evidência ao concluir a sua.');
@@ -2629,7 +2753,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     $d = sgi_doc_carregar($db, $me, $b['id'] ?? 0);
     $n = sgi_nomes($db);
     $vers = $db->q("SELECT id, versao, nome_original, bytes, alteracao, status, enviado_por, enviado_em,
-      decidido_por, decidido_em, parecer FROM sgi_doc_versoes WHERE documento_id=? ORDER BY versao DESC", array((int)$d['id']));
+      decidido_por, decidido_em, parecer, origem FROM sgi_doc_versoes WHERE documento_id=? ORDER BY versao DESC", array((int)$d['id']));
     $envolvido = sgi_doc_envolvido($me, $d);
     if(sgi_nivel($me['papel']) < 2 && !$envolvido)
       $vers = array_values(array_filter($vers, function($v) use ($d){ return (int)$v['versao'] === (int)$d['versao_vigente']; }));
@@ -2959,7 +3083,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       if($vig) $db->q("UPDATE sgi_doc_versoes SET status='substituida' WHERE documento_id=? AND status='aprovada'", array((int)$d['id']));
       $db->inserir('sgi_doc_versoes', $f + array('documento_id'=>(int)$d['id'], 'versao'=>$rv, 'alteracao'=>$alt,
         'status'=>$vig ? 'aprovada' : 'substituida', 'enviado_por'=>$me['id'], 'enviado_em'=>$quando,
-        'decidido_por'=>$me['id'], 'decidido_em'=>$quando));
+        'decidido_por'=>$me['id'], 'decidido_em'=>$quando, 'origem'=>'qualyteam'));
       if($vig) $db->atualizar('sgi_documentos', array('status'=>'vigente', 'versao_vigente'=>$rv, 'etapa'=>null, 'etapa_prazo'=>null,
         'atualizado_em'=>sgi_agora()), $d['id']);
       sgi_hist($db, 'documento', $d['id'], $me, 'Arquivo da rev. '.$rv.' importado do Qualyteam ('.$f['nome_original'].').');
@@ -3247,6 +3371,44 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       'objetivo'=>$p['objetivo'], 'entradas'=>$p['entradas'], 'saidas'=>$p['saidas'], 'recursos'=>$p['recursos'],
       'diagrama'=>$p['diagrama'] ? array('nome'=>$p['diagrama_nome'], 'imagem'=>strpos((string)$p['diagrama_mime'], 'image/') === 0) : null);
     return array('processo'=>$proc, 'documentos'=>$docs, 'indicadores'=>$inds, 'ocorrencias'=>$ncs, 'riscos'=>$rsc);
+  }
+
+  case 'nc_campos_salvar': {
+    /* Lista inteira dos campos extras da NC. Campo que já tem valor
+       gravado não pode sumir: desative em vez de excluir. */
+    sgi_exige_perm($me, 'geral.empresa', 'gestor');
+    $tipos = sgi_nc_tipos_campo();
+    $antes = array(); foreach(sgi_nc_campos($db) as $c) $antes[$c['id']] = $c;
+    $n = 0; foreach($antes as $id => $c) $n = max($n, (int)substr($id, 1));
+    $novos = array(); $nomes = array();
+    foreach(array_slice((array)($b['campos'] ?? array()), 0, 40) as $c){
+      if(!is_array($c)) continue;
+      $nome = trim(preg_replace('/\s+/u', ' ', (string)($c['nome'] ?? '')));
+      if($nome === '') sgi_erro('Todo campo precisa de um nome.');
+      $nome = mb_substr($nome, 0, 120, 'UTF-8');
+      if(in_array(imp_sem_acento($nome), $nomes, true)) sgi_erro('Há dois campos chamados "'.$nome.'".');
+      $nomes[] = imp_sem_acento($nome);
+      $tipo = isset($tipos[$c['tipo'] ?? '']) ? $c['tipo'] : sgi_erro('Tipo inválido no campo "'.$nome.'".');
+      $opc = array();
+      if($tipo === 'lista'){
+        foreach(array_slice((array)($c['opcoes'] ?? array()), 0, 50) as $x){ $x = mb_substr(trim((string)$x), 0, 80, 'UTF-8'); if($x !== '' && !in_array($x, $opc, true)) $opc[] = $x; }
+        if(!$opc) sgi_erro('O campo "'.$nome.'" é uma lista: informe as opções.');
+      }
+      $id = (string)($c['id'] ?? '');
+      if(!isset($antes[$id])) $id = 'c'.(++$n);
+      $novos[] = array('id'=>$id, 'nome'=>$nome, 'tipo'=>$tipo, 'opcoes'=>$opc,
+        'fase'=>($c['fase'] ?? '') === 'registro' ? 'registro' : 'analise',
+        'obrigatorio'=>!empty($c['obrigatorio']) ? 1 : 0, 'ativo'=>!isset($c['ativo']) || !empty($c['ativo']) ? 1 : 0);
+    }
+    $ficam = array_column($novos, 'id');
+    foreach($antes as $id => $c){
+      if(in_array($id, $ficam, true)) continue;
+      if($db->valor("SELECT COUNT(*) FROM sgi_ocorrencias WHERE extras LIKE ?", array('%"'.$id.'":%')))
+        sgi_erro('O campo "'.$c['nome'].'" já tem respostas gravadas. Desative em vez de excluir.');
+    }
+    sgi_cfg_gravar($db, 'nc_campos', json_encode($novos, JSON_UNESCAPED_UNICODE));
+    sgi_hist($db, 'config', 0, $me, 'Campos extras da NC atualizados ('.count($novos).').');
+    return array('campos'=>$novos);
   }
 
   case 'config_salvar': {
@@ -4585,7 +4747,10 @@ function sgi_soffice(){
 }
 function sgi_pdf_ok($nome){
   $ext = strtolower(pathinfo((string)$nome, PATHINFO_EXTENSION));
-  return in_array($ext, array('doc','docx','rtf','odt','ppt','pptx','pps','ppsx','odp'), true) && sgi_soffice() !== null;
+  /* Planilha e Visio também: diagrama de processo em Excel vira tabela solta
+     no leitor do navegador; em PDF fica como foi desenhado (células
+     mescladas, cores, setas). */
+  return in_array($ext, array('doc','docx','rtf','odt','ppt','pptx','pps','ppsx','odp','xls','xlsx','xlsm','ods','vsd','vsdx'), true) && sgi_soffice() !== null;
 }
 function sgi_pdf_convertido($origem){
   $dir = sgi_pasta().'/pdf';
@@ -4602,7 +4767,10 @@ function sgi_pdf_convertido($origem){
     $tmp = sys_get_temp_dir().'/sgi_pdf_'.bin2hex(random_bytes(6));
     @mkdir($tmp, 0700, true);
     $cmd = (is_executable('/usr/bin/timeout') ? '/usr/bin/timeout 120 ' : '').escapeshellarg($bin).
-      ' --headless --norestore --nolockcheck -env:UserInstallation=file:///tmp/sgi_lo_perfil --convert-to pdf --outdir '.
+      ' --headless --norestore --nolockcheck -env:UserInstallation=file:///tmp/sgi_lo_perfil --convert-to '.
+      /* Planilha: cada aba numa página só, para o diagrama não sair picado. */
+      escapeshellarg(in_array(strtolower(pathinfo($origem, PATHINFO_EXTENSION)), array('xls','xlsx','xlsm','ods'), true)
+        ? 'pdf:calc_pdf_Export:{"SinglePageSheets":{"type":"boolean","value":"true"}}' : 'pdf').' --outdir '.
       escapeshellarg($tmp).' '.escapeshellarg($origem).' 2>&1';
     $saida = array(); $cod = 0;
     exec('HOME=/tmp '.$cmd, $saida, $cod);

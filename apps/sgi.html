@@ -2663,6 +2663,51 @@ function csv(nome, linhas, cab, fn){
 
 /* Formulário de registro/edição. tipo fixo quando vem de outro lugar. */
 function novaOcorrencia(tipo, pre){ formOcorrencia(pre || {tipo:tipo || ''}, null); }
+/* ── Campos extras da NC ──
+   Definidos em Configurações (S.cfg.nc_campos). fase: 'registro' (cadastro
+   da ocorrência) ou 'analise' (análise de causa). */
+var TIPOS_CAMPO = [['texto','Texto curto'], ['longo','Texto longo'], ['sim_nao','Sim ou não'], ['lista','Lista de opções'], ['data','Data'], ['numero','Número']];
+function ncCampos(fase, comInativos){
+  var l = []; try { l = JSON.parse(S.cfg.nc_campos || '[]') || []; } catch(e){}
+  return l.filter(function(c){ return (!fase || c.fase === fase) && (comInativos || +c.ativo); });
+}
+function extraInput(c, v){
+  var id = 'fx_'+c.id, rot = '<span>'+esc(c.nome)+(+c.obrigatorio ? ' <b class="obr">*</b>' : '')+'</span>';
+  v = v == null ? '' : String(v);
+  var campo;
+  if(c.tipo === 'longo') campo = '<textarea id="'+id+'" style="min-height:56px">'+esc(v)+'</textarea>';
+  else if(c.tipo === 'sim_nao') campo = '<select id="'+id+'">'+opcoes([['sim','Sim'], ['nao','Não']], v, 'Selecione')+'</select>';
+  else if(c.tipo === 'lista') campo = '<select id="'+id+'">'+opcoes((c.opcoes || []).concat(v && (c.opcoes || []).indexOf(v) < 0 ? [v] : []), v, 'Selecione')+'</select>';
+  else if(c.tipo === 'data') campo = '<input type="date" id="'+id+'" value="'+esc(v)+'">';
+  else if(c.tipo === 'numero') campo = '<input type="number" step="any" id="'+id+'" value="'+esc(v)+'">';
+  else campo = '<input type="text" id="'+id+'" maxlength="500" value="'+esc(v)+'">';
+  return '<label class="campo">'+rot+campo+'</label>';
+}
+function extrasForm(fase, vals){
+  var l = ncCampos(fase); vals = vals || {};
+  if(!l.length) return '';
+  var curtos = l.filter(function(c){ return c.tipo !== 'longo'; }), longos = l.filter(function(c){ return c.tipo === 'longo'; });
+  return (curtos.length ? '<div class="grade">'+curtos.map(function(c){ return extraInput(c, vals[c.id]); }).join('')+'</div>' : '')+
+    longos.map(function(c){ return extraInput(c, vals[c.id]); }).join('');
+}
+function lerExtras(fase){
+  var d = {}; ncCampos(fase).forEach(function(c){ if($('fx_'+c.id)) d[c.id] = val('fx_'+c.id); }); return d;
+}
+function extrasFaltando(fase, d){
+  return ncCampos(fase).filter(function(c){ return +c.obrigatorio && !String(d[c.id] || '').trim(); }).map(function(c){ return c.nome; });
+}
+function extraTexto(c, v){
+  if(c.tipo === 'sim_nao') return v === 'sim' ? 'Sim' : v === 'nao' ? 'Não' : v;
+  if(c.tipo === 'data') return dt(v);
+  if(c.tipo === 'numero') return String(v).replace('.', ',');
+  return v;
+}
+/* [rótulo, texto] dos campos preenchidos, inclusive de campos já desativados. */
+function extrasDados(fase, vals){
+  vals = vals || {};
+  return ncCampos(fase, true).filter(function(c){ return vals[c.id] != null && vals[c.id] !== ''; }).map(function(c){ return [c.nome, extraTexto(c, vals[c.id])]; });
+}
+
 function formOcorrencia(o, depois){
   var editar = !!o.id, tipo = o.tipo || '';
   var emps = minhasEmpresas().map(function(e){ return [e.id, e.nome]; });
@@ -2681,7 +2726,7 @@ function formOcorrencia(o, depois){
       if(!editar && !d.tipo){ avisar('Escolha o que você quer registrar.', true); return; }
       if(t === 'nc'){
         var falta = [['titulo', 'a ocorrência'], ['data_fato', 'a data de ocorrência'], ['processo', 'o processo'], ['origem', 'a origem']]
-          .filter(function(x){ return !d[x[0]]; }).map(function(x){ return x[1]; });
+          .filter(function(x){ return !d[x[0]]; }).map(function(x){ return x[1]; }).concat(extrasFaltando('registro', d.extras || {}));
         if(falta.length){ avisar('Preencha '+falta.join(', ')+'.', true); return; }
       }
       if(b.getAttribute('data-ignorar')) d.ignorar_parecido = 1;
@@ -2700,7 +2745,8 @@ function formOcorrencia(o, depois){
     var disp = !$('fDisp') || $('fDisp').checked;
     d.acao_imediata = disp ? val('fImed') : ''; d.responsavel_id = disp && $('fResp') ? val('fResp') : ''; d.prazo = disp && $('fPrazo') ? val('fPrazo') : '';
     if($('fReq')){ d.requisito = val('fReq'); d.indicador_ccq = val('fCcq');
-      var c = document.querySelector('input[name=fClass]:checked'); d.classificacao = c ? c.value : ''; }
+      var c = document.querySelector('input[name=fClass]:checked'); d.classificacao = c ? c.value : '';
+      d.extras = lerExtras('registro'); }
     ['canal','linha','veiculo','reclamante','contato','protocolo_externo'].forEach(function(k){ if($('fr_'+k)) d[k] = val('fr_'+k); });
     return d;
   }
@@ -2726,6 +2772,7 @@ function formOcorrencia(o, depois){
         '<label class="campo"><span>Ocorrência <b class="obr">*</b></span><input type="text" id="fTit" maxlength="200" value="'+esc(o.titulo)+'" placeholder="Resumo em uma linha"></label>'+
         '<div class="grade"><label class="campo"><span>Requisito</span><input type="text" id="fReq" maxlength="200" value="'+esc(o.requisito)+'" placeholder="Item da norma, lei ou procedimento"></label>'+
         '<label class="campo"><span>Indicador CCQ</span><select id="fCcq"><option value="">Selecione</option>'+(o.indicador_ccq ? '<option selected>'+esc(o.indicador_ccq)+'</option>' : '')+'</select></label></div>'+
+        extrasForm('registro', o.extras)+
         '<label class="campo"><span>Descrição</span><textarea id="fDesc" placeholder="O que aconteceu, onde, quem estava envolvido, qual o impacto">'+esc(o.descricao)+'</textarea></label>'+
         '<div class="grade"><label class="campo"><span>Data de ocorrência <b class="obr">*</b></span><input type="date" id="fData" max="'+S.hoje+'" value="'+esc(o.data_fato)+'"></label>'+
         '<label class="campo"><span>Processo <b class="obr">*</b></span><select id="fProc">'+opcoes(procs, o.processo, 'Selecione')+'</select></label>'+
@@ -2879,6 +2926,7 @@ function desenharOc(r){
     ['Responsável', o.responsavel], ['Prazo para tratar', o.prazo ? dt(o.prazo) + (vencido(o.prazo) && ['aberta','analise','acao'].indexOf(o.status) >= 0 ? ' (vencido)' : '') : ''],
     ['Verificação de eficácia', o.eficacia_prazo ? dt(o.eficacia_prazo) : ''],
     ['Ação imediata', o.acao_imediata], ['Aberta por', (o.aberta_por_nome || '') + ' em ' + dth(o.criado_em)]];
+  if(nc) Array.prototype.splice.apply(dados, [4, 0].concat(extrasDados('registro', o.extras)));
   if(rec) dados.splice(1, 0, ['Canal', o.canal], ['Protocolo', o.protocolo_externo], ['Linha', o.linha], ['Veículo', o.veiculo], ['Reclamante', o.reclamante], ['Contato', o.contato]);
   h += '<div class="cartao'+mais('registro')+'"><h3>Registro</h3><dl class="def">'+dados.filter(function(x){ return x[1]; }).map(function(x){ return '<dt>'+esc(x[0])+'</dt><dd>'+esc(x[1])+'</dd>'; }).join('')+'</dl>'+
     (r.ligadas.length ? '<div style="margin-top:10px" class="peq">Ligada a: '+r.ligadas.map(function(x){ return '<a href="#" onclick="abrirOc('+x.id+');return false">'+esc(x.numero)+'</a>'; }).join(', ')+'</div>' : '')+'</div>';
@@ -2896,9 +2944,11 @@ function desenharOc(r){
     if(edita){
       h += '<label class="campo an-met"><span>Método</span><select id="anMet">'+opcoes(paresObj(S.L.metodos_causa), met)+'</select></label><div id="anCampos"></div>'+
         '<div class="campo"><span>Causa raiz</span><div id="anRaizOpc"></div><textarea id="anRaiz" placeholder="A causa que, eliminada, impede o problema de voltar">'+esc(o.causa_raiz)+'</textarea></div>'+
+        (nc ? extrasForm('analise', o.extras) : '')+
         '<button class="btn pri sm" id="btSalvarAn">Salvar análise</button>';
     } else {
-      h += metodoLeitura(met, cd) + '<dl class="def" style="margin-top:8px"><dt>Causa raiz</dt><dd>'+(esc(o.causa_raiz) || '<span class="mudo">Não registrada.</span>')+'</dd></dl>';
+      h += metodoLeitura(met, cd) + '<dl class="def" style="margin-top:8px"><dt>Causa raiz</dt><dd>'+(esc(o.causa_raiz) || '<span class="mudo">Não registrada.</span>')+'</dd>'+
+        (nc ? extrasDados('analise', o.extras).map(function(x){ return '<dt>'+esc(x[0])+'</dt><dd>'+esc(x[1])+'</dd>'; }).join('') : '')+'</dl>';
     }
     h += '</div>';
   }
@@ -2958,7 +3008,9 @@ function desenharOc(r){
     var desenhaMet = function(){ $('anCampos').innerHTML = metodoEdicao(val('anMet'), cd, o.titulo); ligarPorques(); ligar6M(); };
     $('anMet').onchange = desenhaMet; desenhaMet();
     $('btSalvarAn').onclick = function(){
-      executar(this, api('oc_analise', {id:o.id, causa_metodo:val('anMet'), causa_dados:lerMetodo(val('anMet')), causa_raiz:val('anRaiz')}),
+      var dAn = {id:o.id, causa_metodo:val('anMet'), causa_dados:lerMetodo(val('anMet')), causa_raiz:val('anRaiz')};
+      if(nc && ncCampos('analise').length) dAn.extras = lerExtras('analise');
+      executar(this, api('oc_analise', dAn),
         function(){ avisar('Análise salva.'); recarregarOc(); });
     };
   }
@@ -3636,7 +3688,7 @@ function desenharDoc(r){
     h += '<div class="cartao"><h3>Revisões</h3>'+(r.versoes.length ? r.versoes.map(function(v){
       var pv = r.pareceres.filter(function(x){ return +x.versao_id === +v.id; });
       return '<div class="acao-it"><div class="l1"><b>rev. '+v.versao+'</b>'+selo(v.status, {pendente:'Aguardando aprovação', aprovada:'Vigente', reprovada:'Reprovada', substituida:'Substituída'}[v.status])+
-        '<span class="mudo peq" style="margin-left:auto">'+esc(v.enviado_por_nome || '')+' · '+dth(v.enviado_em)+'</span></div>'+
+        '<span class="mudo peq" style="margin-left:auto">'+(v.origem === 'qualyteam' ? 'Qualyteam · '+dt(v.enviado_em) : esc(v.enviado_por_nome || '')+' · '+dth(v.enviado_em))+'</span></div>'+
         '<div class="ds">'+esc(v.alteracao)+'</div>'+
         (pv.length ? pv.map(function(x){ return '<div class="peq"><span class="mudo">'+(x.etapa === 'consenso' ? 'Consenso' : 'Aprovação')+' · '+esc(x.nome)+':</span> '+
             esc({aceito:'de acordo', aprovado:'aprovou', devolvido:'devolveu'}[x.decisao] || x.decisao)+(x.texto ? ' · '+esc(x.texto) : '')+'</div>'; }).join('')
@@ -3703,6 +3755,13 @@ function registroFluxo(r, v){
   var fx = r.fluxo, pv = r.pareceres.filter(function(x){ return +x.versao_id === +v.id; });
   var linha = function(ic, quem, oque, quando, cls){
     return '<li class="'+(cls || '')+'"><i>'+ic+'</i><b>'+esc(quem)+'</b><span>'+oque+'</span><time>'+(quando ? dth(quando) : '')+'</time></li>'; };
+  if(v.origem === 'qualyteam'){
+    /* Revisão trazida do Qualyteam: o fluxo foi feito lá. Mostra quem consta
+       no cadastro, sem "não respondeu" e sem quem só importou. */
+    return '<ol class="reg-fluxo">'+linha('1', fx.elaborador || '—', 'elaborador · no Qualyteam', null, 'ok')+
+      fx.consensadores.map(function(c){ return linha('2', c.nome, 'consenso · no Qualyteam', null, 'ok'); }).join('')+
+      linha('3', fx.aprovador || '—', 'aprovou e publicou no Qualyteam', v.decidido_em, 'ok')+'</ol>';
+  }
   var h = linha('1', v.enviado_por_nome || '—', 'elaborou e enviou a rev. '+v.versao, v.enviado_em, 'ok');
   var consIds = fx.consensadores.map(function(c){ return +c.id; });
   var consP = pv.filter(function(x){ return x.etapa === 'consenso'; });
@@ -3788,7 +3847,8 @@ function abrirVisor(r, vid){
   /* Painel lateral */
   var pv = r.pareceres.filter(function(x){ return +x.versao_id === +v.id; });
   var h = '<div class="bloco"><h4>O que mudou nesta revisão</h4><div>'+esc(v.alteracao || '—')+'</div>'+
-    '<div class="mudo peq" style="margin-top:6px">Enviada por '+esc(v.enviado_por_nome || '—')+' em '+dth(v.enviado_em)+'</div></div>';
+    '<div class="mudo peq" style="margin-top:6px">'+(v.origem === 'qualyteam' ? 'Trazida do Qualyteam (publicada lá em '+dt(v.enviado_em)+')'
+      : 'Enviada por '+esc(v.enviado_por_nome || '—')+' em '+dth(v.enviado_em))+'</div></div>';
   h += '<div class="bloco"><h4>Registro desta revisão</h4>'+registroFluxo(r, v)+'</div>';
   var comTexto = pv.filter(function(p){ return p.texto; });
   if(comTexto.length || (!pendente && v.parecer)){
@@ -4400,6 +4460,8 @@ function telaConfig(){
     '<div class="cartao"><h3>Módulos do sistema <small>'+(S.eu.admin_hub ? 'desligado, o módulo some para todos' : 'só o administrador do Hub muda')+'</small></h3><div id="cfLiga"></div>'+
       '<p class="mudo peq" style="margin:12px 0 0">Ligado, o módulo aparece para quem tem o módulo marcado no nível de acesso.</p></div>'+
     '<div class="cartao"><h3>Configuração dos módulos</h3><div id="cfMod"></div></div>'+
+    (pode('geral.empresa') || S.eu.papel === 'gestor' ? '<div class="cartao"><h3>Campos extras da NC <small>perguntas a mais no registro ou na análise de causa</small></h3><div id="cfNcCampos"></div>'+
+      '<button class="btn sm pri" id="cfNovoCampo" style="margin-top:10px">+ Campo</button></div>' : '')+
     '<div class="cartao"><h3>Indicadores</h3><div id="cfInd"></div><button class="btn sm pri" id="cfNovoInd" style="margin-top:10px">+ Indicador</button></div>'+
     '<div class="cartao"><h3>Espaço no servidor</h3><div id="cfEspaco" class="vazio">Calculando…</div></div>'+
     (S.eu.admin_hub ? '<div class="cartao"><h3>E-mails do SGI <small>avisos de Documentos, convites da Agenda e novidades</small></h3><div id="cfFila" class="vazio">Carregando…</div></div>' : '')+
@@ -4411,6 +4473,7 @@ function telaConfig(){
   $('cfProcAdd').onclick = function(){ var nm = val('cfProcNome'); if(!nm) return;
     executar(this, api('processo_salvar', {nome:nm}), function(r){ S.processos.push({id:r.id, nome:nm, ativo:1}); $('cfProcNome').value = ''; desenharProcessos(); }); };
   desenharProcessos(); formConfigModulos(); desenharLiga();
+  if($('cfNcCampos')){ desenharNcCampos(); $('cfNovoCampo').onclick = function(){ editarNcCampo(null); }; }
   S.catalogoPerms = null; desenharNiveis();
   $('cfImportar').onclick = telaImportar;
   $('cfNovoInd').onclick = function(){ editarIndicador({sentido:'maior', casas:1, ativo:1}); };
@@ -4426,6 +4489,48 @@ function telaConfig(){
       tr.onclick = function(){ editarIndicador(r.indicadores.filter(function(i){ return +i.id === +tr.getAttribute('data-ind'); })[0]); };
     });
   });
+}
+function desenharNcCampos(){
+  var l = ncCampos(null, true);
+  $('cfNcCampos').innerHTML = l.length ? '<div class="tab-wrap" style="box-shadow:none"><table><thead><tr><th>Campo</th><th>Tipo</th><th>Onde aparece</th><th>Obrigatório</th><th></th></tr></thead><tbody>'+
+    l.map(function(c, i){ return '<tr class="cl" data-campo="'+i+'"><td><b>'+esc(c.nome)+'</b>'+(+c.ativo ? '' : ' <span class="selo s-cancelada">inativo</span>')+'</td>'+
+      '<td>'+esc((TIPOS_CAMPO.filter(function(t){ return t[0] === c.tipo; })[0] || ['', c.tipo])[1])+(c.tipo === 'lista' ? ' <span class="mudo peq">('+(c.opcoes || []).length+')</span>' : '')+'</td>'+
+      '<td>'+(c.fase === 'registro' ? 'Registro da ocorrência' : 'Análise de causa')+'</td><td>'+(+c.obrigatorio ? 'Sim' : 'Não')+'</td><td class="mudo peq">editar</td></tr>'; }).join('')+
+    '</tbody></table></div>' : '<div class="mudo">Nenhum campo extra. Os campos criados aqui aparecem no registro ou na análise de causa de toda não conformidade.</div>';
+  Array.prototype.forEach.call($('cfNcCampos').querySelectorAll('[data-campo]'), function(tr){ tr.onclick = function(){ editarNcCampo(+tr.getAttribute('data-campo')); }; });
+}
+/* i: posição na lista (null = campo novo). Grava a lista inteira. */
+function editarNcCampo(i){
+  var lista = ncCampos(null, true).map(function(c){ return Object.assign({}, c); });
+  var c = i === null ? {nome:'', tipo:'sim_nao', opcoes:[], fase:'analise', obrigatorio:0, ativo:1} : lista[i];
+  var grava = function(b, nova, msg){
+    executar(b, api('nc_campos_salvar', {campos:nova}), function(r){
+      S.cfg.nc_campos = JSON.stringify(r.campos); fecharModal(); desenharNcCampos(); avisar(msg);
+    });
+  };
+  var botoes = [{t:'Cancelar', fn:fecharModal}];
+  if(i !== null) botoes.unshift({t:'Excluir', cls:'perigo', fn:function(b){
+    if(!confirm('Excluir o campo "'+c.nome+'"? Se ele já tem respostas, desative em vez de excluir.')) return;
+    grava(b, lista.filter(function(x, k){ return k !== i; }), 'Campo excluído.');
+  }});
+  botoes.push({t:'Salvar', cls:'pri', fn:function(b){
+    var n = {id:c.id, nome:val('ncNome'), tipo:val('ncTipo'), fase:val('ncFase'), obrigatorio:$('ncObr').checked ? 1 : 0, ativo:$('ncAtivo').checked ? 1 : 0,
+      opcoes:$('ncOpc').value.split('\n').map(function(x){ return x.trim(); }).filter(Boolean)};
+    if(!n.nome){ avisar('Dê um nome ao campo.', true); return; }
+    if(n.tipo === 'lista' && !n.opcoes.length){ avisar('Escreva as opções da lista, uma por linha.', true); return; }
+    var nova = lista.slice(); if(i === null) nova.push(n); else nova[i] = n;
+    grava(b, nova, 'Campo salvo.');
+  }});
+  modal(i === null ? 'Novo campo da NC' : 'Editar campo da NC',
+    '<label class="campo"><span>Nome (a pergunta)</span><input type="text" id="ncNome" maxlength="120" value="'+esc(c.nome)+'" placeholder="Ex.: É necessário atualizar a documentação?"></label>'+
+    '<div class="grade"><label class="campo"><span>Tipo de resposta</span><select id="ncTipo">'+opcoes(TIPOS_CAMPO, c.tipo)+'</select></label>'+
+    '<label class="campo"><span>Onde aparece</span><select id="ncFase">'+opcoes([['registro','Registro da ocorrência'], ['analise','Análise de causa']], c.fase)+'</select></label></div>'+
+    '<label class="campo" id="ncOpcBox"><span>Opções (uma por linha)</span><textarea id="ncOpc" style="min-height:80px">'+esc((c.opcoes || []).join('\n'))+'</textarea></label>'+
+    '<label class="peq" style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" id="ncObr"'+(+c.obrigatorio ? ' checked' : '')+'> Obrigatório <span class="mudo">(no registro, para registrar; na análise, para passar ao plano de ação)</span></label>'+
+    '<label class="peq" style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" id="ncAtivo"'+(+c.ativo ? ' checked' : '')+'> Ativo <span class="mudo">(inativo some do formulário; as respostas já dadas continuam na ficha)</span></label>',
+    botoes);
+  var opc = function(){ $('ncOpcBox').hidden = val('ncTipo') !== 'lista'; };
+  $('ncTipo').onchange = opc; opc();
 }
 function desenharEmpresasCfg(){
   $('cfEmp').innerHTML = S.empresas.length ? '<div class="chips">'+S.empresas.map(function(e){

@@ -402,6 +402,8 @@ confere('pacote: revisão 0 vale', (int)$d2['documento']['versao_vigente'] === 0
 api(2, 'importar_arquivo', array('codigo'=>'EXT-0140', 'revisao'=>'1', 'alteracao'=>'Previsão 06/01/2026'), arquivo('prev1.pdf'));
 api(2, 'importar_arquivo', array('codigo'=>'EXT-0140', 'revisao'=>'2', 'vigente'=>1), arquivo('prev2.vsd', 'visio'));
 $ve = $db->q("SELECT versao, status FROM sgi_doc_versoes WHERE documento_id=(SELECT id FROM sgi_documentos WHERE codigo='EXT-0140') ORDER BY versao");
+confere('pacote: revisão importada fica marcada como do Qualyteam', $db->valor("SELECT origem FROM sgi_doc_versoes WHERE documento_id=? AND versao=21", array($d1['id'])) === 'qualyteam'
+  && api(2, 'doc_detalhe', array('id'=>$d1['id']))['versoes'][0]['origem'] === 'qualyteam');
 confere('pacote: arquivos antigos do externo ficam como histórico', count($ve) === 2 && $ve[0]['status'] === 'substituida' && $ve[1]['status'] === 'aprovada');
 confere('pacote: tipo estranho continua barrado fora da importação', strpos((string)erro(2, 'anexo_enviar', array('ref_tipo'=>'ocorrencia', 'ref_id'=>$o['id']), arquivo('x.vsd')), 'não aceito') !== false);
 
@@ -435,6 +437,55 @@ $r = api(2, 'importar', array('tipo'=>'acoes', 'linhas'=>array($l)));
 confere('pacote: ação de quem não tem login também não duplica', $r['ignorados'] === 1 && $r['criados'] === 0);
 $r = api(2, 'importar', array('tipo'=>'acoes', 'linhas'=>array(array_merge($l, array('responsavel'=>'Ana Gestora', 'evidencia'=>'Lista de presença')))));
 confere('pacote: mesma ação de outro responsável entra', $r['criados'] === 1);
+echo "Campos extras da NC\n";
+confere('campos extras: só gestor configura', erro(3, 'nc_campos_salvar', array('campos'=>array())) !== null);
+confere('campos extras: lista precisa de opções', strpos((string)erro(2, 'nc_campos_salvar', array('campos'=>array(array('nome'=>'Turno', 'tipo'=>'lista', 'fase'=>'registro')))), 'opções') !== false);
+confere('campos extras: nome repetido barrado', erro(2, 'nc_campos_salvar', array('campos'=>array(array('nome'=>'Turno', 'tipo'=>'texto'), array('nome'=>'turno', 'tipo'=>'texto')))) !== null);
+$cp = api(2, 'nc_campos_salvar', array('campos'=>array(
+  array('nome'=>'Turno', 'tipo'=>'lista', 'opcoes'=>array('Manhã', 'Tarde', 'Manhã', ''), 'fase'=>'registro', 'obrigatorio'=>1),
+  array('nome'=>'Atualizar riscos?', 'tipo'=>'sim_nao', 'fase'=>'analise', 'obrigatorio'=>1),
+  array('nome'=>'Custo estimado', 'tipo'=>'numero', 'fase'=>'analise'))))['campos'];
+confere('campos extras: gravados com id e opções limpas', count($cp) === 3 && $cp[0]['id'] === 'c1' && $cp[2]['id'] === 'c3' && $cp[0]['opcoes'] === array('Manhã', 'Tarde')
+  && json_decode(api(2, 'eu')['cfg']['nc_campos'], true)[1]['tipo'] === 'sim_nao');
+$baseNc = array('tipo'=>'nc', 'empresa_id'=>$A, 'titulo'=>'Ônibus saiu sem vistoria', 'descricao'=>'Teste dos campos extras', 'gravidade'=>'media', 'ignorar_parecido'=>1);
+confere('campos extras: obrigatório do registro cobrado', strpos((string)erro(2, 'oc_salvar', $baseNc), 'Turno') !== false);
+confere('campos extras: valor fora da lista barrado', strpos((string)erro(2, 'oc_salvar', $baseNc + array('extras'=>array('c1'=>'Noite'))), 'opções') !== false);
+$nx = api(2, 'oc_salvar', $baseNc + array('extras'=>array('c1'=>'Tarde', 'c2'=>'sim')));
+$ox = api(2, 'oc_detalhe', array('id'=>$nx['id']))['ocorrencia'];
+confere('campos extras: registro grava só os da fase', $ox['extras'] == array('c1'=>'Tarde'));
+api(2, 'oc_analise', array('id'=>$nx['id'], 'causa_metodo'=>'livre', 'causa_raiz'=>'Checklist não exigido na saída', 'extras'=>array('c3'=>'1.500,50')));
+confere('campos extras: número inválido barrado', strpos((string)erro(2, 'oc_analise', array('id'=>$nx['id'], 'extras'=>array('c3'=>'mil'))), 'número') !== false);
+confere('campos extras: análise não passa ao plano sem o obrigatório', strpos((string)erro(2, 'oc_status', array('id'=>$nx['id'], 'para'=>'acao')), 'Atualizar riscos?') !== false);
+api(2, 'oc_analise', array('id'=>$nx['id'], 'extras'=>array('c2'=>'Não', 'c3'=>'1500.5')));
+api(2, 'oc_status', array('id'=>$nx['id'], 'para'=>'acao'));
+$ox = api(2, 'oc_detalhe', array('id'=>$nx['id']))['ocorrencia'];
+confere('campos extras: análise guarda e o plano abre', $ox['status'] === 'acao' && $ox['extras'] == array('c1'=>'Tarde', 'c2'=>'nao', 'c3'=>'1500.5'));
+confere('campos extras: campo com resposta não pode ser excluído', strpos((string)erro(2, 'nc_campos_salvar', array('campos'=>array($cp[0], $cp[2]))), 'Desative') !== false);
+$cp[1]['ativo'] = 0;
+api(2, 'nc_campos_salvar', array('campos'=>$cp));
+$q = api(2, 'oc_salvar', array('id'=>$nx['id'], 'titulo'=>'Ônibus saiu sem vistoria', 'descricao'=>'Editada', 'extras'=>array('c1'=>'Manhã')));
+$ox = api(2, 'oc_detalhe', array('id'=>$nx['id']))['ocorrencia'];
+confere('campos extras: inativo some da cobrança e a resposta fica', $ox['extras']['c1'] === 'Manhã' && $ox['extras']['c2'] === 'nao');
+$r = api(2, 'importar', array('tipo'=>'ocorrencias', 'empresa_id'=>$A, 'linhas'=>array(
+  array('numero'=>'2021:050:0', 'titulo'=>'NC importada com perguntas', 'tipo_sgi'=>'nc', 'status'=>'encerrada',
+        'extras'=>array('Mudar documentação do SGQ?'=>'Não', 'Qual documento?'=>'DG0016 Diagrama Financeiro', 'Turno'=>'Noite', 'Vazio'=>'-'),
+        'extras_def'=>array('Mudar documentação do SGQ?'=>array('tipo'=>'sim_nao', 'obrigatorio'=>1))))));
+$camposDef = json_decode(api(2, 'eu')['cfg']['nc_campos'], true);
+$porNome = array_column($camposDef, null, 'nome');
+$oi = $db->linha("SELECT extras FROM sgi_ocorrencias WHERE numero='2021:050:0'");
+$ei = json_decode($oi['extras'], true);
+confere('campos extras: importação cria o campo pelo modelo', $r['criados'] === 1 && $porNome['Mudar documentação do SGQ?']['tipo'] === 'sim_nao'
+  && (int)$porNome['Mudar documentação do SGQ?']['obrigatorio'] === 1 && $porNome['Qual documento?']['tipo'] === 'texto' && !isset($porNome['Vazio']));
+confere('campos extras: importação usa campo existente e guarda o valor', $ei[$porNome['Mudar documentação do SGQ?']['id']] === 'nao'
+  && $ei['c1'] === 'Noite' && count($camposDef) === 5);
+$db->q("UPDATE sgi_ocorrencias SET extras=NULL WHERE numero='2021:050:0'");
+$r = api(2, 'importar', array('tipo'=>'ocorrencias', 'empresa_id'=>$A, 'linhas'=>array(
+  array('numero'=>'2021:050:0', 'titulo'=>'NC importada com perguntas', 'extras'=>array('Qual documento?'=>'DG0016')))));
+confere('campos extras: reimportar completa quem não tinha', $r['atualizados'] === 1
+  && json_decode($db->valor("SELECT extras FROM sgi_ocorrencias WHERE numero='2021:050:0'"), true) === array($porNome['Qual documento?']['id']=>'DG0016'));
+/* Sem campos obrigatórios para os testes seguintes. */
+sgi_cfg_gravar($db, 'nc_campos', '[]');
+
 /* Os testes seguintes contam documentos externos e códigos EXT-: tira o que este bloco criou. */
 $idsPac = array_column($db->q("SELECT id FROM sgi_documentos WHERE codigo IN ('DI0001','LGPD0001','EXT-0140')"), 'id');
 foreach($idsPac as $i){ $db->q("DELETE FROM sgi_doc_versoes WHERE documento_id=?", array($i)); $db->q("DELETE FROM sgi_documentos WHERE id=?", array($i)); }
