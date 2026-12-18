@@ -468,12 +468,7 @@ html[data-tema="escuro"] .t-contencao{--tc:#f59e0b}html[data-tema="escuro"] .t-c
 .raiz-ok b{color:var(--ok);font-weight:600}
 .raiz-ok a{margin-left:auto;font-size:12.5px}
 .m6{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
-/* Análise em 3 passos: 6M (espinha de peixe), 5 porquês e causa raiz. */
-.an-passo{display:flex;gap:10px;align-items:flex-start;margin:14px 0 8px}
-.an-passo>b{flex:none;width:22px;height:22px;border-radius:50%;background:var(--azul);color:#fff;font-size:12px;display:flex;align-items:center;justify-content:center;margin-top:1px}
-.an-passo strong{display:block;font-size:13.5px;font-weight:600}
-.an-passo span{display:block;font-size:12.5px;color:var(--txt2)}
-html[data-tema="escuro"] .an-passo>b{background:var(--info);color:#111}
+/* Ishikawa (6M) em espinha de peixe. */
 .espinha{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 150px;grid-template-rows:auto 30px auto;gap:0 10px;margin:4px 0 6px}
 .esp-cat{position:relative;padding:8px 10px 6px;border:1px solid var(--borda);border-radius:10px;background:var(--sup);transition:border-color .15s var(--ease), box-shadow .15s var(--ease)}
 .esp-cat.cima{grid-row:1}.esp-cat.baixo{grid-row:3}
@@ -484,16 +479,15 @@ html[data-tema="escuro"] .an-passo>b{background:var(--info);color:#111}
 .esp-n{display:block;font-size:12px;font-weight:600;color:var(--azul);margin-bottom:4px}
 html[data-tema="escuro"] .esp-n{color:var(--info)}
 .esp-cat textarea{min-height:44px;font-size:13px;padding:6px 8px;resize:vertical}
-.esp-ir{margin-top:4px;padding:2px 0;border:0;background:none;color:var(--azul);font:inherit;font-size:12px;cursor:pointer}
-.esp-ir:hover{text-decoration:underline}
-html[data-tema="escuro"] .esp-ir{color:var(--info)}
+.esp-ir{margin-top:6px;padding:4px 9px;border:1px dashed var(--borda2);border-radius:7px;background:transparent;color:var(--txt2);font:inherit;font-size:12px;cursor:pointer}
+.esp-ir:hover{border-color:var(--ok);color:var(--ok)}
+.esp-cat.cat-on .esp-ir{border-style:solid;border-color:var(--ok);background:var(--ok);color:#fff;font-weight:500}
 .esp-linha{grid-row:2;grid-column:1/4;align-self:center;height:3px;background:var(--azul);border-radius:2px;position:relative;margin-right:8px}
 .esp-linha::after{content:'';position:absolute;right:-10px;top:-5px;border-left:11px solid var(--azul);border-top:6.5px solid transparent;border-bottom:6.5px solid transparent}
 .esp-cab{grid-column:4;grid-row:1/4;align-self:center;padding:12px 14px;border-radius:10px;background:var(--azul);color:#fff;font-size:13.5px;font-weight:500;line-height:1.35}
 .esp-cab small{display:block;font-size:11px;font-weight:400;opacity:.75;margin-bottom:2px}
 html[data-tema="escuro"] .esp-linha{background:var(--info)} html[data-tema="escuro"] .esp-linha::after{border-left-color:var(--info)}
 @media(max-width:760px){.espinha{grid-template-columns:1fr;grid-template-rows:none;gap:8px}.esp-cat.cima,.esp-cat.baixo{grid-row:auto}.esp-cat::after,.esp-linha{display:none}.esp-cab{grid-column:1;grid-row:1}}
-.cat-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
 .m6-lei{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px;margin-bottom:10px}
 .m6-lei div{padding:6px 10px;border:1px solid var(--borda);border-radius:8px;font-size:13px}
 .m6-lei div.on{border-color:var(--ok);background:var(--ok-bg)}
@@ -2610,7 +2604,7 @@ function telaNcPainel(){
     c.innerHTML = filtros+kpis+'<div class="ncp">'+
       '<div class="ncp-larga">'+colunas+'</div>'+
       barras('Em andamento por fase', fases, p.abertas+' em andamento')+
-      (nc ? barras('Onde estão as causas (6M)', m6, 'causa raiz das abertas no período') : barras('Por gravidade', grav, 'abertas no período'))+
+      (nc ? barras('Onde estão as causas (6M)', m6, 'análises por Ishikawa, abertas no período') : barras('Por gravidade', grav, 'abertas no período'))+
       barras('Por processo', p.por_processo, 'abertas no período')+
       barras('Por origem', p.por_origem, 'abertas no período')+
       (pessoas.length ? barras('Ações vencidas por pessoa', pessoas, 'responsável pela ação', 'ncp-ruim') : barras('Ações vencidas por pessoa', [], ''))+
@@ -2822,7 +2816,7 @@ function desenharOc(r){
     aberta: nc ? ['Ocorrência registrada', 'Confira os dados abaixo. O próximo passo é iniciar a análise de causa.']
                : ['Ocorrência registrada', 'Confira os dados abaixo e inicie o tratamento.'],
     analise: ciclo > 1 ? ['Nova análise de causa ('+ciclo+'ª tentativa)', 'A verificação de eficácia deu INEFICAZ: a causa encontrada antes não resolveu o problema. Revise a análise, marque a causa raiz e monte um novo plano. O que foi feito antes está logo abaixo, em "Tentativa anterior".']
-      : ['Análise de causa', 'Descubra por que o problema aconteceu (6M e 5 porquês) e registre a causa raiz. Depois, aprove a causa e monte o plano.'],
+      : ['Análise de causa', 'Descubra por que o problema aconteceu (5 porquês ou Ishikawa 6M) e registre a causa raiz. Depois, aprove a causa e monte o plano.'],
     acao: [rec ? 'Tratamento' : 'Plano de ação', pend ? (nc ? 'Falta evidência em '+pend+' ação(ões). Cada responsável escreve o que foi feito (e anexa, se tiver) e conclui a sua. Quando todas tiverem evidência, aparece o botão para enviar à verificação de eficácia.'
                                                       : pend+' ação(ões) pendente(s). Quando todas forem concluídas, encerre.')
                : (acoesAt.length ? 'Todas as ações foram concluídas. '+(nc ? 'Envie para a verificação de eficácia.' : 'Pode encerrar.') : (ciclo > 1 ? 'Cadastre as ações do novo plano: o plano anterior não foi eficaz.' : 'Cadastre as ações que vão eliminar a causa.'))],
@@ -3060,13 +3054,14 @@ function concluirComEvidencia(a, b){
 }
 
 var M6 = [['metodo','Método'],['maquina','Máquina'],['mao','Mão de obra'],['material','Material'],['meio','Meio ambiente'],['medicao','Medição']];
-/* Espinha de peixe (6M): três categorias em cima, três embaixo, a espinha
-   apontando para o problema. Cada causa anotada pode virar o 1º por quê. */
+/* Ishikawa (6M) em espinha de peixe: três categorias em cima, três
+   embaixo, a espinha apontando para o problema. A causa raiz é marcada na
+   própria categoria ("É a causa raiz"), que fica guardada para o painel. */
 function espinha6M(cd, titulo){
   var cel = function(m, pos){
     return '<div class="esp-cat '+pos+(cd.cat === m[0] ? ' cat-on' : '')+'" data-k="'+m[0]+'"><span class="esp-n">'+esc(m[1])+'</span>'+
       '<textarea id="ik_'+m[0]+'" maxlength="500" rows="2" placeholder="Causas possíveis">'+esc(cd[m[0]])+'</textarea>'+
-      '<button type="button" class="esp-ir" data-k="'+m[0]+'" title="Investigar esta causa com os 5 porquês">Investigar &rarr;</button></div>';
+      '<button type="button" class="esp-ir" data-k="'+m[0]+'" title="Usar esta causa como causa raiz">É a causa raiz</button></div>';
   };
   return '<div class="espinha">'+M6.slice(0, 3).map(function(m){ return cel(m, 'cima'); }).join('')+
     '<div class="esp-linha" aria-hidden="true"></div>'+
@@ -3078,47 +3073,51 @@ function metodoEdicao(met, cd, titulo){
     var p = cd.porques || [];
     /* Mostra o 1º e os já preenchidos; o próximo abre no botão. */
     var ult = 0; for(var k = 0; k < 5; k++) if(p[k]) ult = k;
-    return '<div class="an-passo"><b>1</b><div><strong>Onde pode estar a causa? (6M)</strong><span>Anote as causas possíveis em cada categoria. Em "Investigar", a causa vira o 1º por quê.</span></div></div>'+
-      espinha6M(cd, titulo)+
-      '<input type="hidden" id="anCat" value="'+esc(cd.cat || '')+'">'+
-      '<div class="an-passo"><b>2</b><div><strong>5 porquês</strong><span>Responda e, se a resposta ainda não for a causa que dá para eliminar, pergunte "por quê?" de novo (até 5 vezes).</span></div></div>'+
+    return '<div class="mudo peq" style="margin-bottom:8px">Comece pelo problema: por que ele aconteceu? Responda e, se a resposta ainda não for a causa que dá para eliminar, pergunte "por quê?" de novo (até 5 vezes).</div>'+
       [0,1,2,3,4].map(function(i){ return '<div class="porque'+(i > ult ? ' esconde' : '')+'" id="pqL'+i+'"><b>'+(i+1)+'º por quê</b><input type="text" maxlength="500" id="pq'+i+'" value="'+esc(p[i])+'" placeholder="'+(i ? 'E por que isso aconteceu?' : 'Por que o problema aconteceu?')+'"><button type="button" class="pq-raiz" data-i="'+i+'" title="Usar esta resposta como causa raiz">É a causa raiz</button></div>'; }).join('')+
-      '<button type="button" class="btn sm pq-mais" id="pqMais">+ Perguntar de novo: por quê?</button>'+
-      '<div class="an-passo"><b>3</b><div><strong>Causa raiz</strong><span>Toque em "É a causa raiz" na resposta certa e marque em qual dos 6M ela está.</span></div></div>'+
-      '<div class="cat-chips" role="group" aria-label="Categoria da causa raiz (6M)">'+M6.map(function(m){
-        return '<button type="button" class="chip'+(cd.cat === m[0] ? ' on' : '')+'" data-cat="'+m[0]+'">'+esc(m[1])+'</button>'; }).join('')+'</div>';
+      '<button type="button" class="btn sm pq-mais" id="pqMais">+ Perguntar de novo: por quê?</button>';
   }
   if(met === 'ishikawa'){
-    return '<div class="mudo peq" style="margin-bottom:8px">Liste as causas possíveis em cada categoria (6M).</div><div class="m6">'+
-      M6.map(function(m){ return '<label class="campo"><span>'+m[1]+'</span><textarea style="min-height:52px" id="ik_'+m[0]+'" maxlength="500">'+esc(cd[m[0]])+'</textarea></label>'; }).join('')+'</div>';
+    return '<div class="mudo peq" style="margin-bottom:8px">Anote as causas possíveis em cada categoria (6M). Depois, toque em "É a causa raiz" na categoria onde está a causa.</div>'+
+      espinha6M(cd, titulo)+'<input type="hidden" id="anCat" value="'+esc(cd.cat || '')+'">';
   }
   return '';
 }
-/* 6M: escolher a categoria da causa raiz e levar uma causa para os porquês. */
+/* Ishikawa: a causa raiz sai de uma categoria ou é digitada. */
 function ligar6M(){
   if(!$('anCat')) return;
-  var marca = function(k){
-    $('anCat').value = k;
-    Array.prototype.forEach.call(document.querySelectorAll('.cat-chips .chip'), function(c){ c.classList.toggle('on', c.getAttribute('data-cat') === k); });
-    Array.prototype.forEach.call(document.querySelectorAll('.esp-cat'), function(c){ c.classList.toggle('cat-on', c.getAttribute('data-k') === k); });
+  var opc = $('anRaizOpc'), tx = $('anRaiz');
+  var linha1 = function(k){ return val('ik_'+k).split('\n')[0].trim(); };
+  var outra = !!($('anCat').value && tx.value && tx.value !== linha1($('anCat').value));
+  var desenha = function(){
+    var k = $('anCat').value, m = M6.filter(function(x){ return x[0] === k; })[0];
+    Array.prototype.forEach.call(document.querySelectorAll('.esp-cat'), function(c){
+      var ck = c.getAttribute('data-k'), on = ck === k, b = c.querySelector('.esp-ir');
+      c.classList.toggle('cat-on', on); b.textContent = on ? '✓ Causa raiz' : 'É a causa raiz';
+      b.style.visibility = val('ik_'+ck) ? '' : 'hidden';
+    });
+    if(m && !outra){
+      tx.style.display = 'none';
+      opc.innerHTML = '<div class="raiz-ok">'+IC('check')+'<span><b>Causa raiz:</b> '+esc(tx.value)+' <span class="mudo">('+esc(m[1])+')</span></span><a href="#" id="raizOutra">Digitar outra causa</a></div>';
+      $('raizOutra').onclick = function(e){ e.preventDefault(); outra = true; desenha(); tx.focus(); };
+    } else {
+      tx.style.display = '';
+      opc.innerHTML = '<div class="mudo peq" style="margin-bottom:6px">'+(m ? 'Categoria da causa: '+esc(m[1])+'. Escreva a causa raiz.' : 'Toque em "É a causa raiz" numa das categorias, ou escreva a causa raiz.')+'</div>';
+    }
   };
-  Array.prototype.forEach.call(document.querySelectorAll('.cat-chips .chip'), function(c){
-    c.onclick = function(){ var k = c.getAttribute('data-cat'); marca($('anCat').value === k ? '' : k); };
-  });
-  var mostra = function(){
-    Array.prototype.forEach.call(document.querySelectorAll('.esp-ir'), function(b){ b.style.visibility = val('ik_'+b.getAttribute('data-k')) ? '' : 'hidden'; });
-  };
-  M6.forEach(function(m){ $('ik_'+m[0]).addEventListener('input', mostra); });
   Array.prototype.forEach.call(document.querySelectorAll('.esp-ir'), function(b){
     b.onclick = function(){
-      var k = b.getAttribute('data-k'), t = val('ik_'+k).split('\n')[0].trim(), pq = $('pq0');
-      if(!t || !pq) return;
-      if(pq.value && pq.value !== t && !confirm('Trocar o 1º por quê por "'+t+'"?')) return;
-      pq.value = t; pq.dispatchEvent(new Event('input')); marca(k);
-      pq.scrollIntoView({block:'center', behavior:'smooth'}); pq.focus();
+      var k = b.getAttribute('data-k');
+      if($('anCat').value === k && !outra){ $('anCat').value = ''; tx.value = ''; }
+      else { $('anCat').value = k; tx.value = linha1(k); outra = false; }
+      desenha();
     };
   });
-  mostra();
+  M6.forEach(function(m){ $('ik_'+m[0]).addEventListener('input', function(){
+    if($('anCat').value === m[0] && !outra) tx.value = linha1(m[0]);
+    desenha();
+  }); });
+  desenha();
 }
 /* 5 porquês: abre um de cada vez e oferece cada resposta como causa raiz. */
 function ligarPorques(){
@@ -3180,20 +3179,18 @@ function ligarPorques(){
 function lerMetodo(met){
   if(met === '5porques'){
     var p = []; for(var i = 0; i < 5; i++) p.push(val('pq'+i));
-    var r = {porques:p, cat:val('anCat')}; M6.forEach(function(m){ if($('ik_'+m[0])) r[m[0]] = val('ik_'+m[0]); });
-    return r;
+    return {porques:p};
   }
-  if(met === 'ishikawa'){ var o = {}; M6.forEach(function(m){ o[m[0]] = val('ik_'+m[0]); }); return o; }
+  if(met === 'ishikawa'){ var o = {cat:val('anCat')}; M6.forEach(function(m){ o[m[0]] = val('ik_'+m[0]); }); return o; }
   return null;
 }
 function metodoLeitura(met, cd){
-  if(met === '5porques'){
-    var m6 = M6.filter(function(m){ return cd[m[0]]; }), cat = M6.filter(function(m){ return m[0] === cd.cat; })[0];
-    return (m6.length ? '<div class="m6-lei">'+m6.map(function(m){ return '<div'+(cd.cat === m[0] ? ' class="on"' : '')+'><b>'+esc(m[1])+'</b>'+esc(cd[m[0]])+'</div>'; }).join('')+'</div>' : '')+
-      (cd.porques && cd.porques.some(Boolean) ? '<dl class="def">'+cd.porques.map(function(p, i){ return p ? '<dt>'+(i+1)+'º por quê</dt><dd>'+esc(p)+'</dd>' : ''; }).join('')+'</dl>' : '')+
-      (cat ? '<dl class="def" style="margin-top:8px"><dt>Categoria (6M)</dt><dd>'+esc(cat[1])+'</dd></dl>' : '');
+  if(met === '5porques' && cd.porques && cd.porques.some(Boolean))
+    return '<dl class="def">'+cd.porques.map(function(p, i){ return p ? '<dt>'+(i+1)+'º por quê</dt><dd>'+esc(p)+'</dd>' : ''; }).join('')+'</dl>';
+  if(met === 'ishikawa'){
+    var m6 = M6.filter(function(m){ return cd[m[0]]; });
+    return m6.length ? '<div class="m6-lei">'+m6.map(function(m){ return '<div'+(cd.cat === m[0] ? ' class="on" title="Causa raiz"' : '')+'><b>'+esc(m[1])+(cd.cat === m[0] ? ' · causa raiz' : '')+'</b>'+esc(cd[m[0]])+'</div>'; }).join('')+'</div>' : '';
   }
-  if(met === 'ishikawa') return '<dl class="def">'+M6.map(function(m){ return cd[m[0]] ? '<dt>'+m[1]+'</dt><dd>'+esc(cd[m[0]])+'</dd>' : ''; }).join('')+'</dl>';
   return '';
 }
 

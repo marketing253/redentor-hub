@@ -36,7 +36,7 @@ date_default_timezone_set('America/Sao_Paulo');
    (testes/sgi_teste.php).
    ============================================================ */
 
-define('SGI_SCHEMA', 37);
+define('SGI_SCHEMA', 38);
 /* Senha de primeiro acesso (e de quando o gestor reseta). Quem entra com
    ela é obrigado a criar a própria senha antes de continuar. */
 define('SGI_SENHA_INICIAL', '12345678');
@@ -622,6 +622,13 @@ function sgi_estrutura(SgiDb $db){
     }
     $db->q("INSERT INTO sgi_config (chave, valor) VALUES ('novidade_rascunho_20261218nc', '1')");
   }
+  /* Esquema 38: rascunho da novidade de Não conformidades com a nova
+     tentativa (ineficaz), 6M + 5 porquês, reincidência e indicadores. */
+  if($db->valor("SELECT valor FROM sgi_config WHERE chave='novidade_rascunho_20261218nc2'") === null){
+    if(!sgi_cliente() && !(int)$db->valor("SELECT COUNT(*) FROM sgi_novidades WHERE modulo='nc' AND titulo LIKE 'Não conformidades: nova tentativa%'"))
+      sgi_novidade_rascunho_nc_20261218b($db);
+    $db->q("INSERT INTO sgi_config (chave, valor) VALUES ('novidade_rascunho_20261218nc2', '1')");
+  }
   /* Convites da Agenda só para reuniões marcadas daqui para frente
      (não sai e-mail das reuniões que já existiam). */
   if($db->valor("SELECT valor FROM sgi_config WHERE chave='avisos_agd_desde'") === null)
@@ -736,7 +743,7 @@ function sgi_listas_base(){
       'preventiva'=>'Preventiva', 'melhoria'=>'Melhoria'),
     'tipos_documento' => array('Manual', 'Política', 'Procedimento (POP)', 'Instrução de trabalho',
       'Formulário', 'Plano', 'Registro', 'Documento externo'),
-    'metodos_causa' => array('5porques'=>'6M + 5 Porquês', 'ishikawa'=>'Só Ishikawa (6M)', 'livre'=>'Descrição livre'),
+    'metodos_causa' => array('5porques'=>'5 Porquês', 'ishikawa'=>'Ishikawa (6M)', 'livre'=>'Descrição livre'),
     'papeis' => array('gestor'=>'Gestor do SGI', 'membro'=>'Membro', 'leitor'=>'Leitor'),
   );
 }
@@ -3755,6 +3762,47 @@ function sgi_novidade_copiar_prints($lista){
     if(@copy($de, sgi_pasta().'/'.$g)) $imgs[] = array('arquivo'=>$g, 'nome'=>$nome, 'mime'=>'image/png');
   }
   return $imgs;
+}
+function sgi_novidade_rascunho_nc_20261218b(SgiDb $db){
+  $imgs = sgi_novidade_copiar_prints(array('2026-12-18-nc-9-tentativa.png'=>'Nova tentativa e reincidência.png',
+    '2026-12-18-nc-10-espinha.png'=>'Ishikawa em espinha de peixe.png', '2026-12-18-nc-11-tentativa-anterior.png'=>'Tentativa anterior.png',
+    '2026-12-18-nc-12-painel.png'=>'Indicadores das NCs.png', '2026-12-18-nc-13-painel-causas.png'=>'Causas, processos e reincidências.png'));
+  $texto = <<<'TXT'
+O módulo de Não conformidades ganhou quatro melhorias: nova tentativa quando a verificação dá ineficaz, Ishikawa (6M) em espinha de peixe, alerta de reincidência e um painel de indicadores.
+
+INEFICAZ ABRE UMA NOVA TENTATIVA
+• Quando a verificação de eficácia dá "ineficaz", a não conformidade volta para a análise de causa como 2ª tentativa. O quadro "Agora" explica o que aconteceu e o que fazer.
+• A causa raiz precisa ser marcada de novo (a análise anterior continua preenchida, para revisar) e o plano de ação novo começa vazio. As ações antigas não contam para a nova verificação.
+• O responsável pela não conformidade recebe um e-mail avisando que precisa refazer a análise.
+[imagem 1]
+• Tudo o que foi feito antes fica guardado no quadro "Tentativa anterior": o que foi visto na verificação, por quem e quando, a causa raiz, a análise e o plano executado com as evidências.
+[imagem 3]
+
+ISHIKAWA (6M) EM ESPINHA DE PEIXE
+• Na análise de causa, cada não conformidade usa um método: 5 porquês ou Ishikawa (6M). O 5 porquês continua como estava.
+• O Ishikawa agora aparece como espinha de peixe: Método, Máquina e Mão de obra em cima, Material, Meio ambiente e Medição embaixo, todos apontando para o problema.
+• Depois de anotar as causas possíveis, basta tocar em "É a causa raiz" na categoria certa: a causa raiz é preenchida sozinha e a categoria fica marcada em verde. Se a causa for outra, toque em "Digitar outra causa".
+• A categoria da causa raiz alimenta o painel de indicadores.
+[imagem 2]
+
+ALERTA DE REINCIDÊNCIA
+• Ao abrir uma não conformidade, aparece a faixa amarela "Possível reincidência" quando já houve outra parecida na mesma empresa nos 12 meses anteriores, com a causa raiz e o resultado da eficácia da anterior.
+• A comparação entende o mesmo problema escrito de outro jeito e ignora o número do carro: "pneu careca no carro 1250" e "no carro 1288" contam como o mesmo problema.
+
+PAINEL DE INDICADORES DAS NÃO CONFORMIDADES
+• Nova aba "Indicadores" no módulo de Não conformidades, com período de 3, 6 ou 12 meses ou 2 anos, por tipo de ocorrência e pela empresa escolhida no alto da tela.
+• No topo: em andamento, com prazo vencido, abertas e encerradas no período, tempo médio até encerrar, eficácia das ações e reincidências.
+• Gráfico de abertas × encerradas por mês.
+[imagem 4]
+• Também mostra as não conformidades por fase, onde estão as causas (6M, das análises por Ishikawa), por processo e por origem, as ações vencidas por pessoa e a lista das reincidências, com acesso direto a cada uma.
+[imagem 5]
+
+IMPORTANTE
+As não conformidades que já existiam continuam como estão (contam como 1ª tentativa), e as análises já feitas por 5 porquês ou Ishikawa não mudam.
+TXT;
+  $db->inserir('sgi_novidades', array('titulo'=>'Não conformidades: nova tentativa quando é ineficaz, Ishikawa em espinha de peixe, reincidência e indicadores', 'texto'=>$texto,
+    'modulo'=>'nc', 'empresas'=>null, 'por'=>null, 'em'=>sgi_agora(), 'emails'=>0,
+    'imagens'=>$imgs ? json_encode($imgs, JSON_UNESCAPED_UNICODE) : null, 'status'=>'rascunho'));
 }
 function sgi_novidade_rascunho_nc_20261218(SgiDb $db){
   $imgs = sgi_novidade_copiar_prints(array('2026-12-16-nc-6-plano-cores.png'=>'Plano de ação por cores.png',

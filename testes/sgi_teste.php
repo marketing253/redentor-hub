@@ -194,8 +194,8 @@ confere('ineficaz abre a 2ª tentativa e guarda a anterior', $d['ocorrencia']['c
   && $d['ocorrencia']['ciclos_ant'][0]['verificado_por_nome']);
 confere('nova tentativa: causa raiz precisa ser revista', !$d['ocorrencia']['causa_raiz'] && $d['ocorrencia']['eficacia'] === null
   && strpos((string)erro(3, 'oc_status', array('id'=>$idNc, 'para'=>'acao')), 'causa raiz') !== false);
-api(3, 'oc_analise', array('id'=>$idNc, 'causa_metodo'=>'5porques', 'causa_dados'=>array('porques'=>array('Suporte solto', 'Sem lacre'), 'cat'=>'material', 'material'=>'Suporte de plástico'), 'causa_raiz'=>'Sem lacre'));
-confere('6M e 5 porquês juntos ficam gravados', ($c6 = api(3, 'oc_detalhe', array('id'=>$idNc))['ocorrencia']['causa_dados']) && $c6['cat'] === 'material' && $c6['material'] === 'Suporte de plástico' && $c6['porques'][1] === 'Sem lacre');
+api(3, 'oc_analise', array('id'=>$idNc, 'causa_metodo'=>'ishikawa', 'causa_dados'=>array('cat'=>'material', 'material'=>'Suporte sem lacre', 'metodo'=>'Sem inspeção'), 'causa_raiz'=>'Suporte sem lacre'));
+confere('Ishikawa grava as causas e a categoria da causa raiz', ($c6 = api(3, 'oc_detalhe', array('id'=>$idNc))['ocorrencia']) && $c6['causa_metodo'] === 'ishikawa' && $c6['causa_dados']['cat'] === 'material' && $c6['causa_dados']['material'] === 'Suporte sem lacre');
 api(3, 'oc_status', array('id'=>$idNc, 'para'=>'acao'));
 confere('plano antigo não vale para a nova verificação', strpos((string)erro(3, 'oc_status', array('id'=>$idNc, 'para'=>'verificacao', 'eficacia_prazo'=>date('Y-m-d'))), 'novo plano') !== false);
 $a3 = api(3, 'acao_salvar', array('ocorrencia_id'=>$idNc, 'descricao'=>'Lacre no suporte', 'responsavel_id'=>3, 'prazo'=>date('Y-m-d')))['id'];
@@ -1550,6 +1550,10 @@ sgi_estrutura($db);
 confere('rascunho de atualização não duplica', (int)$db->valor("SELECT COUNT(*) FROM sgi_novidades WHERE titulo LIKE 'Não conformidades: plano por cores%'") === 1);
 $db->q("DELETE FROM sgi_novidades WHERE id=?", array((int)$rAt['id']));
 $db->q("UPDATE sgi_novidades SET status='rascunho' WHERE id=?", array((int)$rNc['id']));
+$rNc2 = $db->linha("SELECT * FROM sgi_novidades WHERE status='rascunho' AND titulo LIKE 'Não conformidades: nova tentativa%'");
+confere('rascunho da novidade de ineficaz/6M/reincidência/indicadores, com os 5 prints', $rNc2 && count(sgi_novidade_imagens($rNc2)) === 5
+  && strpos($rNc2['texto'], '[imagem 5]') !== false && $rNc2['modulo'] === 'nc'
+  && (int)$db->valor("SELECT COUNT(*) FROM sgi_novidades WHERE titulo LIKE 'Não conformidades: nova tentativa%'") === 1);
 $ve = function($uid, $id){ return (bool)array_filter(api($uid, 'novidades_lista')['novidades'], function($n) use ($id){ return $n['id'] === (int)$id; }); };
 confere('rascunho: só o administrador vê', $ve(1, $rasc['id']) && !$ve(3, $rasc['id']));
 $_GET['i'] = 0;
@@ -1646,7 +1650,7 @@ echo "\nReincidência e indicadores das NCs\n";
   $d2 = api(2, 'oc_detalhe', array('id'=>$r2));
   confere('detalhe da NC mostra a reincidência', count(array_filter($d2['reincidencias'], function($x) use ($r1){ return (int)$x['id'] === $r1; })) === 1);
   confere('a NC mais antiga não aponta para a nova', !array_filter(api(2, 'oc_detalhe', array('id'=>$r1))['reincidencias'], function($x) use ($r2){ return (int)$x['id'] === $r2; }));
-  api(2, 'oc_analise', array('id'=>$r2, 'causa_metodo'=>'5porques', 'causa_dados'=>array('porques'=>array('Sem inspeção'), 'cat'=>'metodo'), 'causa_raiz'=>'Sem inspeção'));
+  api(2, 'oc_analise', array('id'=>$r2, 'causa_metodo'=>'ishikawa', 'causa_dados'=>array('metodo'=>'Sem inspeção', 'cat'=>'metodo'), 'causa_raiz'=>'Sem inspeção'));
   $ind = api(2, 'oc_indicadores', array('meses'=>3));
   confere('indicadores: reincidência contada', $ind['n_reincidencias'] >= 1 && (bool)array_filter($ind['reincidencias'], function($x) use ($r2){ return $x['id'] === $r2; }));
   confere('indicadores: causa por 6M', array_values(array_filter($ind['por_6m'], function($x){ return $x['k'] === 'metodo'; }))[0]['n'] >= 1);
