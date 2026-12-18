@@ -1525,6 +1525,21 @@ $rNc = $db->linha("SELECT * FROM sgi_novidades WHERE status='rascunho' AND modul
 confere('um só rascunho de Não conformidades', (int)$db->valor("SELECT COUNT(*) FROM sgi_novidades WHERE titulo LIKE 'Não conformidades: tela por fase%'") === 1);
 confere('rascunho da novidade de Não conformidades, com os 8 prints', $rNc && count(sgi_novidade_imagens($rNc)) === 8
   && strpos($rNc['texto'], '[imagem 8]') !== false && strpos($rNc['titulo'], 'Não conformidades') === 0);
+/* Produção: a primeira novidade de NC já tinha sido publicada. A migração 36
+   cria só o rascunho das melhorias novas (uma vez). */
+$db->q("UPDATE sgi_novidades SET status=NULL WHERE id=?", array((int)$rNc['id']));
+$db->q("DELETE FROM sgi_config WHERE chave='novidade_rascunho_20261218nc'");
+$db->q("UPDATE sgi_config SET valor='35' WHERE chave='schema'");
+sgi_estrutura($db);
+$rAt = $db->linha("SELECT * FROM sgi_novidades WHERE status='rascunho' AND modulo='nc' AND titulo LIKE 'Não conformidades: plano por cores%'");
+confere('NC já publicada: entra o rascunho só com as melhorias novas, 6 prints', $rAt && count(sgi_novidade_imagens($rAt)) === 6
+  && strpos($rAt['texto'], '[imagem 6]') !== false && strpos($rAt['texto'], 'AVISO DAS AÇÕES') === false);
+$db->q("DELETE FROM sgi_config WHERE chave='novidade_rascunho_20261218nc'");
+$db->q("UPDATE sgi_config SET valor='35' WHERE chave='schema'");
+sgi_estrutura($db);
+confere('rascunho de atualização não duplica', (int)$db->valor("SELECT COUNT(*) FROM sgi_novidades WHERE titulo LIKE 'Não conformidades: plano por cores%'") === 1);
+$db->q("DELETE FROM sgi_novidades WHERE id=?", array((int)$rAt['id']));
+$db->q("UPDATE sgi_novidades SET status='rascunho' WHERE id=?", array((int)$rNc['id']));
 $ve = function($uid, $id){ return (bool)array_filter(api($uid, 'novidades_lista')['novidades'], function($n) use ($id){ return $n['id'] === (int)$id; }); };
 confere('rascunho: só o administrador vê', $ve(1, $rasc['id']) && !$ve(3, $rasc['id']));
 $_GET['i'] = 0;
