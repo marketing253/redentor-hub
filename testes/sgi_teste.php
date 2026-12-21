@@ -176,20 +176,23 @@ confere('data da verificação no passado barrada', erro(3, 'oc_status', array('
 $dv = date('Y-m-d', strtotime('+30 days'));
 api(3, 'oc_status', array('id'=>$idNc, 'para'=>'verificacao', 'eficacia_prazo'=>$dv));
 confere('data da verificação gravada', api(3, 'oc_detalhe', array('id'=>$idNc))['ocorrencia']['eficacia_prazo'] === $dv);
-$pg = api(2, 'painel')['minhas'];
+$pg = api(3, 'painel')['minhas'];
 $vv = array_values(array_filter($pg['verificar'], function($o) use ($idNc){ return (int)$o['id'] === $idNc; }));
-confere('gestor vê a verificação com a data dela como prazo', $vv && $vv[0]['prazo'] === $dv);
+confere('quem abriu a RNC fica com a verificação, com a data dela como prazo', $vv && $vv[0]['prazo'] === $dv
+  && (int)api(3, 'oc_detalhe', array('id'=>$idNc))['ocorrencia']['eficacia_resp_id'] === 3);
+confere('gestor que não abriu não recebe a pendência de verificar', !in_array($idNc, array_map('intval', array_column(api(2, 'painel')['minhas']['verificar'], 'id')), true));
 confere('na verificação o responsável não fica com pendência atrasada', !in_array($idNc, array_map('intval', array_column(api(3, 'painel')['minhas']['ocorrencias'], 'id')), true));
 $dv2 = date('Y-m-d', strtotime('+45 days'));
-confere('membro que não verifica não adia a verificação', erro(3, 'oc_eficacia_data', array('id'=>$idNc, 'eficacia_prazo'=>$dv2, 'motivo'=>'x')) !== null);
+confere('quem não abriu nem verifica não adia a verificação', erro(4, 'oc_eficacia_data', array('id'=>$idNc, 'eficacia_prazo'=>$dv2, 'motivo'=>'x')) !== null);
 confere('adiar exige motivo', strpos((string)erro(2, 'oc_eficacia_data', array('id'=>$idNc, 'eficacia_prazo'=>$dv2)), 'motivo') !== false);
 api(2, 'oc_eficacia_data', array('id'=>$idNc, 'eficacia_prazo'=>$dv2, 'motivo'=>'Linha parada em janeiro'));
 confere('data da verificação remarcada', api(3, 'oc_detalhe', array('id'=>$idNc))['ocorrencia']['eficacia_prazo'] === $dv2);
 confere('adiamento fica no histórico com o motivo', (bool)$db->valor("SELECT 1 FROM sgi_historico WHERE ref_tipo='ocorrencia' AND ref_id=? AND texto LIKE '%adiada%Linha parada%'", array($idNc)));
 confere('plano fecha na verificação', erro(3, 'acao_salvar', array('ocorrencia_id'=>$idNc, 'descricao'=>'x', 'responsavel_id'=>3, 'prazo'=>date('Y-m-d'))) !== null);
-confere('membro não encerra', erro(3, 'oc_status', array('id'=>$idNc, 'para'=>'encerrada', 'eficacia'=>'eficaz', 'obs'=>'ok')) !== null);
-confere('encerrar exige evidência de eficácia', erro(2, 'oc_status', array('id'=>$idNc, 'para'=>'encerrada', 'eficacia'=>'eficaz')) !== null);
-$s = api(2, 'oc_status', array('id'=>$idNc, 'para'=>'encerrada', 'eficacia'=>'ineficaz', 'obs'=>'Voltou a acontecer no 1250'));
+confere('quem não abriu nem foi escolhido não encerra', erro(4, 'oc_status', array('id'=>$idNc, 'para'=>'encerrada', 'eficacia'=>'eficaz', 'obs'=>'ok')) !== null);
+confere('gestor que não abriu a RNC não avalia a eficácia', erro(2, 'oc_status', array('id'=>$idNc, 'para'=>'encerrada', 'eficacia'=>'eficaz', 'obs'=>'ok')) !== null);
+confere('encerrar exige evidência de eficácia', erro(3, 'oc_status', array('id'=>$idNc, 'para'=>'encerrada', 'eficacia'=>'eficaz')) !== null);
+$s = api(3, 'oc_status', array('id'=>$idNc, 'para'=>'encerrada', 'eficacia'=>'ineficaz', 'obs'=>'Voltou a acontecer no 1250'));
 confere('ineficaz volta para análise', $s['status'] === 'analise');
 $d = api(3, 'oc_detalhe', array('id'=>$idNc));
 confere('ineficaz abre a 2ª tentativa e guarda a anterior', $d['ocorrencia']['ciclo'] === 2 && count($d['ocorrencia']['ciclos_ant']) === 1
@@ -206,7 +209,7 @@ api(3, 'acao_concluir', array('id'=>$a3, 'evidencia'=>'Fotos'));
 confere('ação nova entra na 2ª tentativa', (int)$db->valor("SELECT ciclo FROM sgi_acoes WHERE id=?", array($a3)) === 2);
 confere('ineficaz limpa a data da verificação', api(3, 'oc_detalhe', array('id'=>$idNc))['ocorrencia']['eficacia_prazo'] === null);
 api(3, 'oc_status', array('id'=>$idNc, 'para'=>'verificacao', 'eficacia_prazo'=>date('Y-m-d')));
-$s = api(2, 'oc_status', array('id'=>$idNc, 'para'=>'encerrada', 'eficacia'=>'eficaz', 'obs'=>'30 dias sem reincidência'));
+$s = api(3, 'oc_status', array('id'=>$idNc, 'para'=>'encerrada', 'eficacia'=>'eficaz', 'obs'=>'30 dias sem reincidência'));
 $d = api(2, 'oc_detalhe', array('id'=>$idNc));
 confere('encerrada com eficácia', $s['status'] === 'encerrada' && $d['ocorrencia']['eficacia'] === 'eficaz' && $d['ocorrencia']['encerrada_em']);
 confere('editar encerrada barrado', erro(3, 'oc_salvar', array('id'=>$idNc) + $nc) !== null);
@@ -1838,11 +1841,11 @@ api(2, 'config_salvar', array('cfg'=>array('nc_verificadores'=>array(7, 7, 8), '
 confere('config: listas gravadas sem repetição', api(2, 'eu')['cfg']['nc_verificadores'] === '7,8' && api(2, 'eu')['cfg']['doc_aprovadores'] === '8');
 confere('verificação: responsável fora da lista barrado', strpos((string)erro(2, 'oc_status', array('id'=>$nv, 'para'=>'verificacao', 'eficacia_prazo'=>date('Y-m-d', strtotime('+30 days')), 'eficacia_resp_id'=>3)), 'lista') !== false);
 api(2, 'oc_status', array('id'=>$nv, 'para'=>'verificacao', 'eficacia_prazo'=>date('Y-m-d', strtotime('+30 days'))));
-confere('verificação: gestor fora da lista não encerra', strpos((string)erro(2, 'oc_status', array('id'=>$nv, 'para'=>'encerrada', 'eficacia'=>'eficaz', 'obs'=>'ok')), 'lista') !== false);
-confere('verificação: aparece para quem está na lista', in_array($nv, array_map('intval', array_column(api(7, 'painel')['minhas']['verificar'], 'id')), true)
-  && in_array($nv, array_map('intval', array_column(api(8, 'painel')['minhas']['verificar'], 'id')), true)
-  && !in_array($nv, array_map('intval', array_column(api(2, 'painel')['minhas']['verificar'], 'id')), true));
-api(7, 'oc_eficacia_data', array('id'=>$nv, 'eficacia_prazo'=>date('Y-m-d', strtotime('+60 days')), 'eficacia_resp_id'=>8, 'motivo'=>'Carro em reforma'));
+confere('verificação: sem escolher ninguém, fica com quem abriu a RNC (mesmo fora da lista)', (int)api(2, 'oc_detalhe', array('id'=>$nv))['ocorrencia']['eficacia_resp_id'] === 2
+  && in_array($nv, array_map('intval', array_column(api(2, 'painel')['minhas']['verificar'], 'id')), true)
+  && !in_array($nv, array_map('intval', array_column(api(7, 'painel')['minhas']['verificar'], 'id')), true));
+confere('verificação: outro da lista não encerra no lugar de quem abriu', erro(7, 'oc_status', array('id'=>$nv, 'para'=>'encerrada', 'eficacia'=>'eficaz', 'obs'=>'ok')) !== null);
+api(2, 'oc_eficacia_data', array('id'=>$nv, 'eficacia_prazo'=>date('Y-m-d', strtotime('+60 days')), 'eficacia_resp_id'=>8, 'motivo'=>'Carro em reforma'));
 $ov = api(2, 'oc_detalhe', array('id'=>$nv))['ocorrencia'];
 confere('adiar: nova data e outro responsável', $ov['eficacia_prazo'] === date('Y-m-d', strtotime('+60 days')) && (int)$ov['eficacia_resp_id'] === 8 && $ov['eficacia_resp']);
 confere('adiar: só o escolhido vê a pendência', !in_array($nv, array_map('intval', array_column(api(7, 'painel')['minhas']['verificar'], 'id')), true)

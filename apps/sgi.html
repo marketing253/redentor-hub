@@ -3306,9 +3306,14 @@ function mudarFase(o, para){
 /* Quem pode verificar a eficácia: a lista de Configurações; sem lista,
    os gestores. */
 function verificadoresLista(){ return String((S.cfg || {}).nc_verificadores || '').split(',').filter(Boolean).map(Number); }
-function verificadoresOpc(){
-  var l = verificadoresLista();
-  return (S.usuarios || []).filter(function(u){ return l.length ? l.indexOf(u.id) >= 0 : u.papel === 'gestor'; }).map(function(u){ return [u.id, u.nome]; });
+function verificadoresOpc(o){
+  var l = verificadoresLista(), abriu = o && +o.aberta_por;
+  var ops = (S.usuarios || []).filter(function(u){ return u.id !== abriu && (l.length ? l.indexOf(u.id) >= 0 : u.papel === 'gestor'); }).map(function(u){ return [u.id, u.nome]; });
+  /* Regra: quem abriu a RNC avalia a eficácia (vem primeiro e já escolhido). */
+  var q = abriu && (S.usuarios || []).filter(function(u){ return u.id === abriu; })[0];
+  if(q) ops.unshift([q.id, q.nome+' (abriu a RNC)']);
+  else if(abriu && o.aberta_por_nome) ops.unshift([abriu, o.aberta_por_nome+' (abriu a RNC)']);
+  return ops;
 }
 function aprovadoresLista(){ return String((S.cfg || {}).doc_aprovadores || '').split(',').filter(Boolean).map(Number); }
 /* Data da verificação de eficácia: pedida ao enviar para a verificação
@@ -3316,10 +3321,10 @@ function aprovadoresLista(){ return String((S.cfg || {}).doc_aprovadores || '').
 function dataEficacia(o, enviar){
   var atalhos = [[30, '30 dias'], [60, '60 dias'], [90, '90 dias']];
   modal(enviar ? 'Enviar para verificação de eficácia' : 'Data da verificação de eficácia',
-    '<p class="mudo" style="margin-top:0">Marque quando o gestor vai conferir se o problema deixou de acontecer. Até essa data a não conformidade não aparece como vencida para ninguém.</p>'+
+    '<p class="mudo" style="margin-top:0">Marque quando vai ser conferido se o problema deixou de acontecer. Quem abriu a RNC avalia a eficácia (dá para trocar abaixo). Até essa data a não conformidade não aparece como vencida para ninguém.</p>'+
     '<label class="campo"><span>Data da verificação de eficácia</span><input type="date" id="efData" min="'+S.hoje+'" value="'+esc(o.eficacia_prazo || diasDepois(30))+'"></label>'+
     '<div class="botoes" style="margin-top:-4px">'+atalhos.map(function(a){ return '<button type="button" class="btn sm" data-dias="'+a[0]+'">Daqui a '+a[1]+'</button>'; }).join('')+'</div>'+
-    '<label class="campo"><span>Quem verifica</span><select id="efResp">'+opcoes(verificadoresOpc(), o.eficacia_resp_id || '',
+    '<label class="campo"><span>Quem verifica</span><select id="efResp">'+opcoes(verificadoresOpc(o), o.eficacia_resp_id || (enviar && o.aberta_por) || '',
       verificadoresLista().length ? 'Qualquer verificador da lista' : 'Gestor do SGI')+'</select></label>'+
     (!enviar && o.eficacia_prazo ? '<label class="campo"><span>Motivo do adiamento</span><textarea id="efMot" maxlength="1000" placeholder="Ex.: a linha ficou parada em janeiro; é preciso mais um mês de operação para conferir"></textarea></label>' : ''),
     [{t:'Voltar', fn:fecharModal}, {t:enviar ? 'Enviar para verificação' : (o.eficacia_prazo ? 'Adiar' : 'Salvar data'), cls:'pri', fn:function(b){

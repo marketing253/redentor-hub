@@ -1601,10 +1601,10 @@ function sgi_oc_pendencias_minhas(SgiDb $db, $me){
     WHERE responsavel_id=? AND status NOT IN ('encerrada','cancelada','verificacao') AND empresa_id IN $in ORDER BY (prazo IS NULL), prazo LIMIT 50",
     array_merge(array($me['id']), $pin));
   $verif = array();
-  foreach($db->q("SELECT id, numero, titulo, eficacia_prazo prazo, eficacia_resp_id FROM sgi_ocorrencias
+  foreach($db->q("SELECT id, numero, titulo, eficacia_prazo prazo, eficacia_resp_id, aberta_por FROM sgi_ocorrencias
     WHERE status='verificacao' AND empresa_id IN $in ORDER BY (eficacia_prazo IS NULL), eficacia_prazo, atualizado_em", $pin) as $o){
     $mm = $me; unset($mm['admin_hub']);
-    if(sgi_oc_verificador_ok($db, $mm, $o)){ unset($o['eficacia_resp_id']); $verif[] = $o; }
+    if(sgi_oc_verificador_ok($db, $mm, $o)){ unset($o['eficacia_resp_id'], $o['aberta_por']); $verif[] = $o; }
   }
   return array($acoes, $ocs, $verif);
 }
@@ -1713,9 +1713,13 @@ function sgi_cfg_ids(SgiDb $db, $k){
   $v = $db->valor("SELECT valor FROM sgi_config WHERE chave=?", array('cfg_'.$k));
   return array_values(array_unique(array_filter(array_map('intval', explode(',', (string)$v)))));
 }
+/* Regra: quem abriu a RNC avalia a eficácia. Ao enviar para a verificação
+   ela já vem escolhida (dá para trocar, por exemplo se a pessoa saiu). Sem
+   ninguém escolhido, valem quem abriu, a lista de Configurações ou os gestores. */
 function sgi_oc_verificador_ok(SgiDb $db, $me, $o){
   if(!empty($me['admin_hub'])) return true;
   if(!empty($o['eficacia_resp_id'])) return (int)$o['eficacia_resp_id'] === (int)$me['id'];
+  if(!empty($o['aberta_por']) && (int)$o['aberta_por'] === (int)$me['id']) return true;
   $l = sgi_cfg_ids($db, 'nc_verificadores');
   if($l) return in_array((int)$me['id'], $l, true);
   return empty($me['nivel_id']) ? $me['papel'] === 'gestor' : sgi_pode($me, 'nc.eficacia');
@@ -1729,11 +1733,14 @@ function sgi_oc_exige_verificador(SgiDb $db, $me, $o){
   sgi_erro(sgi_cfg_ids($db, 'nc_verificadores') ? 'Só quem está na lista de verificadores da eficácia (Configurações) verifica.' : 'Só o gestor do SGI verifica a eficácia.');
 }
 /* Responsável pela verificação: precisa estar na lista, se houver lista. */
-function sgi_oc_resp_eficacia(SgiDb $db, $b){
+function sgi_oc_resp_eficacia(SgiDb $db, $b, $o = null){
   $r = sgi_usuario_valido($db, $b['eficacia_resp_id'] ?? null);
+  $abriu = $o && !empty($o['aberta_por']) && $db->valor("SELECT id FROM sgi_usuarios WHERE id=? AND ativo=1", array((int)$o['aberta_por'])) ? (int)$o['aberta_por'] : 0;
+  /* Ninguém escolhido: fica com quem abriu a RNC. */
+  if(!$r) return $abriu ?: null;
   $l = sgi_cfg_ids($db, 'nc_verificadores');
-  if($r && $l && !in_array((int)$r, $l, true)) sgi_erro('Essa pessoa não está na lista de verificadores da eficácia (Configurações).');
-  return $r ?: null;
+  if($l && !in_array((int)$r, $l, true) && (int)$r !== $abriu) sgi_erro('Essa pessoa não está na lista de verificadores da eficácia (Configurações). Quem abriu a RNC também pode verificar.');
+  return $r;
 }
 function sgi_doc_aprovador_ok(SgiDb $db, $me, $d){
   if(!empty($me['admin_hub'])) return true;
@@ -2671,7 +2678,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
         if($semEv) sgi_erro($semEv.' ação(ões) concluída(s) sem evidência. Registre a evidência antes de enviar para a verificação.');
         $dv = sgi_oc_data_eficacia($b);
         $mud['eficacia_prazo'] = $dv;
-        $mud['eficacia_resp_id'] = sgi_oc_resp_eficacia($db, $b);
+        $mud['eficacia_resp_id'] = sgi_oc_resp_eficacia($db, $b, $o);
         $texto .= ' Verificação de eficácia prevista para '.date('d/m/Y', strtotime($dv))
           .($mud['eficacia_resp_id'] ? ', com '.(sgi_nomes($db)[$mud['eficacia_resp_id']] ?? '?') : '').'.';
       }
@@ -2722,7 +2729,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       sgi_erro('Só quem verifica a eficácia desta ocorrência, ou o gestor do SGI, remarca a verificação.');
     $dv = sgi_oc_data_eficacia($b);
     $mud = array('eficacia_prazo'=>$dv, 'atualizado_em'=>sgi_agora());
-    if(array_key_exists('eficacia_resp_id', $b)) $mud['eficacia_resp_id'] = sgi_oc_resp_eficacia($db, $b);
+    if(array_key_exists('eficacia_resp_id', $b)) $mud['eficacia_resp_id'] = sgi_oc_resp_eficacia($db, $b, $o);
     $motivo = sgi_txt($b, 'motivo', 1000, (bool)$o['eficacia_prazo'], 'motivo do adiamento');
     $db->atualizar('sgi_ocorrencias', $mud, $o['id']);
     $nm = sgi_nomes($db);
