@@ -36,7 +36,7 @@ date_default_timezone_set('America/Sao_Paulo');
    (testes/sgi_teste.php).
    ============================================================ */
 
-define('SGI_SCHEMA', 41);
+define('SGI_SCHEMA', 42);
 /* Senha de primeiro acesso (e de quando o gestor reseta). Quem entra com
    ela é obrigado a criar a própria senha antes de continuar. */
 define('SGI_SENHA_INICIAL', '12345678');
@@ -730,6 +730,12 @@ function sgi_estrutura(SgiDb $db){
       }
       sgi_cfg_gravar($db, 'agd_salas', json_encode(array_values(array_filter($todas, function($x) use ($padrao){ return in_array($x, $padrao, true); })) ?: $padrao, JSON_UNESCAPED_UNICODE));
     }
+  }
+  /* Esquema 42: rascunhos das novidades de 21/12/2026 (documentos,
+     registros, NC e níveis de acesso). O administrador revisa e publica. */
+  if($db->valor("SELECT valor FROM sgi_config WHERE chave='novidade_rascunho_20261221'") === null){
+    if(!sgi_cliente()) sgi_novidade_rascunho_20261221($db);
+    $db->q("INSERT INTO sgi_config (chave, valor) VALUES ('novidade_rascunho_20261221', '1')");
   }
   if($db->valor("SELECT valor FROM sgi_config WHERE chave='schema'") === null)
     $db->q("INSERT INTO sgi_config (chave, valor) VALUES ('schema', ?)", array((string)SGI_SCHEMA));
@@ -4417,6 +4423,64 @@ function sgi_novidade_copiar_prints($lista){
     if(@copy($de, sgi_pasta().'/'.$g)) $imgs[] = array('arquivo'=>$g, 'nome'=>$nome, 'mime'=>'image/png');
   }
   return $imgs;
+}
+function sgi_novidade_rascunho_20261221(SgiDb $db){
+  $l = array(
+    array('doc', 'Documentos: revisão periódica, prazo de leitura e cópias controladas', <<<'TXT'
+Os documentos ganharam o pedido de revisão periódica, prazo para a ciência de leitura e o controle das cópias impressas.
+
+REVISÃO PERIÓDICA
+• 30 dias antes da data de revisão, quem responde pelo documento recebe a pendência "Revisão periódica".
+• No documento aparecem dois botões: "Revalidar sem alteração", quando ele continua valendo como está, e "Abrir revisão nova", quando precisa mudar. A revisão nova segue o fluxo de sempre (elaboração, consenso e aprovação).
+
+PRAZO PARA LER
+• No cadastro, junto de "Exigir ciência de leitura", há o campo "Prazo para ler (dias após publicar)". A ciência atrasada aparece como vencida.
+
+CÓPIAS CONTROLADAS
+• Cada documento pode registrar onde há cópia impressa: setor, quantidade e quem troca a cópia.
+• Quando sai uma revisão nova, quem cuida da cópia recebe a pendência de trocar e marca "Troquei e recolhi a antiga".
+
+VISUALIZAÇÃO
+• O arquivo abre com zoom e busca de palavras dentro do PDF.
+• Planilhas viram PDF para leitura e também podem ser vistas como planilha ("Ver como planilha").
+TXT
+    ),
+    array('pasta', 'Registros: pastas com prazo de guarda', <<<'TXT'
+Novo módulo Registros, para os registros do dia a dia (checklists, fichas, formulários preenchidos).
+
+• Cada pasta tem o formulário de origem, o tempo de guarda em anos, onde fica o original, o responsável e o que fazer depois do prazo (fragmentar, reciclar, mandar ao arquivo morto ou apagar o arquivo digital).
+• Em cada pasta, "Incluir registro" guarda a data, a identificação, a descrição e, se quiser, o arquivo digitalizado.
+• A data "Conferir a pasta em" gera a pendência para o responsável.
+TXT
+    ),
+    array('nc', 'Não conformidades: plano 5W2H e adiar a verificação', <<<'TXT'
+O plano de ação e a verificação de eficácia ficaram mais completos.
+
+PLANO DE AÇÃO 5W2H
+• Além do que fazer, quem e quando, cada ação pode ter onde, por quê, como e quanto custa.
+
+QUEM VERIFICA A EFICÁCIA
+• Ao enviar para verificação, escolhe-se quem vai verificar. Só essa pessoa (ou o gestor) encerra a NC.
+• "Adiar verificação" muda a data com o motivo do adiamento e pode passar a verificação para outra pessoa.
+
+ACESSO
+• Quem tem "Acesso total NC" no nível cuida de todas as NC das empresas dele, como o gestor faz.
+• Editar a ocorrência pede a permissão de análise de NC.
+TXT
+    ),
+    array('geral', 'Níveis de acesso: baixar arquivo e cadastro de usuários', <<<'TXT'
+Os documentos agora seguem exatamente o nível de acesso de cada pessoa.
+
+• Permissão nova "Baixar o arquivo": sem ela, a pessoa vê o documento na tela, mas não baixa.
+• Consultar internos, externos e registros, imprimir e ver revisões anteriores também seguem o nível.
+• "Ver pendências dos outros" passou a valer também em NC, documentos e indicadores.
+• Quem cadastra usuários sem ser gestor do SGI só dá níveis com permissões que ele também tem, não muda o próprio nível e não mexe em quem tem mais acesso. Para senha esquecida, a pessoa usa o "Esqueci minha senha".
+TXT
+    ),
+  );
+  foreach($l as $x)
+    $db->inserir('sgi_novidades', array('titulo'=>$x[1], 'texto'=>$x[2], 'modulo'=>$x[0], 'empresas'=>null,
+      'por'=>null, 'em'=>sgi_agora(), 'emails'=>0, 'imagens'=>null, 'status'=>'rascunho'));
 }
 function sgi_novidade_rascunho_nc_20261218b(SgiDb $db){
   $imgs = sgi_novidade_copiar_prints(array('2026-12-18-nc-9-tentativa.png'=>'Nova tentativa e reincidência.png',
