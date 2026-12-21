@@ -137,6 +137,7 @@ class SgiDb {
 
   function inicio(){ $this->drv === 'sqlite' ? $this->c->beginTransaction() : $this->c->begin_transaction(); }
   function fim(){ $this->c->commit(); }
+  function pdo(){ return $this->drv === 'sqlite' ? $this->c : null; }
   function desfaz(){ $this->drv === 'sqlite' ? $this->c->rollBack() : $this->c->rollback(); }
 
   /* DDL escrito em MySQL; no SQLite dos testes, traduz o pouco que muda. */
@@ -2060,7 +2061,7 @@ function sgi_importar_linha(SgiDb $db, $me, $tipo, $emp, $l){
     if(isset($l['elaborador'])){ list($i, $s) = imp_usuarios_ids($db, $l['elaborador']); $c['elaborador_id'] = $i ? $i[0] : null; $semPar = array_merge($semPar, $s); }
     if(isset($l['aprovador'])){ list($i, $s) = imp_usuarios_ids($db, $l['aprovador']); $c['aprovador_id'] = $i ? $i[0] : null; $semPar = array_merge($semPar, $s); }
     if(isset($l['consensadores'])){ list($i, $s) = imp_usuarios_ids($db, $l['consensadores']); $c['consensadores'] = $i ? json_encode($i) : null; $semPar = array_merge($semPar, $s); }
-    $id = (int)$db->valor("SELECT id FROM sgi_documentos WHERE codigo=?", array($cod));
+    $id = (int)$db->valor("SELECT id FROM sgi_documentos WHERE UPPER(codigo)=UPPER(?)", array($cod));
     if($id){ $db->atualizar('sgi_documentos', $c, $id); return 'atualizados'; }
     $novo = $db->inserir('sgi_documentos', $c + array('codigo'=>$cod, 'empresa_id'=>$emp ?: null,
       'revisao_meses'=>12, 'exige_ciencia'=>0, 'criado_por'=>$me['id'], 'criado_em'=>$agora));
@@ -3133,7 +3134,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       if(!$c['codigo']) sgi_erro('Informe o código. O tipo '.$c['tipo'].' não tem prefixo automático em Configurações.');
     }
     if(!preg_match('/^[A-Z0-9._\-\/]+$/', $c['codigo'])) sgi_erro('Código: use letras, números, ponto, hífen ou barra (ex.: POP-MAN-001).');
-    $dup = $db->valor("SELECT id FROM sgi_documentos WHERE codigo=? AND id<>?", array($c['codigo'], $id));
+    $dup = $db->valor("SELECT id FROM sgi_documentos WHERE UPPER(codigo)=UPPER(?) AND id<>?", array($c['codigo'], $id));
     if($dup) sgi_erro('Já existe um documento com o código '.$c['codigo'].'.');
     /* Cadastro novo com título igual ou quase igual a outro: a tela avisa e
        só grava se a pessoa confirmar. */
@@ -3433,7 +3434,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
   case 'importar_arquivo': {
     sgi_exige($me, 'gestor');
     $cod = strtoupper(trim((string)($b['codigo'] ?? '')));
-    $d = $cod !== '' ? $db->linha("SELECT * FROM sgi_documentos WHERE codigo=?", array($cod)) : null;
+    $d = $cod !== '' ? $db->linha("SELECT * FROM sgi_documentos WHERE UPPER(codigo)=UPPER(?)", array($cod)) : null;
     if(!$d) sgi_erro('Documento '.$cod.' não está no SGI. Importe o cadastro antes.');
     $rv = trim((string)($b['revisao'] ?? ''));
     if(!preg_match('/^\d{1,4}$/', $rv)) sgi_erro('Revisão inválida em '.$cod.'.');
@@ -5503,6 +5504,166 @@ function sgi_alertas(SgiDb $db){
   return array('gerado_em'=>sgi_agora(), 'pessoas'=>array_values($por));
 }
 
+/* ══════════════ BANCO PRÓPRIO DO SGI ══════════════
+   Até 21/12/2026 o SGI da Redentor guardava os dados no MySQL do Hub, junto
+   com as tabelas do Hub. Agora tem um banco só dele: um arquivo SQLite no
+   armazenamento do próprio serviço (uploads/sgi/.banco/sgi.sqlite), o mesmo
+   modelo do SGI dos clientes da 8ON.
+
+   A mudança acontece sozinha no primeiro pedido feito pelo endereço do SGI:
+   copia todas as tabelas sgi_* do MySQL, confere linha a linha a contagem e
+   só então passa a usar o arquivo. Se algo falhar, continua no MySQL e
+   tenta de novo no próximo pedido. As tabelas antigas ficam no MySQL como
+   reserva (nada é apagado lá).
+
+   Voltar para o MySQL: criar o arquivo uploads/sgi/.banco/USAR_MYSQL.
+   (O que foi gravado no arquivo depois da mudança não volta junto.) */
+function sgi_banco_pasta(){ return __DIR__.'/uploads/sgi/.banco'; }
+function sgi_banco_pdo($arq){
+  $pdo = new PDO('sqlite:'.$arq);
+  $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+  $pdo->exec('PRAGMA busy_timeout=15000');
+  $pdo->exec('PRAGMA journal_mode=WAL');
+  $pdo->exec('PRAGMA synchronous=NORMAL');
+  /* Pesquisa igual à do MySQL: LIKE sem diferença de maiúscula nem de acento
+     ("manutencao" acha "Manutenção"). O LIKE do SQLite só ignora maiúscula sem acento. */
+  if(method_exists($pdo, 'sqliteCreateFunction')){
+    $like = function($padrao, $valor, $esc = null){
+      if($padrao === null || $valor === null) return null;
+      $re = ''; $n = mb_strlen($padrao, 'UTF-8');
+      for($i = 0; $i < $n; $i++){
+        $ch = mb_substr($padrao, $i, 1, 'UTF-8');
+        if($esc !== null && $ch === $esc && $i + 1 < $n){ $re .= preg_quote(sgi_sem_acento(mb_substr($padrao, ++$i, 1, 'UTF-8')), '/'); continue; }
+        $re .= $ch === '%' ? '.*' : ($ch === '_' ? '.' : preg_quote(sgi_sem_acento($ch), '/'));
+      }
+      return preg_match('/^'.$re.'$/su', sgi_sem_acento((string)$valor)) ? 1 : 0;
+    };
+    $pdo->sqliteCreateFunction('like', $like, 2);
+    $pdo->sqliteCreateFunction('like', $like, 3);
+  }
+  return $pdo;
+}
+function sgi_sem_acento($t){
+  return strtr(mb_strtolower((string)$t, 'UTF-8'), array('á'=>'a','à'=>'a','â'=>'a','ã'=>'a','ä'=>'a','é'=>'e','è'=>'e','ê'=>'e','ë'=>'e',
+    'í'=>'i','ì'=>'i','î'=>'i','ï'=>'i','ó'=>'o','ò'=>'o','ô'=>'o','õ'=>'o','ö'=>'o','ú'=>'u','ù'=>'u','û'=>'u','ü'=>'u','ç'=>'c','ñ'=>'n'));
+}
+/* Tabelas sgi_* e as colunas de cada uma, no MySQL ou no SQLite. */
+function sgi_banco_tabelas(SgiDb $db){
+  if($db->drv === 'sqlite')
+    return array_column($db->q("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'sgi\\_%' ESCAPE '\\' ORDER BY name"), 'name');
+  return array_map(function($l){ return (string)reset($l); }, $db->q("SHOW TABLES LIKE 'sgi\\_%'"));
+}
+function sgi_banco_colunas(SgiDb $db, $tb){
+  if($db->drv === 'sqlite') return array_column($db->q("PRAGMA table_info(".$tb.")"), 'name');
+  return array_column($db->q("SHOW COLUMNS FROM `".$tb."`"), 'Field');
+}
+/* Copia todas as tabelas sgi_* de $de para um SQLite novo em $arq.
+   Devolve o resumo {tabela: linhas}. Erro → exceção, e o arquivo não é criado. */
+function sgi_banco_copiar(SgiDb $de, $arq){
+  $tmp = $arq.'.novo';
+  foreach(array('', '-wal', '-shm', '-journal') as $x) if(is_file($tmp.$x)) @unlink($tmp.$x);
+  $pdo = new PDO('sqlite:'.$tmp);
+  $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+  $para = new SgiDb($pdo);
+  $resumo = array();
+  try {
+    sgi_estrutura($para);   // tabelas, índices e travas da versão atual
+    $para->inicio();
+    foreach(sgi_banco_tabelas($de) as $tb){
+      if(!preg_match('/^sgi_[a-z0-9_]+$/', $tb)) continue;
+      $colsDe = sgi_banco_colunas($de, $tb);
+      $colsPara = sgi_banco_colunas($para, $tb);
+      /* Tabela antiga que a versão atual não cria (módulo retirado): vai
+         junto, com as mesmas colunas, para nada se perder. */
+      if(!$colsPara){
+        $tipos = $de->drv === 'sqlite' ? array_column($de->q("PRAGMA table_info(".$tb.")"), 'type', 'name')
+                                       : array_column($de->q("SHOW COLUMNS FROM `".$tb."`"), 'Type', 'Field');
+        $def = array();
+        foreach($colsDe as $c){
+          $t = strtolower((string)($tipos[$c] ?? ''));
+          $def[] = '"'.$c.'" '.(preg_match('/int/', $t) ? 'INTEGER' : (preg_match('/dec|float|double|real|num/', $t) ? 'REAL' : 'TEXT'));
+        }
+        $pdo->exec('CREATE TABLE '.$tb.' ('.implode(', ', $def).')');
+        $colsPara = $colsDe;
+      }
+      $cols = array_values(array_intersect($colsDe, $colsPara));
+      $pdo->exec('DELETE FROM '.$tb);   // linhas-padrão que a estrutura cria
+      $q = $de->drv === 'sqlite' ? '"' : '`';
+      $linhas = $de->q('SELECT '.implode(',', array_map(function($c) use ($q){ return $q.$c.$q; }, $cols)).' FROM '.$q.$tb.$q);
+      if($linhas){
+        $st = $pdo->prepare('INSERT INTO '.$tb.' ('.implode(',', array_map(function($c){ return '"'.$c.'"'; }, $cols)).') VALUES ('.implode(',', array_fill(0, count($cols), '?')).')');
+        foreach($linhas as $l) $st->execute(array_values($l));
+        $st = null;
+      }
+      $n = (int)$para->valor('SELECT COUNT(*) FROM '.$tb);
+      if($n !== count($linhas)) throw new Exception("Cópia de $tb: ".count($linhas)." linhas na origem, $n no arquivo.");
+      $resumo[$tb] = $n;
+    }
+    $para->q("INSERT INTO sgi_config (chave, valor) VALUES ('banco_origem', ?)", array('copiado do MySQL em '.sgi_agora()));
+    $para->fim();
+    $ck = $pdo->query('PRAGMA integrity_check'); $okArq = $ck->fetchColumn(); $ck = null;
+    if($okArq !== 'ok') throw new Exception('O arquivo novo não passou na conferência do SQLite.');
+  } catch(Throwable $e){
+    try { $para->desfaz(); } catch(Throwable $e2){}
+    $pdo = null; $para = null;
+    @unlink($tmp);
+    throw $e;
+  }
+  $pdo = null; $para = null;
+  if(!@rename($tmp, $arq)) { @unlink($tmp); throw new Exception('Não foi possível gravar '.$arq); }
+  return $resumo;
+}
+/* Faz a mudança uma vez só, mesmo com vários pedidos chegando juntos. */
+function sgi_banco_mudar(SgiDb $mysql){
+  $dir = sgi_banco_pasta(); $arq = $dir.'/sgi.sqlite';
+  if(!is_dir($dir) && !@mkdir($dir, 0770, true)) return null;
+  $trava = @fopen($dir.'/.trava', 'c');
+  if(!$trava) return null;
+  @set_time_limit(300);
+  flock($trava, LOCK_EX);
+  try {
+    if(!is_file($arq)){
+      $resumo = sgi_banco_copiar($mysql, $arq);
+      @file_put_contents($dir.'/mudanca.log', sgi_agora().' copiado do MySQL: '.json_encode($resumo)."\n", FILE_APPEND);
+      /* Marca no MySQL: outra cópia do SGI ligada nele (endereço do Hub)
+         não grava mais lá, onde ninguém veria. */
+      try {
+        $mysql->q("DELETE FROM sgi_config WHERE chave='banco_movido'");
+        $mysql->q("INSERT INTO sgi_config (chave, valor) VALUES ('banco_movido', ?)", array(sgi_agora()));
+      } catch(Throwable $e){}
+    }
+    return new SgiDb(sgi_banco_pdo($arq));
+  } catch(Throwable $e){
+    error_log('[sgi] mudança para o banco próprio falhou: '.$e->getMessage());
+    @file_put_contents($dir.'/mudanca.log', sgi_agora().' FALHOU: '.$e->getMessage()."\n", FILE_APPEND);
+    return null;
+  } finally {
+    flock($trava, LOCK_UN); fclose($trava);
+  }
+}
+/* Cópia diária do arquivo (guarda 14 dias), no primeiro pedido do dia. */
+function sgi_banco_copia_do_dia(PDO $pdo){
+  $dir = sgi_banco_pasta().'/copias';
+  $hoje = $dir.'/sgi-'.date('Y-m-d').'.sqlite';
+  if(is_file($hoje)) return;
+  if(!is_dir($dir) && !@mkdir($dir, 0770, true)) return;
+  $tr = @fopen($dir.'/.trava', 'c');
+  if(!$tr || !flock($tr, LOCK_EX | LOCK_NB)) return;
+  try {
+    if(!is_file($hoje)){
+      $pdo->exec('VACUUM INTO '.$pdo->quote($hoje.'.tmp'));
+      @rename($hoje.'.tmp', $hoje);
+      $todas = glob($dir.'/sgi-*.sqlite') ?: array();
+      sort($todas);
+      foreach(array_slice($todas, 0, max(0, count($todas) - 14)) as $velha) @unlink($velha);
+    }
+  } catch(Throwable $e){ error_log('[sgi] cópia diária do banco: '.$e->getMessage()); @unlink($hoje.'.tmp'); }
+  flock($tr, LOCK_UN); fclose($tr);
+}
+function sgi_endereco_do_sgi(){
+  return (bool)preg_match('/^(sgi\.|[^.]+-sgi\.)/i', (string)($_SERVER['HTTP_HOST'] ?? ''));
+}
+
 /* ══════════════ ENTRADA HTTP ══════════════ */
 
 /* SGI_BIBLIOTECA: central.php usa as funções sem atender pedido nenhum. */
@@ -5527,11 +5688,29 @@ if(!defined('SGI_TESTE') && !defined('SGI_BIBLIOTECA')){
   /* Cliente da 8ON (sgi_cliente.php): o SQLite da empresa. */
   elseif(isset($GLOBALS['sgi_cliente_pdo'])) $db = new SgiDb($GLOBALS['sgi_cliente_pdo']);
   else {
-    require __DIR__.'/db_config.php';
-    $cx = portal_db();
-    if(!$cx) $json(array('ok'=>false, 'erro'=>'Sem conexão com o banco.'));
-    $cx->set_charset('utf8mb4');
-    $db = new SgiDb($cx);
+    /* Banco próprio do SGI (ver sgi_banco_mudar). */
+    $arqBanco = sgi_banco_pasta().'/sgi.sqlite';
+    $voltarMysql = is_file(sgi_banco_pasta().'/USAR_MYSQL');
+    if(!$voltarMysql && is_file($arqBanco)){
+      try { $db = new SgiDb(sgi_banco_pdo($arqBanco)); }
+      catch(Throwable $e){ error_log('[sgi] banco próprio: '.$e->getMessage()); $json(array('ok'=>false, 'erro'=>'Sem conexão com o banco.')); }
+      sgi_banco_copia_do_dia($db->pdo());
+    } else {
+      require __DIR__.'/db_config.php';
+      $cx = portal_db();
+      if(!$cx) $json(array('ok'=>false, 'erro'=>'Sem conexão com o banco.'));
+      $cx->set_charset('utf8mb4');
+      $db = new SgiDb($cx);
+      if(!$voltarMysql && sgi_endereco_do_sgi()){
+        $novo = sgi_banco_mudar($db);
+        if($novo) $db = $novo;
+      } elseif(!$voltarMysql){
+        /* Outra cópia do SGI ligada no MySQL do Hub: os dados já foram embora. */
+        $mov = null;
+        try { $mov = $db->valor("SELECT valor FROM sgi_config WHERE chave='banco_movido'"); } catch(Throwable $e){}
+        if($mov) $json(array('ok'=>false, 'erro'=>'O SGI agora funciona só em https://sgi.redentorhub.com.br.'));
+      }
+    }
   }
 
   try {

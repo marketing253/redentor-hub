@@ -1971,6 +1971,36 @@ confere('cuida de usuários: não define senha de conta existente', strpos((stri
 confere('cuida de usuários: dá o nível que também tem', erro(22, 'acesso_salvar', array('usuario_id'=>10, 'nivel_id'=>$nid['Consulta'], 'empresas'=>array($A))) === null);
 confere('gestor do SGI continua dando qualquer nível', erro(2, 'acesso_salvar', array('usuario_id'=>23, 'nivel_id'=>$nid['Usuário'], 'empresas'=>array($A))) === null);
 
+echo "Banco próprio: cópia de todas as tabelas para um arquivo novo\n";
+$db->q("CREATE TABLE sgi_modulo_antigo (id INTEGER, nome TEXT)");
+$db->q("INSERT INTO sgi_modulo_antigo VALUES (1, 'guardado'), (2, 'também')");
+$arqCp = sys_get_temp_dir().'/sgi_copia_teste_'.getmypid().'.sqlite';
+@unlink($arqCp);
+$resumo = sgi_banco_copiar($db, $arqCp);
+$cp = new SgiDb(sgi_banco_pdo($arqCp));
+$difer = array();
+foreach(sgi_banco_tabelas($db) as $tb)
+  if($tb !== 'sgi_config' && (int)$db->valor("SELECT COUNT(*) FROM $tb") !== (int)$cp->valor("SELECT COUNT(*) FROM $tb")) $difer[] = $tb;
+confere('cópia leva todas as tabelas com as mesmas linhas', !$difer && count($resumo) === count(sgi_banco_tabelas($db)));
+confere('tabela de módulo retirado vai junto', $cp->valor("SELECT nome FROM sgi_modulo_antigo WHERE id=2") === 'também');
+$uCp = $db->linha("SELECT * FROM sgi_usuarios ORDER BY id DESC LIMIT 1");
+confere('linha copiada igual (mesmo id, nome e senha)', $cp->linha("SELECT id, name, senha_hash FROM sgi_usuarios WHERE id=?", array((int)$uCp['id'])) == array('id'=>$uCp['id'], 'name'=>$uCp['name'], 'senha_hash'=>$uCp['senha_hash']));
+confere('travas da versão atual valem no arquivo novo', (function() use ($cp){ try { $cp->q("INSERT INTO sgi_agd_ciente (reg_id, usuario_id) VALUES (999, 1)"); $cp->q("INSERT INTO sgi_agd_ciente (reg_id, usuario_id) VALUES (999, 1)"); return false; } catch(Throwable $e){ return true; } })());
+$nOc = (int)$cp->valor("SELECT MAX(id) FROM sgi_ocorrencias");
+$novoId = $cp->inserir('sgi_historico', array('ref_tipo'=>'oc', 'ref_id'=>1, 'usuario_id'=>1, 'tipo'=>'evento', 'texto'=>'x', 'em'=>sgi_agora()));
+confere('números novos continuam depois dos copiados', $novoId > (int)$db->valor("SELECT MAX(id) FROM sgi_historico"));
+$cp->q("INSERT INTO sgi_modulo_antigo (id, nome) VALUES (3, 'Manutenção Preventiva')");
+confere('pesquisa no arquivo ignora acento e maiúscula', (int)$cp->valor("SELECT COUNT(*) FROM sgi_modulo_antigo WHERE nome LIKE ?", array('%MANUTENCAO prev%')) === 1
+  && (int)$cp->valor("SELECT COUNT(*) FROM sgi_modulo_antigo WHERE nome LIKE ?", array('%corretiva%')) === 0
+  && (int)$cp->valor("SELECT COUNT(*) FROM sgi_modulo_antigo WHERE nome LIKE ? ESCAPE '!'", array('%o!_%')) === 0);
+confere('marca de onde veio', strpos((string)$cp->valor("SELECT valor FROM sgi_config WHERE chave='banco_origem'"), 'copiado') === 0);
+$cp = null;
+$falhaCopia = null;
+try { sgi_banco_copiar(new SgiDb(new PDO('sqlite::memory:')), sys_get_temp_dir().'/nao/existe/x.sqlite'); } catch(Throwable $e){ $falhaCopia = $e->getMessage(); }
+confere('cópia que falha não deixa arquivo pela metade', $falhaCopia !== null && !is_file(sys_get_temp_dir().'/nao/existe/x.sqlite'));
+foreach(array('', '-wal', '-shm') as $x) @unlink($arqCp.$x);
+$db->q("DROP TABLE sgi_modulo_antigo");
+
 echo "\n$ok ok, ".count($falhas)." falha(s)\n";
 array_map('unlink', glob(SGI_PASTA.'/*') ?: array()); @unlink(SGI_PASTA.'/.htaccess'); @rmdir(SGI_PASTA);
 exit($falhas ? 1 : 0);
