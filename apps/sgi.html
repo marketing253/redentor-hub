@@ -1484,6 +1484,10 @@ function mesNome(c){ var m = ['jan','fev','mar','abr','mai','jun','jul','ago','s
 function numBR(v, casas){ if(v === null || v === undefined || v === '') return ''; return Number(v).toLocaleString('pt-BR',{minimumFractionDigits:casas, maximumFractionDigits:casas}); }
 function kb(b){ b = +b; return b > 1048576 ? (b/1048576).toFixed(1)+' MB' : Math.max(1, Math.round(b/1024))+' KB'; }
 function nivel(){ return {leitor:1, membro:2, gestor:3}[S.eu && S.eu.papel] || 0; }
+/* NC, como o servidor: com nível, "Acesso total NC" faz o papel de gestor
+   e só quem analisa NC edita a ocorrência. */
+function ncGestor(){ return S.eu.papel === 'gestor' || !!S.eu.admin_hub || (!!S.eu.nivel_id && (S.eu.perms || []).indexOf('nc.total') >= 0); }
+function ncEditor(){ return S.eu.nivel_id ? pode('nc._modulo') && pode('nc.analise') : nivel() >= 2; }
 function empNome(id){ for(var i=0;i<S.empresas.length;i++) if(+S.empresas[i].id === +id) return S.empresas[i].sigla || S.empresas[i].nome; return id ? '#'+id : 'Corporativo'; }
 function minhasEmpresas(){ return S.empresas.filter(function(e){ return S.eu.empresas.indexOf(+e.id) >= 0; }); }
 function vencido(prazo){ return prazo && prazo < S.hoje; }
@@ -1839,7 +1843,7 @@ function audProximas(ja, so){
   }).catch(function(){ return ''; });
 }
 function telaPendencias(mod){
-  var c = $('conteudo'), gestor = S.eu.papel === 'gestor' || (!!S.eu.nivel_id && MOD_NOVOS.indexOf(mod) >= 0 && pode(mod+'.pendencia_outros'));
+  var c = $('conteudo'), gestor = S.eu.papel === 'gestor' || (!!S.eu.nivel_id && pode(mod+'.pendencia_outros'));
   var todos = gestor && S.pendTodos === true;
   c.innerHTML = '<div class="pend-cab"><h2>'+(todos ? 'Pendências de todos' : 'Minhas pendências')+'</h2>'+
     (gestor ? '<div class="seg-p" role="radiogroup" aria-label="De quem"><button type="button" role="radio" data-v="0" aria-checked="'+!todos+'">Só as minhas</button><button type="button" role="radio" data-v="1" aria-checked="'+todos+'">De todos</button></div>' : '')+
@@ -2866,7 +2870,7 @@ function recarregarOc(){ if(gavAtual && gavAtual.tipo === 'oc') abrirOc(gavAtual
 
 function desenharOc(r){
   var o = r.ocorrencia, nc = o.tipo === 'nc', rec = o.tipo === 'reclamacao', fechada = ['encerrada','cancelada'].indexOf(o.status) >= 0;
-  var membro = nivel() >= 2, gestor = S.eu.papel === 'gestor';
+  var membro = ncEditor(), gestor = ncGestor();
   $('gavTopo').innerHTML = '<div class="tipo">'+esc(S.L.tipos_ocorrencia[o.tipo]).toUpperCase()+' · '+esc(empNome(o.empresa_id))+'</div>'+
     '<span class="placa">'+esc(o.numero)+'</span><h2>'+esc(o.titulo)+'</h2><div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">'+selo(o.status, rotStatus(o))+gravSelo(o.gravidade)+
     (o.norma ? '<span class="selo s-cancelada">ISO '+esc(o.norma)+'</span>' : '')+
@@ -3077,7 +3081,7 @@ function planoPorTipo(acoes){
 }
 function acaoHtml(a){
   var cor = a.corresponsaveis || [];
-  var pendente = a.status === 'pendente', membro = nivel() >= 2, gestor = S.eu.papel === 'gestor',
+  var pendente = a.status === 'pendente', membro = ncEditor(), gestor = ncGestor(),
       meu = +a.responsavel_id === S.eu.id || cor.some(function(c){ return +c.id === S.eu.id; });
   var st = pendente && vencido(a.prazo) ? selo('vencida','Vencida') : selo(a.status, {pendente:'Pendente', concluida:'Concluída', cancelada:'Cancelada'}[a.status]);
   var feita = a.status === 'concluida', nova = feita && S.acaoNova && +S.acaoNova === +a.id;

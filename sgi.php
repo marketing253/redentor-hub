@@ -1250,7 +1250,7 @@ function sgi_eu(SgiDb $db, $uid){
      sem nenhuma marcada, continua vendo todas, como antes. */
   $lista = $a && $a['empresas'] ? array_map('intval', (array)json_decode($a['empresas'], true)) : array();
   $geral = $u['role'] === 'admin' || !$nivel || in_array('geral.niveis', $perms, true) || in_array('geral.usuarios', $perms, true);
-  if($papel === 'gestor' && ($geral || !$lista)) $emp = $todas;
+  if(($papel === 'gestor' || in_array('nc.total', $perms, true) || in_array('geral.usuarios', $perms, true)) && ($geral || !$lista)) $emp = $todas;
   else $emp = array_values(array_intersect($todas, $lista));
   $cfg = sgi_cfg($db); $off = array();
   foreach(array_keys(sgi_modulos_lista()) as $m) if(($cfg['mod_'.$m] ?? '1') === '0') $off[] = $m;
@@ -1312,9 +1312,40 @@ function sgi_perms_legado($papel){
 }
 /* Papel resumido de um nível — usado pelas telas e pelas listas de
    responsáveis, que ainda falam em gestor/membro/leitor. */
+/* Permissões que um acesso (papel antigo ou nível) dá. */
+function sgi_perms_acesso(SgiDb $db, $papel, $nivel_id){
+  if($nivel_id){
+    $nv = $db->valor("SELECT permissoes FROM sgi_niveis WHERE id=?", array((int)$nivel_id));
+    return sgi_limpar_perms(json_decode($nv ?: '[]', true));
+  }
+  return sgi_perms_legado($papel);
+}
+/* Quem cuida de usuários sem ser gestor do SGI só dá acesso que ele mesmo
+   tem, não mexe no próprio acesso nem em quem tem mais acesso que ele, e
+   não define senha de conta que já existe (a pessoa recebe o link). */
+function sgi_cadastro_limite(SgiDb $db, $me, $alvoId, $papel, $nivel_id, $senha){
+  if(!empty($me['admin_hub']) || $me['papel'] === 'gestor') return;
+  $minhas = $me['perms'] ?? array();
+  $acima = function($perms) use ($minhas){ return (bool)array_diff($perms, $minhas); };
+  if($alvoId){
+    $at = $db->linha("SELECT papel, nivel_id FROM sgi_acessos WHERE usuario_id=?", array((int)$alvoId));
+    if((int)$alvoId === (int)$me['id']){
+      if(!$at || (string)$at['papel'] !== (string)$papel || (int)$at['nivel_id'] !== (int)$nivel_id)
+        sgi_erro('Você não pode mudar o seu próprio nível de acesso. Peça ao gestor do SGI.');
+    } elseif($at && $acima(sgi_perms_acesso($db, $at['papel'], $at['nivel_id'])))
+      sgi_erro('Esta pessoa tem acesso que você não tem. Só o gestor do SGI altera o cadastro dela.');
+    if($senha && (int)$alvoId !== (int)$me['id'])
+      sgi_erro('Só o gestor do SGI define a senha de quem já tem conta. Deixe a senha em branco: a pessoa troca pelo "Esqueci minha senha".');
+  }
+  if($papel === 'gestor' || $acima(sgi_perms_acesso($db, $papel, $nivel_id)))
+    sgi_erro('Você só pode dar um nível com permissões que você também tem.');
+}
 function sgi_papel_de_perms($p){
-  if(in_array('geral.niveis', $p, true) || in_array('geral.usuarios', $p, true) || in_array('nc.total', $p, true)) return 'gestor';
-  foreach(array('nc.nova','nc.analise','ind.indicadores','doc.substituir_arquivo') as $k) if(in_array($k, $p, true)) return 'membro';
+  /* Gestor do SGI só com "Níveis de acesso" (quem edita os níveis já pode
+     se dar qualquer permissão). "Acesso total NC" e "Usuários" ficam no
+     que dizem: o módulo NC inteiro e o cadastro de pessoas. */
+  if(in_array('geral.niveis', $p, true)) return 'gestor';
+  foreach(array('nc.total','nc.nova','nc.analise','ind.indicadores','doc.substituir_arquivo') as $k) if(in_array($k, $p, true)) return 'membro';
   return $p ? 'leitor' : null;
 }
 function sgi_limpar_perms($lista){
@@ -1803,8 +1834,18 @@ function sgi_oc_criar(SgiDb $db, $me, $empresa_id, $tipo, $campos){
 
 /* Membro edita o que é da empresa dele; leitor só o que ele mesmo abriu
    e ainda não andou. */
+function sgi_nc_gestor($me){
+  if(!empty($me['admin_hub']) || $me['papel'] === 'gestor') return true;
+  return !empty($me['nivel_id']) && in_array('nc.total', $me['perms'] ?? array(), true);
+}
+/* Editar a ocorrência: com nível, só quem analisa NC (ter permissão de
+   indicador ou de documento não dá mais acesso às NC). */
+function sgi_nc_editor($me){
+  if(!empty($me['nivel_id'])) return sgi_pode($me, 'nc._modulo') && sgi_pode($me, 'nc.analise');
+  return sgi_nivel($me['papel']) >= 2;
+}
 function sgi_pode_editar_oc($me, $o){
-  if(sgi_nivel($me['papel']) >= 2) return true;
+  if(sgi_nc_editor($me)) return true;
   return (int)$o['aberta_por'] === $me['id'] && $o['status'] === 'aberta';
 }
 
@@ -2226,7 +2267,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
   case 'pendencias_todos': {
     $mod = sgi_escolha($b, 'modulo', array('nc','doc','aud','cal','risco','oport','forn','pasta','agd'));
     /* Gestor, ou quem tem "Ver pendências dos outros" no módulo. */
-    if(!(!empty($me['nivel_id']) && in_array($mod, array('aud','cal','risco','oport','forn','pasta','agd'), true) && sgi_pode($me, $mod.'.pendencia_outros'))) sgi_exige($me, 'gestor');
+    if(!(!empty($me['nivel_id']) && sgi_pode($me, $mod.'.pendencia_outros'))) sgi_exige($me, 'gestor');
     sgi_exige_modulo($me, $mod);
     list($in, $pin) = sgi_in($me['empresas']);
     if(!empty($b['empresa'])){ sgi_empresa_ok($me, $b['empresa']); list($in, $pin) = sgi_in(array((int)$b['empresa'])); }
@@ -2268,6 +2309,27 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       foreach(sgi_doc_copias_velhas($db, $in, $pin) as $x)
         $out[] = array('id'=>(int)$x['documento_id'], 'codigo'=>$x['codigo'], 'titulo'=>$x['titulo'], 'versao'=>$x['versao_vigente'], 'prazo'=>null,
           'acao'=>'Trocar cópia: '.$x['setor'], 'quem'=>$x['resp'] ? $nome($x['resp']) : 'Gestor do SGI');
+    } elseif($mod === 'agd'){
+      /* Agenda: não é pendência diária. A reunião só aparece enquanto
+         alguém convidado ainda não deu "Ciente"; repetições viram uma linha. */
+      $grupos = array();
+      foreach($db->q("SELECT id, numero, titulo, data_ref, responsavel_id, criado_por, criado_em FROM sgi_reg
+          WHERE modulo='agd' AND status='agendada' AND data_ref >= ? AND empresa_id IN $in ORDER BY data_ref, id",
+          array_merge(array(sgi_hoje()), $pin)) as $r){
+        $pessoas = array_map('intval', array_column($db->q("SELECT usuario_id FROM sgi_agd_pessoas WHERE reg_id=?", array((int)$r['id'])), 'usuario_id'));
+        if($r['responsavel_id']) $pessoas[] = (int)$r['responsavel_id'];
+        $cientes = array_map('intval', array_column($db->q("SELECT usuario_id FROM sgi_agd_ciente WHERE reg_id=?", array((int)$r['id'])), 'usuario_id'));
+        $faltam = array_values(array_diff(array_unique($pessoas), $cientes));
+        if(!$faltam) continue;
+        $k = $r['titulo'].'|'.$r['criado_por'].'|'.$r['criado_em'];
+        if(isset($grupos[$k])){ $grupos[$k]['mais']++; continue; }
+        $grupos[$k] = array('id'=>(int)$r['id'], 'numero'=>$r['numero'], 'titulo'=>$r['titulo'], 'acao'=>'Aguardando ciente',
+          'prazo'=>$r['data_ref'], 'quem'=>implode(', ', array_map($nome, $faltam)), 'mais'=>0);
+      }
+      foreach($grupos as $g){
+        if($g['mais']) $g['titulo'] .= ' (+'.$g['mais'].' data'.($g['mais'] > 1 ? 's' : '').')';
+        unset($g['mais']); $out[] = $g;
+      }
     } else {
       $def = sgi_mods_def(); $lim = date('Y-m-d', strtotime('+365 days'));
       $acao = array('aud'=>'Realizar auditoria', 'cal'=>'Calibrar', 'risco'=>'Reavaliar risco', 'oport'=>'Revisar oportunidade', 'forn'=>'Avaliar fornecedor', 'pasta'=>'Conferir a pasta', 'agd'=>'Reunião')[$mod];
@@ -2457,7 +2519,8 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       if(in_array($o['status'], array('encerrada','cancelada'), true)) sgi_erro('Ocorrência encerrada. Reabra antes de editar.');
       $c = sgi_oc_campos($db, $b, $o['tipo']);
       if(!empty($b['empresa_id']) && (int)$b['empresa_id'] !== (int)$o['empresa_id']){
-        sgi_exige($me, 'gestor'); sgi_empresa_ok($me, $b['empresa_id']);
+        if(!sgi_nc_gestor($me)) sgi_erro('Só o gestor do SGI pode fazer isso.');
+        sgi_empresa_ok($me, $b['empresa_id']);
         $c['empresa_id'] = (int)$b['empresa_id'];
       }
       if($o['tipo'] === 'nc'){
@@ -2483,7 +2546,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       if($f = sgi_nc_extras_faltando($db, $ex, 'registro')) sgi_erro(sgi_frase('Preencha: '.implode(', ', $f)));
       if($ex) $c['extras'] = json_encode($ex, JSON_UNESCAPED_UNICODE);
     }
-    if(sgi_nivel($me['papel']) < 2){ $c['responsavel_id'] = null; $c['prazo'] = null; }
+    if(!sgi_nc_editor($me)){ $c['responsavel_id'] = null; $c['prazo'] = null; }
     /* Mesma ocorrência registrada de novo nos últimos 30 dias: avisa antes. */
     if(empty($b['ignorar_parecido'])){
       $par = array();
@@ -2620,7 +2683,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     if($o['status'] !== 'verificacao') sgi_erro('A data só pode ser mudada na fase de verificação de eficácia.');
     /* Adiar: quem verifica (ou o gestor) remarca, com motivo, e pode passar
        a verificação para outra pessoa da lista. */
-    if(!sgi_oc_verificador_ok($db, $me, $o) && $me['papel'] !== 'gestor')
+    if(!sgi_oc_verificador_ok($db, $me, $o) && !sgi_nc_gestor($me))
       sgi_erro('Só quem verifica a eficácia desta ocorrência, ou o gestor do SGI, remarca a verificação.');
     $dv = sgi_oc_data_eficacia($b);
     $mud = array('eficacia_prazo'=>$dv, 'atualizado_em'=>sgi_agora());
@@ -2698,7 +2761,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       if($a['status'] !== 'pendente') sgi_erro('Só dá para editar ação pendente.');
       /* Editar ação já lançada: só o gestor ou quem a cadastrou (assim
          ninguém troca o responsável para responder no lugar do colega). */
-      if(sgi_nivel($me['papel']) < sgi_nivel('gestor') && (int)$a['criado_por'] !== (int)$me['id'])
+      if(!sgi_nc_gestor($me) && (int)$a['criado_por'] !== (int)$me['id'])
         sgi_erro('Só o gestor do SGI ou quem cadastrou a ação pode editá-la.');
       $db->atualizar('sgi_acoes', $c, $id);
       sgi_hist($db, 'ocorrencia', $o['id'], $me, 'Ação editada: '.$c['descricao']);
@@ -2724,7 +2787,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     if($a['status'] !== 'pendente') sgi_erro('A ação não está pendente.');
     $cancelar = !empty($b['cancelar']);
     if($cancelar){
-      if(sgi_nivel($me['papel']) < sgi_nivel('gestor')) sgi_erro('Só o gestor do SGI pode cancelar uma ação.');
+      if(!sgi_nc_gestor($me)) sgi_erro('Só o gestor do SGI pode cancelar uma ação.');
     } else if(!$souDono){
       sgi_erro('Só o responsável ou um corresponsável desta ação pode registrar a evidência e concluir.');
     }
@@ -2810,7 +2873,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
        só aparece para quem pode consultar. */
     $itens = array();
     foreach($linhas as $d){
-      if(sgi_nivel($me['papel']) < 2 && $d['status'] !== 'vigente' && !sgi_doc_envolvido($me, $d)) continue;
+      if(!sgi_pode_perm_doc($me) && $d['status'] !== 'vigente' && !sgi_doc_envolvido($me, $d)) continue;
       if(!sgi_doc_pode($me, $d, 'ver')) continue;
       unset($d['acesso']);
       $itens[] = $d;
@@ -3978,6 +4041,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     if($sup && $sup === $id) sgi_erro('A pessoa não pode ser superior dela mesma.');
     $s1 = (string)($b['senha'] ?? ''); $s2 = (string)($b['senha2'] ?? '');
     if($s1 !== '' || $s2 !== '') sgi_senha_valida($s1, $s2);
+    sgi_cadastro_limite($db, $me, $id, $papel, $nivel_id, $s1 !== '');
     /* Empresas: com uma empresa só, ela vai sozinha. */
     $ativas = array_map('intval', array_column($db->q("SELECT id FROM sgi_empresas WHERE ativo=1"), 'id'));
     $emp = array_values(array_intersect(array_unique(array_map('intval', (array)($b['empresas'] ?? array()))), $ativas));
@@ -4040,6 +4104,12 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       if(!$nv) sgi_erro('Nível de acesso não encontrado.');
       $papel = sgi_papel_de_perms(sgi_limpar_perms(json_decode($nv['permissoes'] ?: '[]', true))) ?: 'leitor';
     }
+    if($papel !== '' || $uid2 === (int)$me['id']) sgi_cadastro_limite($db, $me, $uid2, $papel, $nivel_id, false);
+    elseif(empty($me['admin_hub']) && $me['papel'] !== 'gestor'){
+      $at = $db->linha("SELECT papel, nivel_id FROM sgi_acessos WHERE usuario_id=?", array($uid2));
+      if($at && array_diff(sgi_perms_acesso($db, $at['papel'], $at['nivel_id']), $me['perms'] ?? array()))
+        sgi_erro('Esta pessoa tem acesso que você não tem. Só o gestor do SGI altera o cadastro dela.');
+    }
     $sup = (int)($b['superior_id'] ?? 0);
     if($sup && !$db->valor("SELECT id FROM sgi_usuarios WHERE id=?", array($sup))) sgi_erro('Superior imediato não encontrado.');
     if($sup === $uid2) sgi_erro('A pessoa não pode ser superior dela mesma.');
@@ -4066,7 +4136,7 @@ function sgi_doc_carregar(SgiDb $db, $me, $id){
   $d = $db->linha("SELECT * FROM sgi_documentos WHERE id=?", array((int)$id));
   if(!$d) sgi_erro('Documento não encontrado.');
   if($d['empresa_id'] !== null) sgi_empresa_ok($me, $d['empresa_id']);
-  if(sgi_nivel($me['papel']) < 2 && $d['status'] !== 'vigente' && !sgi_doc_envolvido($me, $d)) sgi_erro('Documento não disponível.');
+  if(!sgi_pode_perm_doc($me) && $d['status'] !== 'vigente' && !sgi_doc_envolvido($me, $d)) sgi_erro('Documento não disponível.');
   if(!sgi_doc_pode($me, $d, 'ver')) sgi_erro('Este documento tem acesso restrito.');
   return $d;
 }

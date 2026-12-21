@@ -1149,8 +1149,12 @@ confere('repetições viram um aviso só', count($av) === 1 && strpos($av[0]['ti
 confere('quem marcou não recebe aviso da própria reunião', count($avisosAgd(2, 'Comitê da qualidade')) === 0);
 confere('detalhe pede o ciente', api(3, 'reg_detalhe', array('id'=>$rc['id']))['registro']['ciente_pendente'] === true);
 confere('quem não está na reunião não dá ciente', erro(4, 'reg_agd_ciente', array('id'=>$rc['id'])) !== null);
+$todosAgd = function($tit){ return array_values(array_filter(api(2, 'pendencias_todos', array('modulo'=>'agd'))['itens'], function($x) use ($tit){ return strpos($x['titulo'], $tit) === 0; })); };
+$tg = $todosAgd('Comitê da qualidade');
+confere('De todos: reunião aparece só esperando o ciente de quem falta', count($tg) === 1 && $tg[0]['acao'] === 'Aguardando ciente' && strpos($tg[0]['titulo'], '(+2 datas)') !== false && $tg[0]['quem'] !== '');
 confere('ciente vale para as 3 datas', api(3, 'reg_agd_ciente', array('id'=>$rc['id']))['n'] === 3);
 confere('depois do ciente o aviso some', count($avisosAgd(3, 'Comitê da qualidade')) === 0);
+confere('De todos: depois do ciente a reunião some', count($todosAgd('Comitê da qualidade')) === 0);
 confere('detalhe não pede mais o ciente', api(3, 'reg_detalhe', array('id'=>$rc['id']))['registro']['ciente_pendente'] === false);
 api(2, 'reg_salvar', array('modulo'=>'agd', 'empresa_id'=>$A, 'titulo'=>'Reunião que já passou', 'data_ref'=>date('Y-m-d', strtotime('-2 days')),
   'dados'=>array('pessoas'=>array(3))));
@@ -1912,6 +1916,32 @@ confere('consulta: painel sem números de NC', array_sum($pc['abertas']) === 0 &
 confere('consulta: não lista os níveis de acesso', erro(10, 'niveis_lista') !== null);
 confere('gestor lista os níveis', erro(2, 'niveis_lista') === null);
 confere('consulta: não cadastra cópia controlada', erro(10, 'doc_copia_salvar', array('documento_id'=>$da, 'setor'=>'X')) !== null);
+
+echo "Papéis: acesso total NC, cadastro de usuários e editar NC\n";
+foreach(array(21=>'nc.total', 22=>'so.usuarios', 23=>'so.indicador') as $uX => $lg)
+  $db->inserir('sgi_usuarios', array('id'=>$uX, 'name'=>'Teste '.$lg, 'username'=>$lg, 'role'=>'user', 'ativo'=>1, 'telefone'=>'', 'criado_em'=>date('Y-m-d H:i:s')));
+$nTot = api(2, 'nivel_salvar', array('nome'=>'Só NC total', 'permissoes'=>array('nc._modulo','nc.total','doc._modulo','doc.internos')))['id'];
+$nUsu = api(2, 'nivel_salvar', array('nome'=>'Cuida de usuários', 'permissoes'=>array_merge($NV['Consulta'], array('geral.usuarios'))))['id'];
+$nInd = api(2, 'nivel_salvar', array('nome'=>'Só indicador', 'permissoes'=>array('ind._modulo','ind.indicadores','nc._modulo','nc.consulta')))['id'];
+api(1, 'acesso_salvar', array('usuario_id'=>21, 'nivel_id'=>$nTot, 'empresas'=>array($A)));
+api(1, 'acesso_salvar', array('usuario_id'=>22, 'nivel_id'=>$nUsu, 'empresas'=>array($A)));
+api(1, 'acesso_salvar', array('usuario_id'=>23, 'nivel_id'=>$nInd, 'empresas'=>array($A)));
+$ncAb = api(2, 'oc_salvar', array('tipo'=>'nc', 'empresa_id'=>$A, 'titulo'=>'Porta do carro 2210 sem trava', 'descricao'=>'Teste dos papéis', 'gravidade'=>'baixa', 'ignorar_parecido'=>1))['id'];
+confere('acesso total NC não vira gestor do SGI', sgi_eu($db, 21)['papel'] === 'membro' && sgi_eu($db, 22)['papel'] !== 'gestor' && sgi_eu($db, 23)['papel'] === 'membro');
+confere('acesso total NC sem empresa marcada continua vendo todas', count(sgi_eu($db, 21)['empresas']) >= 1);
+confere('acesso total NC: não vê o espaço do servidor', erro(21, 'armazenamento') !== null);
+confere('acesso total NC: não importa documentos', erro(21, 'importar_arquivo', array('codigo'=>'X')) !== null);
+confere('acesso total NC: não vê pendências de documentos dos outros', erro(21, 'pendencias_todos', array('modulo'=>'doc')) !== null);
+confere('acesso total NC: vê pendências de NC dos outros', erro(21, 'pendencias_todos', array('modulo'=>'nc')) === null);
+confere('acesso total NC: edita a NC', erro(21, 'oc_salvar', array('id'=>$ncAb, 'tipo'=>'nc', 'empresa_id'=>$A, 'titulo'=>'Porta do carro 2210 sem trava', 'descricao'=>'Editada pelo NC total', 'gravidade'=>'baixa')) === null);
+confere('só indicador: não edita NC de outra pessoa', strpos((string)erro(23, 'oc_salvar', array('id'=>$ncAb, 'tipo'=>'nc', 'empresa_id'=>$A, 'titulo'=>'Trocado', 'descricao'=>'x', 'gravidade'=>'baixa')), 'editar') !== false);
+confere('cuida de usuários: não se dá nível maior', strpos((string)erro(22, 'acesso_salvar', array('usuario_id'=>22, 'nivel_id'=>$nid['Gestor Sistema'], 'empresas'=>array($A))), 'próprio') !== false);
+confere('cuida de usuários: não dá gestor antigo a ninguém', erro(22, 'acesso_salvar', array('usuario_id'=>10, 'papel'=>'gestor', 'empresas'=>array($A))) !== null);
+confere('cuida de usuários: não dá nível com permissão que não tem', strpos((string)erro(22, 'acesso_salvar', array('usuario_id'=>10, 'nivel_id'=>$nid['Usuário'], 'empresas'=>array($A))), 'também tem') !== false);
+confere('cuida de usuários: não mexe em quem tem mais acesso', strpos((string)erro(22, 'acesso_salvar', array('usuario_id'=>7, 'nivel_id'=>$nid['Consulta'], 'empresas'=>array($A))), 'gestor do SGI') !== false);
+confere('cuida de usuários: não define senha de conta existente', strpos((string)erro(22, 'usuario_cadastro', array('id'=>10, 'nome'=>'Consulta Teste', 'nivel'=>'n:'.$nid['Consulta'], 'empresas'=>array($A), 'senha'=>'Redentor#2027', 'senha2'=>'Redentor#2027')), 'senha') !== false);
+confere('cuida de usuários: dá o nível que também tem', erro(22, 'acesso_salvar', array('usuario_id'=>10, 'nivel_id'=>$nid['Consulta'], 'empresas'=>array($A))) === null);
+confere('gestor do SGI continua dando qualquer nível', erro(2, 'acesso_salvar', array('usuario_id'=>23, 'nivel_id'=>$nid['Usuário'], 'empresas'=>array($A))) === null);
 
 echo "\n$ok ok, ".count($falhas)." falha(s)\n";
 array_map('unlink', glob(SGI_PASTA.'/*') ?: array()); @unlink(SGI_PASTA.'/.htaccess'); @rmdir(SGI_PASTA);
