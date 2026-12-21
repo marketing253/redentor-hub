@@ -5501,10 +5501,17 @@ if(!defined('SGI_TESTE') && !defined('SGI_BIBLIOTECA')){
          na CSP: o Chrome recusa abrir PDF em página isolada. */
       if(strpos($mime, 'image/') === 0) header("Content-Security-Policy: default-src 'none'; img-src 'self'");
       if(!empty($_GET['previa'])){ $mime = 'application/octet-stream'; $emLinha = true; header('Content-Type: '.$mime); header("Content-Security-Policy: default-src 'none'"); }
+      /* O navegador guarda a cópia, mas pergunta a cada abertura (no-cache):
+         a permissão acima é conferida toda vez e, se o arquivo não mudou,
+         a resposta é só um 304, sem baixar de novo. A VPS entrega devagar
+         (~100 KB/s), e isso fazia toda abertura esperar o arquivo inteiro. */
+      $etag = '"'.md5($caminho.'|'.filesize($caminho).'|'.filemtime($caminho).'|'.$mime).'"';
+      header('Cache-Control: private, no-cache');
+      header('ETag: '.$etag);
+      if(trim((string)($_SERVER['HTTP_IF_NONE_MATCH'] ?? '')) === $etag){ http_response_code(304); exit; }
       header('Content-Length: '.filesize($caminho));
       header('Content-Disposition: '.($emLinha ? 'inline' : 'attachment').'; filename="'.
         preg_replace('/[^\x20-\x7E]/', '_', $nome).'"; filename*=UTF-8\'\''.rawurlencode($nome));
-      header('Cache-Control: private, no-store');
       readfile($caminho);
       exit;
     }
