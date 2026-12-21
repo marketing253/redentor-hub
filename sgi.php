@@ -36,7 +36,7 @@ date_default_timezone_set('America/Sao_Paulo');
    (testes/sgi_teste.php).
    ============================================================ */
 
-define('SGI_SCHEMA', 43);
+define('SGI_SCHEMA', 44);
 /* Senha de primeiro acesso (e de quando o gestor reseta). Quem entra com
    ela é obrigado a criar a própria senha antes de continuar. */
 define('SGI_SENHA_INICIAL', '12345678');
@@ -582,7 +582,7 @@ function sgi_estrutura(SgiDb $db){
       $velho = $db->q("SELECT * FROM sgi_novidades WHERE status='rascunho' AND titulo='Documentos: avisos por e-mail, leitura completa e etapas mais claras'");
       $publicada = (int)$db->valor("SELECT COUNT(*) FROM sgi_novidades WHERE (status IS NULL OR status<>'rascunho') AND titulo='Documentos: avisos por e-mail, leitura completa e etapas mais claras'");
       foreach($velho as $v){
-        foreach(sgi_novidade_imagens($v) as $im) @unlink(sgi_pasta().'/'.basename($im['arquivo']));
+        foreach(sgi_novidade_imagens($v) as $im) sgi_novidade_apagar_img($im);
         $db->q("DELETE FROM sgi_novidades WHERE id=?", array((int)$v['id']));
       }
       if(!$publicada) sgi_novidade_rascunho_20261216($db);
@@ -603,7 +603,7 @@ function sgi_estrutura(SgiDb $db){
     if(!sgi_cliente()){
       $publicada = (int)$db->valor("SELECT COUNT(*) FROM sgi_novidades WHERE modulo='nc' AND (status IS NULL OR status<>'rascunho') AND titulo LIKE 'Não conformidades: tela por fase%'");
       foreach($db->q("SELECT * FROM sgi_novidades WHERE status='rascunho' AND modulo='nc' AND titulo LIKE 'Não conformidades: tela por fase%'") as $v){
-        foreach(sgi_novidade_imagens($v) as $im) @unlink(sgi_pasta().'/'.basename($im['arquivo']));
+        foreach(sgi_novidade_imagens($v) as $im) sgi_novidade_apagar_img($im);
         $db->q("DELETE FROM sgi_novidades WHERE id=?", array((int)$v['id']));
       }
       if(!$publicada) sgi_novidade_rascunho_nc_20261216($db);
@@ -745,7 +745,7 @@ function sgi_estrutura(SgiDb $db){
       $publ = array();
       foreach($tits as $t){
         foreach($db->q("SELECT * FROM sgi_novidades WHERE status='rascunho' AND titulo=?", array($t)) as $v){
-          foreach(sgi_novidade_imagens($v) as $im) @unlink(sgi_pasta().'/'.basename($im['arquivo']));
+          foreach(sgi_novidade_imagens($v) as $im) sgi_novidade_apagar_img($im);
           $db->q("DELETE FROM sgi_novidades WHERE id=?", array((int)$v['id']));
         }
         if((int)$db->valor("SELECT COUNT(*) FROM sgi_novidades WHERE titulo=?", array($t))) $publ[] = $t;
@@ -753,6 +753,17 @@ function sgi_estrutura(SgiDb $db){
       sgi_novidade_rascunho_20261221($db, $publ);
     }
     $db->q("INSERT INTO sgi_config (chave, valor) VALUES ('novidade_rascunho_20261221b', '1')");
+  }
+  /* Esquema 44: versões leves (WebP) dos prints das novidades que já estão no servidor. */
+  if((int)$db->valor("SELECT valor FROM sgi_config WHERE chave='schema'") < 44){
+    try {
+      foreach($db->q("SELECT id, imagens FROM sgi_novidades WHERE imagens IS NOT NULL AND imagens<>''") as $nv){
+        $antes = sgi_novidade_imagens($nv);
+        if(!$antes) continue;
+        $depois = sgi_novidade_imgs_leves($antes);
+        if($depois !== $antes) $db->q("UPDATE sgi_novidades SET imagens=? WHERE id=?", array(json_encode($depois, JSON_UNESCAPED_UNICODE), (int)$nv['id']));
+      }
+    } catch(Throwable $e){ error_log('[sgi] imagens leves: '.$e->getMessage()); }
   }
   if($db->valor("SELECT valor FROM sgi_config WHERE chave='schema'") === null)
     $db->q("INSERT INTO sgi_config (chave, valor) VALUES ('schema', ?)", array((string)SGI_SCHEMA));
@@ -3981,7 +3992,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     $id = (int)($b['id'] ?? 0);
     $nx = $db->linha("SELECT imagens FROM sgi_novidades WHERE id=?", array($id));
     $db->q("DELETE FROM sgi_novidades WHERE id=?", array($id));
-    if($nx) foreach(sgi_novidade_imagens($nx) as $im) @unlink(sgi_pasta().'/'.basename($im['arquivo']));
+    if($nx) foreach(sgi_novidade_imagens($nx) as $im) sgi_novidade_apagar_img($im);
     return array();
   }
 
@@ -4368,6 +4379,55 @@ function sgi_novidade_imagens($n){
   $l = json_decode((string)($n['imagens'] ?? ''), true);
   return is_array($l) ? array_values(array_filter($l, function($x){ return is_array($x) && !empty($x['arquivo']); })) : array();
 }
+/* Imagem leve para a tela: reduz a largura e grava em WebP (ou JPEG, se o
+   PHP não tiver WebP). Devolve [arquivo, mime] ou null. O servidor entrega
+   arquivos devagar (~100 KB/s), e os prints em PNG de 100 a 450 KB faziam
+   cada novidade demorar segundos para aparecer. */
+function sgi_img_leve($origem, $largura, $qualidade){
+  if(!function_exists('imagecreatefromstring')) return null;
+  $bin = @file_get_contents($origem);
+  if($bin === false) return null;
+  $im = @imagecreatefromstring($bin);
+  if(!$im) return null;
+  $w = imagesx($im); $h = imagesy($im);
+  $nw = min($w, $largura); $nh = max(1, (int)round($h * $nw / $w));
+  /* Fundo branco: print com transparência fica igual na tela e no JPEG. */
+  $n = imagecreatetruecolor($nw, $nh);
+  imagefill($n, 0, 0, imagecolorallocate($n, 255, 255, 255));
+  imagecopyresampled($n, $im, 0, 0, 0, 0, $nw, $nh, $w, $h);
+  imagedestroy($im);
+  $webp = function_exists('imagewebp');
+  $nome = bin2hex(random_bytes(16)).($webp ? '.webp' : '.jpg');
+  $dest = sgi_pasta().'/'.$nome;
+  $ok = $webp ? @imagewebp($n, $dest, $qualidade) : @imagejpeg($n, $dest, $qualidade);
+  imagedestroy($n);
+  if(!$ok || !is_file($dest) || !filesize($dest)){ @unlink($dest); return null; }
+  return array($nome, $webp ? 'image/webp' : 'image/jpeg');
+}
+/* Versões leves dos prints de uma novidade: 'mini' (até 1100 px, a que
+   aparece no texto) e 'grande' (até 1800 px, ao clicar). O 'arquivo'
+   original fica para o e-mail, porque o Outlook não mostra WebP. */
+function sgi_novidade_imgs_leves($imgs){
+  foreach($imgs as &$im){
+    if(!empty($im['mini']) || ($im['mime'] ?? '') === 'image/gif') continue;
+    $orig = sgi_pasta().'/'.basename((string)$im['arquivo']);
+    if(!is_file($orig) || filesize($orig) < 30 * 1024) continue;   /* já é leve */
+    $m = sgi_img_leve($orig, 1100, 80);
+    if(!$m) continue;
+    /* Só vale a pena se ficou menor (imagem já pequena fica como está). */
+    if(filesize(sgi_pasta().'/'.$m[0]) >= filesize($orig)){ @unlink(sgi_pasta().'/'.$m[0]); continue; }
+    $g = sgi_img_leve($orig, 1800, 82);
+    if($g && filesize(sgi_pasta().'/'.$g[0]) < filesize($orig)){ $im['grande'] = $g[0]; $im['grande_mime'] = $g[1]; }
+    elseif($g) @unlink(sgi_pasta().'/'.$g[0]);
+    $im['mini'] = $m[0]; $im['mini_mime'] = $m[1];
+  }
+  unset($im);
+  return $imgs;
+}
+/* Apaga o print e as versões leves dele. */
+function sgi_novidade_apagar_img($im){
+  foreach(array('arquivo', 'mini', 'grande') as $k) if(!empty($im[$k])) @unlink(sgi_pasta().'/'.basename((string)$im[$k]));
+}
 /* Recebe até 4 imagens (PNG, JPG, WEBP ou GIF, até 5 MB cada). */
 function sgi_novidade_guardar_imagens($f){
   if(!$f || !isset($f['name'])) return array();
@@ -4387,7 +4447,7 @@ function sgi_novidade_guardar_imagens($f){
     if(strpos((string)$g['mime'], 'image/') !== 0){ @unlink(sgi_pasta().'/'.$g['arquivo']); sgi_erro('Um dos arquivos não é uma imagem válida.'); }
     $out[] = array('arquivo'=>$g['arquivo'], 'nome'=>$g['nome_original'], 'mime'=>$g['mime']);
   }
-  return $out;
+  return sgi_novidade_imgs_leves($out);
 }
 /* Novidade das melhorias de 16/12/2026: entra como rascunho, com os prints
    (img/novidades), para o administrador conferir e publicar. */
@@ -4440,7 +4500,7 @@ function sgi_novidade_copiar_prints($lista){
     $g = bin2hex(random_bytes(16)).'.png';
     if(@copy($de, sgi_pasta().'/'.$g)) $imgs[] = array('arquivo'=>$g, 'nome'=>$nome, 'mime'=>'image/png');
   }
-  return $imgs;
+  return sgi_novidade_imgs_leves($imgs);
 }
 function sgi_novidades_20261221(){
   return array(
@@ -5284,6 +5344,12 @@ function sgi_arquivo_permitido(SgiDb $db, $uid, $tipo, $id, $modo = 'ver'){
     if(!$n || !sgi_novidade_ve($me, $n)) sgi_erro('Imagem não encontrada.');
     $im = sgi_novidade_imagens($n)[(int)($_GET['i'] ?? 0)] ?? null;
     if(!$im) sgi_erro('Imagem não encontrada.');
+    /* Na tela vai a versão leve: m=1 a pequena (no texto), sem m a grande (ao clicar). */
+    $nm = pathinfo((string)$im['nome'], PATHINFO_FILENAME);
+    if(!empty($_GET['m']) && !empty($im['mini']) && is_file(sgi_pasta().'/'.basename($im['mini'])))
+      return array('arquivo'=>$im['mini'], 'nome_original'=>$nm.($im['mini_mime'] === 'image/webp' ? '.webp' : '.jpg'), 'mime'=>$im['mini_mime']);
+    if(!empty($im['grande']) && is_file(sgi_pasta().'/'.basename($im['grande'])))
+      return array('arquivo'=>$im['grande'], 'nome_original'=>$nm.($im['grande_mime'] === 'image/webp' ? '.webp' : '.jpg'), 'mime'=>$im['grande_mime']);
     return array('arquivo'=>$im['arquivo'], 'nome_original'=>$im['nome'], 'mime'=>$im['mime']);
   }
   if($tipo === 'versao'){
@@ -5494,6 +5560,7 @@ if(!defined('SGI_TESTE') && !defined('SGI_BIBLIOTECA')){
         $f['nome_original'] = pathinfo((string)$f['nome_original'], PATHINFO_FILENAME).'.pdf';
       }
       $emLinha = preg_match('#^(application/pdf|image/(png|jpeg|webp|gif))$#', $mime) && empty($_GET['baixar']);
+      $novidade = ($_GET['tipo'] ?? '') === 'novidade';
       $nome = str_replace(array('"', "\r", "\n"), '', $f['nome_original']);
       header('Content-Type: '.$mime);
       header('X-Content-Type-Options: nosniff');
@@ -5506,7 +5573,8 @@ if(!defined('SGI_TESTE') && !defined('SGI_BIBLIOTECA')){
          a resposta é só um 304, sem baixar de novo. A VPS entrega devagar
          (~100 KB/s), e isso fazia toda abertura esperar o arquivo inteiro. */
       $etag = '"'.md5($caminho.'|'.filesize($caminho).'|'.filemtime($caminho).'|'.$mime).'"';
-      header('Cache-Control: private, no-cache');
+      /* Print de novidade não muda: o navegador guarda por 1 dia sem nem perguntar. */
+      header('Cache-Control: '.($novidade ? 'private, max-age=86400' : 'private, no-cache'));
       header('ETag: '.$etag);
       if(trim((string)($_SERVER['HTTP_IF_NONE_MATCH'] ?? '')) === $etag){ http_response_code(304); exit; }
       header('Content-Length: '.filesize($caminho));

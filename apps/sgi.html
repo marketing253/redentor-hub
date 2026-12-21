@@ -2038,7 +2038,7 @@ function novidadeCorpo(n){
   var qtd = +n.imagens || 0, usadas = {}, h = '', buf = [];
   var fig = function(i){
     var u = API+'?action=baixar&tipo=novidade&id='+n.id+'&i='+i;
-    return '<a class="nov-fig" href="'+u+'" target="_blank" rel="noopener" title="Abrir a imagem em tamanho real"><img src="'+u+'" alt="Imagem '+(i+1)+' da novidade" loading="lazy"></a>';
+    return '<a class="nov-fig" href="'+u+'" target="_blank" rel="noopener" title="Abrir a imagem em tamanho real"><img src="'+u+'&m=1" alt="Imagem '+(i+1)+' da novidade" loading="lazy" decoding="async"></a>';
   };
   var solta = function(){ if(buf.length) h += '<div class="nov-txt">'+buf.join('\n').replace(/^\n+|\n+$/g, '')+'</div>'; buf = []; };
   String(n.texto || '').split('\n').forEach(function(lin){

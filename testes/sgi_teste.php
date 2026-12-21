@@ -1664,6 +1664,20 @@ $lI = array_values(array_filter(api(3, 'novidades_lista')['novidades'], function
 confere('novidade guarda as imagens e a lista diz quantas', $lI['imagens'] === 2);
 $_GET['i'] = 1; $fI = sgi_arquivo_permitido($db, 3, 'novidade', $nvI['id']);
 confere('quem vê a novidade abre a imagem', $fI['nome_original'] === 'visor.png' && $fI['mime'] === 'image/png' && is_file(SGI_PASTA.'/'.$fI['arquivo']));
+/* Versões leves: um print real (2416 px, 411 KB) vira mini e grande em WebP/JPEG. */
+$pngG = file_get_contents(__DIR__.'/../img/novidades/2026-12-21-nc-1-5w2h.png');
+$nvL = api(1, 'novidade_salvar', array('titulo'=>'Print grande', 'texto'=>'x'), $varias(array($img('grande.png', $pngG))));
+$imL = sgi_novidade_imagens($db->linha("SELECT imagens FROM sgi_novidades WHERE id=?", array($nvL['id'])))[0];
+$_GET['i'] = 0; $_GET['m'] = 1; $fM = sgi_arquivo_permitido($db, 3, 'novidade', $nvL['id']); unset($_GET['m']);
+$fG = sgi_arquivo_permitido($db, 3, 'novidade', $nvL['id']); unset($_GET['i']);
+$tamM = filesize(SGI_PASTA.'/'.$fM['arquivo']); $tamO = filesize(SGI_PASTA.'/'.$imL['arquivo']);
+confere('print vira versão pequena leve para a tela', in_array($fM['mime'], array('image/webp', 'image/jpeg'), true) && $tamM < $tamO / 2
+  && getimagesize(SGI_PASTA.'/'.$fM['arquivo'])[0] === 1100);
+confere('ao clicar vem a versão grande leve (até 1800 px)', $fG['arquivo'] === ($imL['grande'] ?? '') && getimagesize(SGI_PASTA.'/'.$fG['arquivo'])[0] === 1800);
+confere('o original continua para o e-mail', $imL['mime'] === 'image/png' && is_file(SGI_PASTA.'/'.$imL['arquivo']));
+api(1, 'novidade_excluir', array('id'=>$nvL['id']));
+confere('excluir a novidade apaga também as versões leves', !is_file(SGI_PASTA.'/'.$imL['mini']) && !is_file(SGI_PASTA.'/'.$imL['arquivo']));
+
 $_GET['i'] = 7;
 confere('imagem que não existe dá erro', (function() use ($db, $nvI){ try { sgi_arquivo_permitido($db, 3, 'novidade', $nvI['id']); return false; } catch(SgiErro $e){ return true; } })());
 unset($_GET['i']);
