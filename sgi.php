@@ -36,7 +36,7 @@ date_default_timezone_set('America/Sao_Paulo');
    (testes/sgi_teste.php).
    ============================================================ */
 
-define('SGI_SCHEMA', 40);
+define('SGI_SCHEMA', 41);
 /* Senha de primeiro acesso (e de quando o gestor reseta). Quem entra com
    ela é obrigado a criar a própria senha antes de continuar. */
 define('SGI_SENHA_INICIAL', '12345678');
@@ -672,6 +672,26 @@ function sgi_estrutura(SgiDb $db){
      O fluxo dela aconteceu lá; a tela não mostra quem importou como se
      tivesse elaborado e aprovado. As já importadas são achadas pelo texto. */
   try { $db->ddl("ALTER TABLE sgi_doc_versoes ADD COLUMN origem VARCHAR(20) NULL"); } catch(Throwable $e){}
+  /* Esquema 41: quem verifica a eficácia (escolhido na ida para a
+     verificação, pode ser trocado ao adiar), plano de ação 5W2H, prazo para
+     a ciência de leitura e cópias controladas de documentos. */
+  try { $db->ddl("ALTER TABLE sgi_ocorrencias ADD COLUMN eficacia_resp_id INT NULL"); } catch(Throwable $e){}
+  foreach(array('onde VARCHAR(200) NULL', 'porque TEXT NULL', 'como TEXT NULL', 'custo DECIMAL(12,2) NULL') as $col){
+    try { $db->ddl("ALTER TABLE sgi_acoes ADD COLUMN $col"); } catch(Throwable $e){}
+  }
+  try { $db->ddl("ALTER TABLE sgi_documentos ADD COLUMN ciencia_dias INT NULL"); } catch(Throwable $e){}
+  $db->ddl("CREATE TABLE IF NOT EXISTS sgi_doc_copias (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    documento_id INT NOT NULL,
+    setor VARCHAR(120) NOT NULL,
+    quantidade INT NOT NULL DEFAULT 1,
+    local VARCHAR(200) NULL,
+    responsavel_id INT NULL,
+    versao INT NULL,
+    trocada_em DATETIME NULL,
+    trocada_por INT NULL,
+    KEY idx_doc (documento_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
   if((int)$db->valor("SELECT valor FROM sgi_config WHERE chave='schema'") < 40)
     $db->q("UPDATE sgi_doc_versoes SET origem='qualyteam' WHERE origem IS NULL AND (alteracao LIKE ? OR alteracao LIKE ?
       OR (enviado_por=decidido_por AND enviado_em=decidido_em AND documento_id IN (SELECT id FROM sgi_documentos WHERE codigo LIKE 'EXT-%')))",
@@ -1257,7 +1277,7 @@ function sgi_permissoes(){
     'doc' => array('titulo'=>'Documentos', 'itens'=>array(
       'internos'=>'Documentos internos', 'externos'=>'Documentos externos', 'registros'=>'Registros',
       'categorias'=>'Categorias de documentos', 'revisoes'=>'Ver revisões anteriores',
-      'excluir'=>'Excluir ou tornar obsoleto', 'imprimir_controlada'=>'Imprimir cópia controlada',
+      'excluir'=>'Excluir ou tornar obsoleto', 'baixar'=>'Baixar o arquivo', 'imprimir_controlada'=>'Imprimir cópia controlada',
       'imprimir_nao_controlada'=>'Imprimir cópia não controlada', 'copias_controladas'=>'Excluir ou alterar cópias controladas impressas',
       'substituir_arquivo'=>'Substituir arquivo', 'categoria_registro'=>'Categoria de registro',
       'so_minhas_pendencias'=>'Ver só as pendências em que está envolvido', 'pendencia_outros'=>'Ver pendências dos outros')),
@@ -1276,7 +1296,7 @@ function sgi_permissoes(){
 /* Módulos que o administrador pode ligar e desligar em Configurações. */
 function sgi_modulos_lista(){
   return array('doc'=>'Documentos', 'ind'=>'Indicadores', 'nc'=>'Não conformidades', 'aud'=>'Auditorias',
-               'cal'=>'Calibração', 'risco'=>'Riscos', 'oport'=>'Oportunidades', 'forn'=>'Fornecedores', 'agd'=>'Agenda');
+               'cal'=>'Calibração', 'risco'=>'Riscos', 'oport'=>'Oportunidades', 'forn'=>'Fornecedores', 'pasta'=>'Registros', 'agd'=>'Agenda');
 }
 function sgi_todas_perms(){
   $r = array();
@@ -1287,7 +1307,7 @@ function sgi_perms_legado($papel){
   if($papel === 'gestor') return sgi_todas_perms();
   $leitor = array('doc._modulo','doc.internos','doc.externos','doc.registros','ind._modulo','nc._modulo','nc.nova','nc.consulta','nc.acompanhar');
   if($papel === 'leitor') return $leitor;
-  if($papel === 'membro') return array_merge($leitor, array('doc.revisoes','ind.indicadores','nc.analise','nc.acoes_iniciais','nc.planejamento','nc.alterar_plano'));
+  if($papel === 'membro') return array_merge($leitor, array('doc.revisoes','doc.baixar','doc.imprimir_nao_controlada','ind.indicadores','nc.analise','nc.acoes_iniciais','nc.planejamento','nc.alterar_plano'));
   return array();
 }
 /* Papel resumido de um nível — usado pelas telas e pelas listas de
@@ -1336,7 +1356,15 @@ function sgi_doc_prefixos(SgiDb $db){
 }
 /* Categorias de documento: as do padrão mais as criadas pelo "+ Novo".
    Cada uma tem nome e sigla; a sigla puxa o código automático. */
-function sgi_doc_tipos(SgiDb $db){ return array_map('strval', array_keys(sgi_doc_prefixos($db))); }
+/* Tipos da configuração e também os que já existem nos documentos (ex.:
+   "Diagrama de processo", que veio na importação): todos aparecem no
+   filtro e no cadastro. */
+function sgi_doc_tipos(SgiDb $db){
+  $t = array_map('strval', array_keys(sgi_doc_prefixos($db)));
+  foreach($db->q("SELECT DISTINCT tipo FROM sgi_documentos WHERE tipo IS NOT NULL AND tipo<>'' ORDER BY tipo") as $r)
+    if(!in_array((string)$r['tipo'], $t, true)) $t[] = (string)$r['tipo'];
+  return $t;
+}
 function sgi_doc_categorias(SgiDb $db){
   $r = array();
   foreach(sgi_doc_prefixos($db) as $nome => $sig){
@@ -1428,10 +1456,10 @@ function sgi_cfg(SgiDb $db){
   foreach($db->q("SELECT chave, valor FROM sgi_config WHERE chave LIKE 'cfg_%'") as $c) $r[substr($c['chave'], 4)] = $c['valor'];
   return $r + array('nc_validar_plano'=>'0', 'nc_validador'=>'', 'nc_dias_etapas'=>'7', 'nc_obrigar_acoes_iniciais'=>'0',
     'ishikawa'=>'Método|Máquina|Mão de obra|Material|Meio ambiente|Medição', 'doc_revisao'=>'numero',
-    'doc_restricao_obrigatoria'=>'0', 'ind_dias_pendencia'=>'0', 'ind_bsc'=>'0',
+    'doc_restricao_obrigatoria'=>'0', 'ind_dias_pendencia'=>'0', 'ind_bsc'=>'0', 'nc_verificadores'=>'', 'doc_aprovadores'=>'',
     'doc_prefixos'=>json_encode(sgi_prefixos_padrao(), JSON_UNESCAPED_UNICODE),
     'agd_salas'=>json_encode(sgi_salas_padrao(), JSON_UNESCAPED_UNICODE),
-    'mod_doc'=>'1', 'mod_ind'=>'1', 'mod_nc'=>'1', 'mod_aud'=>'1', 'mod_cal'=>'1', 'mod_risco'=>'1', 'mod_oport'=>'1', 'mod_forn'=>'1');
+    'mod_doc'=>'1', 'mod_ind'=>'1', 'mod_nc'=>'1', 'mod_aud'=>'1', 'mod_cal'=>'1', 'mod_risco'=>'1', 'mod_oport'=>'1', 'mod_forn'=>'1', 'mod_pasta'=>'1');
 }
 
 function sgi_nivel($papel){ return array('leitor'=>1, 'membro'=>2, 'gestor'=>3)[$papel] ?? 0; }
@@ -1507,8 +1535,12 @@ function sgi_oc_pendencias_minhas(SgiDb $db, $me){
   $ocs = $db->q("SELECT id, numero, titulo, status, prazo, tipo, ciclo FROM sgi_ocorrencias
     WHERE responsavel_id=? AND status NOT IN ('encerrada','cancelada','verificacao') AND empresa_id IN $in ORDER BY (prazo IS NULL), prazo LIMIT 50",
     array_merge(array($me['id']), $pin));
-  $verif = $me['papel'] === 'gestor' ? $db->q("SELECT id, numero, titulo, eficacia_prazo prazo FROM sgi_ocorrencias
-    WHERE status='verificacao' AND empresa_id IN $in ORDER BY (eficacia_prazo IS NULL), eficacia_prazo, atualizado_em", $pin) : array();
+  $verif = array();
+  foreach($db->q("SELECT id, numero, titulo, eficacia_prazo prazo, eficacia_resp_id FROM sgi_ocorrencias
+    WHERE status='verificacao' AND empresa_id IN $in ORDER BY (eficacia_prazo IS NULL), eficacia_prazo, atualizado_em", $pin) as $o){
+    $mm = $me; unset($mm['admin_hub']);
+    if(sgi_oc_verificador_ok($db, $mm, $o)){ unset($o['eficacia_resp_id']); $verif[] = $o; }
+  }
   return array($acoes, $ocs, $verif);
 }
 /* Data prevista da verificação de eficácia: obrigatória, de hoje em diante. */
@@ -1601,6 +1633,48 @@ function sgi_oc_carregar(SgiDb $db, $me, $id){
    tipo: texto, longo, sim_nao, lista, data, numero. fase: registro (cadastro
    da ocorrência) ou analise (análise de causa). Obrigatório vale ao
    registrar (fase registro) e ao sair da análise para o plano (fase analise). */
+/* Quem verifica a eficácia e quem aprova documentos (Configurações).
+   Lista vazia: vale a regra antiga, o gestor do SGI. */
+/* "1.500,50", "1500.5" ou "R$ 300" → número; vazio → null. */
+function sgi_valor_reais($v){
+  $v = trim(str_replace(array('R$', ' '), '', (string)$v));
+  if($v === '') return null;
+  if(strpos($v, ',') !== false) $v = str_replace(',', '.', str_replace('.', '', $v));
+  if(!is_numeric($v) || (float)$v < 0 || (float)$v > 9999999999) sgi_erro('Custo: informe um valor em reais (ex.: 1.500,00).');
+  return round((float)$v, 2);
+}
+function sgi_cfg_ids(SgiDb $db, $k){
+  $v = $db->valor("SELECT valor FROM sgi_config WHERE chave=?", array('cfg_'.$k));
+  return array_values(array_unique(array_filter(array_map('intval', explode(',', (string)$v)))));
+}
+function sgi_oc_verificador_ok(SgiDb $db, $me, $o){
+  if(!empty($me['admin_hub'])) return true;
+  if(!empty($o['eficacia_resp_id'])) return (int)$o['eficacia_resp_id'] === (int)$me['id'];
+  $l = sgi_cfg_ids($db, 'nc_verificadores');
+  if($l) return in_array((int)$me['id'], $l, true);
+  return empty($me['nivel_id']) ? $me['papel'] === 'gestor' : sgi_pode($me, 'nc.eficacia');
+}
+function sgi_oc_exige_verificador(SgiDb $db, $me, $o){
+  if(sgi_oc_verificador_ok($db, $me, $o)) return;
+  if(!empty($o['eficacia_resp_id'])){
+    $nm = sgi_nomes($db);
+    sgi_erro('Só '.($nm[(int)$o['eficacia_resp_id']] ?? 'o responsável escolhido').' verifica a eficácia desta ocorrência.');
+  }
+  sgi_erro(sgi_cfg_ids($db, 'nc_verificadores') ? 'Só quem está na lista de verificadores da eficácia (Configurações) verifica.' : 'Só o gestor do SGI verifica a eficácia.');
+}
+/* Responsável pela verificação: precisa estar na lista, se houver lista. */
+function sgi_oc_resp_eficacia(SgiDb $db, $b){
+  $r = sgi_usuario_valido($db, $b['eficacia_resp_id'] ?? null);
+  $l = sgi_cfg_ids($db, 'nc_verificadores');
+  if($r && $l && !in_array((int)$r, $l, true)) sgi_erro('Essa pessoa não está na lista de verificadores da eficácia (Configurações).');
+  return $r ?: null;
+}
+function sgi_doc_aprovador_ok(SgiDb $db, $me, $d){
+  if(!empty($me['admin_hub'])) return true;
+  $l = sgi_cfg_ids($db, 'doc_aprovadores');
+  if($d['aprovador_id']) return (int)$d['aprovador_id'] === (int)$me['id'] && (!$l || in_array((int)$me['id'], $l, true));
+  return $l ? in_array((int)$me['id'], $l, true) : $me['papel'] === 'gestor';
+}
 /* Ponto final, a não ser que a frase já termine em ? ou ! */
 function sgi_frase($t){ return preg_match('/[?!.]$/u', $t) ? $t : $t.'.'; }
 function sgi_nc_campos(SgiDb $db){
@@ -2128,6 +2202,14 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     list($minhasAcoes, $minhasOc, $verificar) = sgi_oc_pendencias_minhas($db, $me);
     list($aprovar, $ciencia) = sgi_doc_pendencias_minhas($db, $me);
 
+    /* Números de NC e de documentos só para quem tem o módulo. */
+    if(!sgi_pode_modulo($me, 'nc')){
+      $porTipo = array('nc'=>0, 'reclamacao'=>0, 'melhoria'=>0); $porStatus = array(); $acoesVencidas = $acoesSemana = 0;
+      $rec = function($m){ return 0; };
+      foreach($porEmpresa as &$pe){ $pe['nc'] = 0; $pe['rec_mes'] = 0; $pe['acoes_vencidas'] = 0; } unset($pe);
+    }
+    if(!sgi_pode_modulo($me, 'doc')){ $docRevVencida = $docRev30 = $docPend = 0; }
+    if(!sgi_pode_modulo($me, 'ind')) $ind = array('competencia'=>null, 'dentro'=>0, 'fora'=>0, 'fora_lista'=>array());
     return array(
       'abertas'=>$porTipo, 'nc_por_status'=>$porStatus,
       'acoes_vencidas'=>$acoesVencidas, 'acoes_semana'=>$acoesSemana,
@@ -2142,17 +2224,19 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
   /* Pendências de todos (só gestor): a mesma lista do Início, com quem
      está segurando cada uma. Calculada na hora, como as minhas. */
   case 'pendencias_todos': {
-    $mod = sgi_escolha($b, 'modulo', array('nc','doc','aud','cal','risco','oport','forn','agd'));
+    $mod = sgi_escolha($b, 'modulo', array('nc','doc','aud','cal','risco','oport','forn','pasta','agd'));
     /* Gestor, ou quem tem "Ver pendências dos outros" no módulo. */
-    if(!(!empty($me['nivel_id']) && in_array($mod, array('aud','cal','risco','oport','forn','agd'), true) && sgi_pode($me, $mod.'.pendencia_outros'))) sgi_exige($me, 'gestor');
+    if(!(!empty($me['nivel_id']) && in_array($mod, array('aud','cal','risco','oport','forn','pasta','agd'), true) && sgi_pode($me, $mod.'.pendencia_outros'))) sgi_exige($me, 'gestor');
     sgi_exige_modulo($me, $mod);
     list($in, $pin) = sgi_in($me['empresas']);
     if(!empty($b['empresa'])){ sgi_empresa_ok($me, $b['empresa']); list($in, $pin) = sgi_in(array((int)$b['empresa'])); }
     $nm = sgi_nomes($db); $nome = function($id) use ($nm){ return $id && isset($nm[(int)$id]) ? $nm[(int)$id] : 'Sem responsável'; };
     $out = array();
     if($mod === 'nc'){
-      foreach($db->q("SELECT id, numero, titulo, eficacia_prazo FROM sgi_ocorrencias WHERE status='verificacao' AND empresa_id IN $in ORDER BY (eficacia_prazo IS NULL), eficacia_prazo, atualizado_em", $pin) as $o)
-        $out[] = array('tipo'=>'verificar', 'id'=>(int)$o['id'], 'numero'=>$o['numero'], 'titulo'=>$o['titulo'], 'prazo'=>$o['eficacia_prazo'], 'quem'=>'Gestor do SGI');
+      $verQuem = sgi_cfg_ids($db, 'nc_verificadores') ? 'Verificadores da eficácia' : 'Gestor do SGI';
+      foreach($db->q("SELECT id, numero, titulo, eficacia_prazo, eficacia_resp_id FROM sgi_ocorrencias WHERE status='verificacao' AND empresa_id IN $in ORDER BY (eficacia_prazo IS NULL), eficacia_prazo, atualizado_em", $pin) as $o)
+        $out[] = array('tipo'=>'verificar', 'id'=>(int)$o['id'], 'numero'=>$o['numero'], 'titulo'=>$o['titulo'], 'prazo'=>$o['eficacia_prazo'],
+          'quem'=>$o['eficacia_resp_id'] ? $nome($o['eficacia_resp_id']) : $verQuem);
       foreach($db->q("SELECT id, numero, titulo, status, prazo, tipo, responsavel_id FROM sgi_ocorrencias
           WHERE status NOT IN ('encerrada','cancelada','verificacao') AND empresa_id IN $in ORDER BY (prazo IS NULL), prazo LIMIT 300", $pin) as $o)
         $out[] = array('tipo'=>'ocorrencia', 'id'=>(int)$o['id'], 'numero'=>$o['numero'], 'titulo'=>$o['titulo'], 'status'=>$o['status'],
@@ -2175,11 +2259,18 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
           $ja = array_map('intval', array_column($db->q("SELECT usuario_id FROM sgi_doc_pareceres WHERE versao_id=? AND etapa='consenso'", array($vid)), 'usuario_id'));
           foreach(sgi_doc_ids($d['consensadores']) as $c) if(!in_array($c, $ja, true)) $out[] = $base + array('acao'=>'Dar consenso', 'quem'=>$nome($c));
         } elseif($et === 'aprovacao' && $vid)
-          $out[] = $base + array('acao'=>'Aprovar', 'quem'=>$d['aprovador_id'] ? $nome($d['aprovador_id']) : 'Gestor do SGI');
+          $out[] = $base + array('acao'=>'Aprovar', 'quem'=>$d['aprovador_id'] ? $nome($d['aprovador_id'])
+            : (sgi_cfg_ids($db, 'doc_aprovadores') ? 'Aprovadores de documentos' : 'Gestor do SGI'));
       }
+      foreach(sgi_doc_revisar_lista($db, $in, $pin) as $d)
+        $out[] = array('id'=>(int)$d['id'], 'codigo'=>$d['codigo'], 'titulo'=>$d['titulo'], 'versao'=>$d['versao_vigente'], 'prazo'=>$d['revisar_em'],
+          'acao'=>'Revisar ou revalidar', 'quem'=>sgi_doc_resp_revisao($d) ? $nome(sgi_doc_resp_revisao($d)) : 'Gestor do SGI');
+      foreach(sgi_doc_copias_velhas($db, $in, $pin) as $x)
+        $out[] = array('id'=>(int)$x['documento_id'], 'codigo'=>$x['codigo'], 'titulo'=>$x['titulo'], 'versao'=>$x['versao_vigente'], 'prazo'=>null,
+          'acao'=>'Trocar cópia: '.$x['setor'], 'quem'=>$x['resp'] ? $nome($x['resp']) : 'Gestor do SGI');
     } else {
       $def = sgi_mods_def(); $lim = date('Y-m-d', strtotime('+365 days'));
-      $acao = array('aud'=>'Realizar auditoria', 'cal'=>'Calibrar', 'risco'=>'Reavaliar risco', 'oport'=>'Revisar oportunidade', 'forn'=>'Avaliar fornecedor', 'agd'=>'Reunião')[$mod];
+      $acao = array('aud'=>'Realizar auditoria', 'cal'=>'Calibrar', 'risco'=>'Reavaliar risco', 'oport'=>'Revisar oportunidade', 'forn'=>'Avaliar fornecedor', 'pasta'=>'Conferir a pasta', 'agd'=>'Reunião')[$mod];
       foreach($db->q("SELECT id, modulo, numero, titulo, status, data_ref, responsavel_id, dados FROM sgi_reg WHERE modulo=? AND empresa_id IN $in
           AND data_ref IS NOT NULL AND data_ref <= ? ORDER BY data_ref", array_merge(array($mod), $pin, array($lim))) as $r){
         $sit = sgi_reg_situacao($r, $def[$mod]);
@@ -2322,6 +2413,8 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     $o['responsavel'] = $n[(int)$o['responsavel_id']] ?? null;
     $o['aberta_por_nome'] = $n[(int)$o['aberta_por']] ?? null;
     $o['verificado_por_nome'] = $n[(int)$o['verificado_por']] ?? null;
+    $o['eficacia_resp'] = !empty($o['eficacia_resp_id']) ? ($n[(int)$o['eficacia_resp_id']] ?? null) : null;
+    $o['posso_verificar'] = sgi_oc_verificador_ok($db, $me, $o);
     $o['causa_dados'] = $o['causa_dados'] ? json_decode($o['causa_dados'], true) : null;
     $o['extras'] = json_decode((string)($o['extras'] ?? ''), true) ?: new stdClass();
     $o['ciclo'] = (int)$o['ciclo'] ?: 1;
@@ -2466,7 +2559,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       sgi_exige_perm($me, 'nc.reabrir', 'gestor');
       if(!$obs) sgi_erro('Informe o motivo da reabertura.');
       $mud['encerrada_em'] = null; $mud['eficacia'] = null; $mud['eficacia_obs'] = null;
-      $mud['verificado_por'] = null; $mud['verificado_em'] = null; $mud['eficacia_prazo'] = null;
+      $mud['verificado_por'] = null; $mud['verificado_em'] = null; $mud['eficacia_prazo'] = null; $mud['eficacia_resp_id'] = null;
     }
     if($o['tipo'] === 'nc'){
       if($para === 'acao' && $de === 'analise' && !trim((string)$o['causa_raiz']))
@@ -2480,11 +2573,13 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
         if($semEv) sgi_erro($semEv.' ação(ões) concluída(s) sem evidência. Registre a evidência antes de enviar para a verificação.');
         $dv = sgi_oc_data_eficacia($b);
         $mud['eficacia_prazo'] = $dv;
-        $texto .= ' Verificação de eficácia prevista para '.date('d/m/Y', strtotime($dv)).'.';
+        $mud['eficacia_resp_id'] = sgi_oc_resp_eficacia($db, $b);
+        $texto .= ' Verificação de eficácia prevista para '.date('d/m/Y', strtotime($dv))
+          .($mud['eficacia_resp_id'] ? ', com '.(sgi_nomes($db)[$mud['eficacia_resp_id']] ?? '?') : '').'.';
       }
-      if($de === 'verificacao' && $para !== 'encerrada') $mud['eficacia_prazo'] = null;
+      if($de === 'verificacao' && $para !== 'encerrada'){ $mud['eficacia_prazo'] = null; $mud['eficacia_resp_id'] = null; }
       if($para === 'encerrada'){
-        sgi_exige_perm($me, 'nc.eficacia', 'gestor');
+        sgi_oc_exige_verificador($db, $me, $o);
         $ef = sgi_escolha($b, 'eficacia', array('eficaz','ineficaz'));
         if(!$ef) sgi_erro('Diga se as ações foram eficazes.');
         if(!$obs) sgi_erro('Descreva a evidência de eficácia (o que foi verificado).');
@@ -2495,7 +2590,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
           $ant = (array)(json_decode((string)$o['ciclos_ant'], true) ?: array());
           $ant[] = array('ciclo'=>$ciclo, 'causa_metodo'=>$o['causa_metodo'], 'causa_dados'=>$o['causa_dados'] ? json_decode($o['causa_dados'], true) : null,
             'causa_raiz'=>$o['causa_raiz'], 'eficacia_obs'=>$obs, 'verificado_por'=>(int)$me['id'], 'verificado_em'=>sgi_agora());
-          $mud['status'] = 'analise'; $mud['eficacia_prazo'] = null; $mud['causa_raiz'] = null;
+          $mud['status'] = 'analise'; $mud['eficacia_prazo'] = null; $mud['eficacia_resp_id'] = null; $mud['causa_raiz'] = null;
           $mud['ciclo'] = $ciclo + 1; $mud['ciclos_ant'] = json_encode($ant, JSON_UNESCAPED_UNICODE);
           $mud['eficacia'] = null; $mud['eficacia_obs'] = null; $mud['verificado_por'] = null; $mud['verificado_em'] = null;
           $texto = 'Verificação: ações INEFICAZES ('.$ciclo.'ª tentativa). Volta para a análise de causa, com um novo plano de ação; a análise e o plano anteriores ficam guardados.';
@@ -2523,9 +2618,22 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     sgi_exige_perm($me, 'nc.analise', 'membro');
     $o = sgi_oc_carregar($db, $me, $b['id'] ?? 0);
     if($o['status'] !== 'verificacao') sgi_erro('A data só pode ser mudada na fase de verificação de eficácia.');
+    /* Adiar: quem verifica (ou o gestor) remarca, com motivo, e pode passar
+       a verificação para outra pessoa da lista. */
+    if(!sgi_oc_verificador_ok($db, $me, $o) && $me['papel'] !== 'gestor')
+      sgi_erro('Só quem verifica a eficácia desta ocorrência, ou o gestor do SGI, remarca a verificação.');
     $dv = sgi_oc_data_eficacia($b);
-    $db->atualizar('sgi_ocorrencias', array('eficacia_prazo'=>$dv, 'atualizado_em'=>sgi_agora()), $o['id']);
-    sgi_hist($db, 'ocorrencia', $o['id'], $me, 'Verificação de eficácia '.($o['eficacia_prazo'] ? 'remarcada' : 'marcada').' para '.date('d/m/Y', strtotime($dv)).'.');
+    $mud = array('eficacia_prazo'=>$dv, 'atualizado_em'=>sgi_agora());
+    if(array_key_exists('eficacia_resp_id', $b)) $mud['eficacia_resp_id'] = sgi_oc_resp_eficacia($db, $b);
+    $motivo = sgi_txt($b, 'motivo', 1000, (bool)$o['eficacia_prazo'], 'motivo do adiamento');
+    $db->atualizar('sgi_ocorrencias', $mud, $o['id']);
+    $nm = sgi_nomes($db);
+    $troca = array_key_exists('eficacia_resp_id', $mud) && (int)$mud['eficacia_resp_id'] !== (int)$o['eficacia_resp_id'];
+    sgi_hist($db, 'ocorrencia', $o['id'], $me, 'Verificação de eficácia '.($o['eficacia_prazo']
+        ? 'adiada de '.date('d/m/Y', strtotime($o['eficacia_prazo'])).' para '.date('d/m/Y', strtotime($dv))
+        : 'marcada para '.date('d/m/Y', strtotime($dv)))
+      .($troca ? '; agora com '.($mud['eficacia_resp_id'] ? ($nm[$mud['eficacia_resp_id']] ?? '?') : 'os verificadores da lista') : '').'.'
+      .($motivo ? ' Motivo: '.$motivo : ''));
     return array('eficacia_prazo'=>$dv);
   }
 
@@ -2546,6 +2654,10 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
   }
 
   case 'oc_comentar': {
+    sgi_exige_modulo($me, 'nc');
+    if(!empty($me['nivel_id']) && !sgi_pode($me, 'nc.acompanhar') && !sgi_pode($me, 'nc.analise') && !sgi_pode($me, 'nc.nova'))
+      sgi_erro('Seu nível de acesso não permite comentar em não conformidades.');
+    if(empty($me['nivel_id']) && $me['papel'] === 'leitor') sgi_erro('Seu acesso é só de consulta.');
     $o = sgi_oc_carregar($db, $me, $b['id'] ?? 0);
     $t = sgi_txt($b, 'texto', 4000, true, 'comentário');
     sgi_hist($db, 'ocorrencia', $o['id'], $me, $t, 'comentario');
@@ -2570,6 +2682,10 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       'descricao'=>sgi_txt($b, 'descricao', 4000, true, 'o que será feito'),
       'responsavel_id'=>sgi_usuario_valido($db, $b['responsavel_id'] ?? null),
       'prazo'=>sgi_data($b, 'prazo', true, 'prazo'),
+      /* 5W2H: o quê, quem e quando já estão acima; aqui onde, por quê,
+         como e quanto custa (todos opcionais). */
+      'onde'=>sgi_txt($b, 'onde', 200), 'porque'=>sgi_txt($b, 'porque', 2000), 'como'=>sgi_txt($b, 'como', 2000),
+      'custo'=>sgi_valor_reais($b['custo'] ?? ''),
     );
     if(!$c['responsavel_id']) sgi_erro('Escolha o responsável pela ação.');
     $cor = array();
@@ -2755,7 +2871,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     $vers = $db->q("SELECT id, versao, nome_original, bytes, alteracao, status, enviado_por, enviado_em,
       decidido_por, decidido_em, parecer, origem FROM sgi_doc_versoes WHERE documento_id=? ORDER BY versao DESC", array((int)$d['id']));
     $envolvido = sgi_doc_envolvido($me, $d);
-    if(sgi_nivel($me['papel']) < 2 && !$envolvido)
+    if(!sgi_doc_ve_revisoes($me, $d))
       $vers = array_values(array_filter($vers, function($v) use ($d){ return (int)$v['versao'] === (int)$d['versao_vigente']; }));
     foreach($vers as &$v){
       $v['enviado_por_nome'] = $n[(int)$v['enviado_por']] ?? null; $v['decidido_por_nome'] = $n[(int)$v['decidido_por']] ?? null;
@@ -2789,10 +2905,26 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       'enviar'=>$d['status'] !== 'obsoleto' && !$vp && ((int)$d['elaborador_id'] === $me['id'] || sgi_pode_perm_doc($me)),
       'recolher'=>$vp && !array_filter($par, function($x) use ($vp){ return (int)$x['versao_id'] === $vp; })
         && ((int)$db->valor("SELECT enviado_por FROM sgi_doc_versoes WHERE id=?", array($vp)) === $me['id'] || $me['papel'] === 'gestor'));
+    $copias = $db->q("SELECT * FROM sgi_doc_copias WHERE documento_id=? ORDER BY setor", array((int)$d['id']));
+    foreach($copias as &$cp){
+      $cp['responsavel'] = $cp['responsavel_id'] ? ($n[(int)$cp['responsavel_id']] ?? '?') : null;
+      $cp['desatualizada'] = $d['versao_vigente'] !== null && ($cp['versao'] === null || (int)$cp['versao'] < (int)$d['versao_vigente']);
+      $cp['posso_trocar'] = $cp['desatualizada'] && ((int)($cp['responsavel_id'] ?: $d['elaborador_id']) === (int)$me['id'] || sgi_nivel($me['papel']) >= 3);
+    }
+    unset($cp);
+    $pode['revalidar'] = $d['status'] === 'vigente' && !$d['etapa'] && !$vp && sgi_doc_resp_revisao_ok($me, $d);
+    $pode['copias'] = sgi_pode_perm_doc($me) && $d['status'] !== 'obsoleto';
+    $d['resp_revisao'] = sgi_doc_resp_revisao($d) ? ($n[sgi_doc_resp_revisao($d)] ?? '?') : 'Gestor do SGI';
+    /* Quem ainda não leu, com o prazo (só para quem acompanha). */
+    $d['ciencia_prazo'] = null;
+    if($d['ciencia_dias'] && $d['versao_vigente'] !== null){
+      $pub = $db->valor("SELECT MAX(decidido_em) FROM sgi_doc_versoes WHERE documento_id=? AND versao=?", array((int)$d['id'], (int)$d['versao_vigente']));
+      if($pub) $d['ciencia_prazo'] = date('Y-m-d', strtotime(substr($pub, 0, 10).' +'.(int)$d['ciencia_dias'].' days'));
+    }
     $d['proxima_revisao'] = sgi_doc_proxima_rev($db, $d);
     $d['ultima_revisao'] = sgi_doc_ultima_rev($db, $d);
     return array('documento'=>$d, 'versoes'=>$vers, 'ciencias'=>$ciencias, 'li'=>$li, 'historico'=>$hist,
-                 'pareceres'=>$par, 'fluxo'=>$fluxo, 'pode'=>$pode);
+                 'pareceres'=>$par, 'fluxo'=>$fluxo, 'pode'=>$pode, 'copias'=>$copias);
   }
 
   case 'doc_salvar': {
@@ -2817,6 +2949,12 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       'atualizado_em'=>sgi_agora(),
     );
     if(array_key_exists('indicadores', $b)) $c['indicadores'] = sgi_txt($b, 'indicadores', 2000) ?: null;
+    /* Prazo para ler: dias contados da publicação de cada revisão. */
+    if(array_key_exists('ciencia_dias', $b)){
+      $cd = trim((string)$b['ciencia_dias']);
+      if($cd !== '' && (!ctype_digit($cd) || (int)$cd < 1 || (int)$cd > 365)) sgi_erro('Prazo para a ciência: de 1 a 365 dias.');
+      $c['ciencia_dias'] = $c['exige_ciencia'] && $cd !== '' ? (int)$cd : null;
+    }
     /* Revisão que está sendo elaborada: maior que a última já registrada. */
     $rvp = trim((string)($b['revisao'] ?? ''));
     if($rvp !== ''){
@@ -2827,6 +2965,9 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
        aprovador dá a palavra final. Sem aprovador, aprova o gestor do SGI. */
     $c['elaborador_id'] = sgi_usuario_valido($db, $b['elaborador_id'] ?? null);
     $c['aprovador_id'] = sgi_usuario_valido($db, $b['aprovador_id'] ?? null);
+    $apL = sgi_cfg_ids($db, 'doc_aprovadores');
+    if($c['aprovador_id'] && $apL && !in_array((int)$c['aprovador_id'], $apL, true))
+      sgi_erro('O aprovador precisa estar na lista de aprovadores de documentos (Configurações).');
     $cons = array();
     foreach((array)($b['consensadores'] ?? array()) as $x){ $x = sgi_usuario_valido($db, $x); if($x && !in_array($x, $cons, true)) $cons[] = $x; }
     if(count($cons) > 20) sgi_erro('No máximo 20 consensadores.');
@@ -2967,9 +3108,10 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     if(!$v || $v['status'] !== 'pendente') sgi_erro('Versão não encontrada ou já decidida.');
     $d = sgi_doc_carregar($db, $me, $v['documento_id']);
     if($d['etapa'] === 'consenso') sgi_erro('A revisão ainda está em consenso.');
-    if($d['aprovador_id']){
-      if((int)$d['aprovador_id'] !== $me['id'] && empty($me['admin_hub'])) sgi_erro('Só o aprovador definido no documento aprova esta revisão.');
-    } else sgi_exige($me, 'gestor');
+    if(!sgi_doc_aprovador_ok($db, $me, $d)){
+      if($d['aprovador_id'] && (int)$d['aprovador_id'] !== (int)$me['id']) sgi_erro('Só o aprovador definido no documento aprova esta revisão.');
+      sgi_erro(sgi_cfg_ids($db, 'doc_aprovadores') ? 'Só quem está na lista de aprovadores de documentos (Configurações) aprova.' : 'Só o gestor do SGI pode fazer isso.');
+    }
     $aprovar = !empty($b['aprovar']);
     if($aprovar && (int)$v['enviado_por'] === (int)$me['id'] && $me['papel'] !== 'gestor' && empty($me['admin_hub']))
       sgi_erro('Quem enviou a revisão não pode aprovar a própria revisão. Peça para outra pessoa ser o aprovador.');
@@ -3007,6 +3149,80 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     $motivo = sgi_txt($b, 'motivo', 1000, true, 'motivo');
     $db->atualizar('sgi_documentos', array('status'=>'obsoleto', 'etapa'=>null, 'etapa_prazo'=>null, 'atualizado_em'=>sgi_agora()), $d['id']);
     sgi_hist($db, 'documento', $d['id'], $me, 'Documento tornado obsoleto: '.$motivo);
+    return array();
+  }
+
+  /* Pedido de revisão: revalidar sem mudar nada (a data anda mais um
+     período) ou abrir uma revisão nova (volta para a elaboração). */
+  case 'doc_revalidar': {
+    $d = sgi_doc_carregar($db, $me, $b['id'] ?? 0);
+    if($d['status'] !== 'vigente') sgi_erro('Só documento vigente é revalidado.');
+    if($d['etapa'] || $db->valor("SELECT 1 FROM sgi_doc_versoes WHERE documento_id=? AND status='pendente'", array((int)$d['id'])))
+      sgi_erro('Este documento já está em revisão.');
+    if(!sgi_doc_resp_revisao_ok($me, $d)) sgi_erro('Só o responsável pela revisão deste documento, ou o gestor do SGI, revalida.');
+    $obs = sgi_txt($b, 'obs', 1000, true, 'o que foi conferido');
+    $nova = date('Y-m-d', strtotime('+'.(int)$d['revisao_meses'].' months'));
+    $db->atualizar('sgi_documentos', array('revisar_em'=>$nova, 'atualizado_em'=>sgi_agora()), $d['id']);
+    sgi_hist($db, 'documento', $d['id'], $me, 'Revalidado sem alteração (rev. '.$d['versao_vigente'].' continua vigente). Próxima revisão até '
+      .date('d/m/Y', strtotime($nova)).'. '.$obs);
+    return array('revisar_em'=>$nova);
+  }
+  case 'doc_revisao_abrir': {
+    $d = sgi_doc_carregar($db, $me, $b['id'] ?? 0);
+    if($d['status'] !== 'vigente') sgi_erro('Só documento vigente ganha revisão nova por aqui.');
+    if($d['etapa'] || $db->valor("SELECT 1 FROM sgi_doc_versoes WHERE documento_id=? AND status='pendente'", array((int)$d['id'])))
+      sgi_erro('Este documento já está em revisão.');
+    if(!sgi_doc_resp_revisao_ok($me, $d)) sgi_erro('Só o responsável pela revisão deste documento, ou o gestor do SGI, abre a revisão.');
+    $el = sgi_usuario_valido($db, $b['elaborador_id'] ?? null) ?: ((int)$d['elaborador_id'] ?: (int)$me['id']);
+    $prazo = sgi_data($b, 'prazo', false, 'prazo') ?: date('Y-m-d', strtotime('+30 days'));
+    if($prazo < sgi_hoje()) sgi_erro('O prazo não pode ser no passado.');
+    $motivo = sgi_txt($b, 'motivo', 1000, true, 'o que vai mudar');
+    $db->atualizar('sgi_documentos', array('elaborador_id'=>$el, 'etapa'=>'elaboracao', 'etapa_prazo'=>$prazo, 'atualizado_em'=>sgi_agora()), $d['id']);
+    sgi_hist($db, 'documento', $d['id'], $me, 'Revisão nova aberta, elaboração com '.(sgi_nomes($db)[$el] ?? '?').' até '.date('d/m/Y', strtotime($prazo)).'. '.$motivo);
+    return array();
+  }
+
+  /* Cópias controladas: onde há cópia (impressa) do documento. Cada
+     revisão nova gera a tarefa de trocar a cópia e recolher a antiga. */
+  case 'doc_copia_salvar': {
+    sgi_exige_perm($me, 'doc.copias_controladas', 'membro');
+    $id = (int)($b['id'] ?? 0);
+    $x = $id ? $db->linha("SELECT * FROM sgi_doc_copias WHERE id=?", array($id)) : null;
+    if($id && !$x) sgi_erro('Cópia não encontrada.');
+    $d = sgi_doc_carregar($db, $me, $x ? $x['documento_id'] : ($b['documento_id'] ?? 0));
+    if($d['status'] === 'obsoleto') sgi_erro('Documento obsoleto não recebe cópia.');
+    $q = (int)($b['quantidade'] ?? 1);
+    if($q < 1 || $q > 999) sgi_erro('Quantidade: de 1 a 999.');
+    $c = array('setor'=>sgi_txt($b, 'setor', 120, true, 'setor'), 'quantidade'=>$q, 'local'=>sgi_txt($b, 'local', 200),
+      'responsavel_id'=>sgi_usuario_valido($db, $b['responsavel_id'] ?? null));
+    if($x) $db->atualizar('sgi_doc_copias', $c, $id);
+    else {
+      $c += array('documento_id'=>(int)$d['id'], 'versao'=>$d['versao_vigente'] !== null ? (int)$d['versao_vigente'] : null,
+        'trocada_em'=>sgi_agora(), 'trocada_por'=>$me['id']);
+      $id = $db->inserir('sgi_doc_copias', $c);
+    }
+    sgi_hist($db, 'documento', $d['id'], $me, ($x ? 'Cópia controlada alterada: ' : 'Cópia controlada: ').$c['setor'].' ('.$q.')'.($c['local'] ? ', '.$c['local'] : '').'.');
+    return array('id'=>$id);
+  }
+  case 'doc_copia_excluir': {
+    sgi_exige_perm($me, 'doc.copias_controladas', 'membro');
+    $x = $db->linha("SELECT * FROM sgi_doc_copias WHERE id=?", array((int)($b['id'] ?? 0)));
+    if(!$x) sgi_erro('Cópia não encontrada.');
+    $d = sgi_doc_carregar($db, $me, $x['documento_id']);
+    $db->q("DELETE FROM sgi_doc_copias WHERE id=?", array((int)$x['id']));
+    sgi_hist($db, 'documento', $d['id'], $me, 'Cópia controlada retirada: '.$x['setor'].'.');
+    return array();
+  }
+  case 'doc_copia_trocar': {
+    $x = $db->linha("SELECT * FROM sgi_doc_copias WHERE id=?", array((int)($b['id'] ?? 0)));
+    if(!$x) sgi_erro('Cópia não encontrada.');
+    $d = sgi_doc_carregar($db, $me, $x['documento_id']);
+    $resp = (int)($x['responsavel_id'] ?: $d['elaborador_id']);
+    if($resp !== (int)$me['id'] && sgi_nivel($me['papel']) < 3 && empty($me['admin_hub']))
+      sgi_erro('Só quem cuida desta cópia, ou o gestor do SGI, confirma a troca.');
+    if($d['versao_vigente'] === null) sgi_erro('O documento ainda não tem revisão vigente.');
+    $db->atualizar('sgi_doc_copias', array('versao'=>(int)$d['versao_vigente'], 'trocada_em'=>sgi_agora(), 'trocada_por'=>$me['id']), $x['id']);
+    sgi_hist($db, 'documento', $d['id'], $me, 'Cópia de '.$x['setor'].' trocada pela rev. '.$d['versao_vigente'].' e a antiga recolhida.');
     return array();
   }
 
@@ -3244,6 +3460,8 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
 
   /* ── Níveis de acesso, processos e configuração dos módulos ── */
   case 'niveis_lista': {
+    if($me['papel'] !== 'gestor' && empty($me['admin_hub']) && !sgi_pode($me, 'geral.niveis') && !sgi_pode($me, 'geral.usuarios'))
+      sgi_erro('Seu nível de acesso não inclui os níveis de acesso.');
     $n = array();
     foreach($db->q("SELECT n.*, (SELECT COUNT(*) FROM sgi_acessos a WHERE a.nivel_id=n.id) pessoas FROM sgi_niveis n ORDER BY n.ordem, n.nome") as $r){
       $n[] = array('id'=>(int)$r['id'], 'nome'=>$r['nome'], 'pessoas'=>(int)$r['pessoas'],
@@ -3414,10 +3632,13 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
   case 'config_salvar': {
     sgi_exige_perm($me, 'geral.empresa', 'gestor');
     $permitidas = array('nc_validar_plano','nc_validador','nc_dias_etapas','nc_obrigar_acoes_iniciais','ishikawa',
-                        'doc_revisao','doc_restricao_obrigatoria','ind_dias_pendencia','ind_bsc','doc_prefixos');
+                        'doc_revisao','doc_restricao_obrigatoria','ind_dias_pendencia','ind_bsc','doc_prefixos',
+                        'nc_verificadores','doc_aprovadores');
     foreach(array_keys(sgi_modulos_lista()) as $m) $permitidas[] = 'mod_'.$m;
     foreach((array)($b['cfg'] ?? array()) as $k => $v){
       if(!in_array($k, $permitidas, true)) continue;
+      /* Quem verifica a eficácia e quem aprova documentos: só o gestor do
+         SGI escolhe, senão quem cuida dos dados da empresa se põe na lista. */
       if(strpos($k, 'mod_') === 0){
         if(empty($me['admin_hub'])) sgi_erro('Só o administrador do SGI liga ou desliga módulos.');
         $v = $v === '0' || $v === 0 || $v === false ? '0' : '1';
@@ -3437,6 +3658,19 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
           $usados[$pre] = 1;
         }
         $v = json_encode($todos, JSON_UNESCAPED_UNICODE);
+      } elseif(in_array($k, array('nc_verificadores','doc_aprovadores'), true)){
+        /* Lista de pessoas (ids). Vazia: vale a regra antiga (gestor). */
+        $ids = array();
+        foreach(is_array($v) ? $v : explode(',', (string)$v) as $x){
+          $x = sgi_usuario_valido($db, $x);
+          if($x && !in_array($x, $ids, true)) $ids[] = $x;
+        }
+        if(count($ids) > 50) sgi_erro('No máximo 50 pessoas em cada lista.');
+        $v = implode(',', $ids);
+        /* Só o gestor do SGI muda quem valida; quem cuida dos dados da
+           empresa salva o resto da tela sem mexer nas listas. */
+        if($v !== (string)(sgi_cfg($db)[$k] ?? '') && $me['papel'] !== 'gestor' && empty($me['admin_hub']))
+          sgi_erro('Só o gestor do SGI define quem verifica a eficácia e quem aprova documentos.');
       } else
       $v = mb_substr(trim((string)$v), 0, 300, 'UTF-8');
       if($k === 'ishikawa' && count(array_filter(explode('|', $v), 'strlen')) !== 6) sgi_erro('O Ishikawa precisa de 6 categorias.');
@@ -3877,9 +4111,24 @@ function sgi_doc_acesso_limpo(SgiDb $db, $a){
    módulo. Restrito: quem está na lista, quem participa do fluxo, quem
    cadastrou, o gestor do SGI e o administrador do Hub. Lista vazia de
    impressão ou download = ninguém além desses. */
+/* Consultar, imprimir e baixar. Primeiro o nível de acesso da pessoa
+   (Documentos internos/externos/registros, Imprimir cópia, Baixar o
+   arquivo); depois, se o documento for restrito, a matriz dele. Gestor,
+   administrador, quem cadastrou e quem participa do fluxo (elaborador,
+   consensadores, aprovador) sempre podem: precisam do arquivo para revisar. */
+function sgi_doc_ve_revisoes($me, $d){
+  return $me['papel'] === 'gestor' || !empty($me['admin_hub']) || sgi_doc_envolvido($me, $d) || sgi_pode($me, 'doc.revisoes');
+}
+function sgi_doc_categoria_perm($d){
+  $t = (string)($d['tipo'] ?? '');
+  return $t === 'Documento externo' ? 'doc.externos' : ($t === 'Registro' ? 'doc.registros' : 'doc.internos');
+}
 function sgi_doc_pode($me, $d, $tipo){
-  if(!(int)($d['restrito'] ?? 0)) return true;
   if(!empty($me['admin_hub']) || $me['papel'] === 'gestor' || sgi_doc_envolvido($me, $d) || (int)($d['criado_por'] ?? 0) === (int)$me['id']) return true;
+  if(!sgi_pode($me, sgi_doc_categoria_perm($d))) return false;
+  if($tipo === 'imprimir' && !sgi_pode($me, 'doc.imprimir_controlada') && !sgi_pode($me, 'doc.imprimir_nao_controlada')) return false;
+  if($tipo === 'baixar' && !sgi_pode($me, 'doc.baixar')) return false;
+  if(!(int)($d['restrito'] ?? 0)) return true;
   $regras = sgi_doc_acesso_ler($d);
   foreach($tipo === 'ver' ? array('ver') : array('ver', $tipo) as $k){
     $r = $regras[$k];
@@ -3895,10 +4144,19 @@ function sgi_doc_pode($me, $d, $tipo){
 function sgi_doc_pendencias_minhas(SgiDb $db, $me){
   if(empty($me['empresas'])) return array(array(), array());
   list($inMe, $pinMe) = sgi_in($me['empresas']);
-  $ciencia = $db->q("SELECT d.id, d.codigo, d.titulo, d.versao_vigente FROM sgi_documentos d
+  $ciencia = $db->q("SELECT d.*,
+      (SELECT MAX(v.decidido_em) FROM sgi_doc_versoes v WHERE v.documento_id=d.id AND v.versao=d.versao_vigente) publicado_em
+    FROM sgi_documentos d
     WHERE d.status='vigente' AND d.exige_ciencia=1 AND (d.empresa_id IS NULL OR d.empresa_id IN $inMe)
     AND NOT EXISTS (SELECT 1 FROM sgi_doc_ciencias c WHERE c.documento_id=d.id AND c.versao=d.versao_vigente AND c.usuario_id=?)
-    ORDER BY d.codigo LIMIT 50", array_merge($pinMe, array($me['id'])));
+    ORDER BY d.codigo LIMIT 200", array_merge($pinMe, array($me['id'])));
+  $ciencia = array_slice(array_values(array_filter($ciencia, function($d) use ($me){ return sgi_doc_pode($me, $d, 'ver'); })), 0, 50);
+  foreach($ciencia as &$c){
+    $c = array_intersect_key($c, array_flip(array('id','codigo','titulo','versao_vigente','ciencia_dias','publicado_em')));
+    $c['prazo'] = $c['ciencia_dias'] && $c['publicado_em'] ? date('Y-m-d', strtotime(substr($c['publicado_em'], 0, 10).' +'.(int)$c['ciencia_dias'].' days')) : null;
+    unset($c['publicado_em']);
+  }
+  unset($c);
   $aprovar = array();
   foreach($db->q("SELECT d.*, v.id vid, v.versao vnum FROM sgi_documentos d
       LEFT JOIN sgi_doc_versoes v ON v.documento_id=d.id AND v.status='pendente'
@@ -3917,7 +4175,43 @@ function sgi_doc_pendencias_minhas(SgiDb $db, $me){
     }
     $aprovar[] = $it;
   }
+  /* Pedido de revisão: perto da data (30 dias), o responsável decide se
+     revalida sem mudar nada ou abre uma revisão nova. */
+  foreach(sgi_doc_revisar_lista($db, $inMe, $pinMe) as $d){
+    if(!sgi_doc_resp_revisao_ok($me, $d, false)) continue;
+    $aprovar[] = array('id'=>(int)$d['id'], 'codigo'=>$d['codigo'], 'titulo'=>$d['titulo'], 'versao'=>$d['versao_vigente'],
+      'acao'=>'Revisar ou revalidar', 'prazo'=>$d['revisar_em']);
+  }
+  /* Cópias controladas: depois de uma revisão nova, quem cuida da cópia
+     troca a do setor e recolhe a antiga. */
+  foreach(sgi_doc_copias_velhas($db, $inMe, $pinMe) as $x){
+    if((int)$x['resp'] !== (int)$me['id'] && !(!$x['resp'] && $me['papel'] === 'gestor')) continue;
+    $aprovar[] = array('id'=>(int)$x['documento_id'], 'codigo'=>$x['codigo'], 'titulo'=>$x['titulo'], 'versao'=>$x['versao_vigente'],
+      'acao'=>'Trocar cópia: '.$x['setor'], 'prazo'=>null, 'chave_extra'=>'copia'.$x['id'].'v'.$x['versao_vigente']);
+  }
   return array($aprovar, $ciencia);
+}
+function sgi_doc_revisar_lista(SgiDb $db, $in, $pin){
+  return $db->q("SELECT d.* FROM sgi_documentos d WHERE (d.empresa_id IS NULL OR d.empresa_id IN $in) AND d.status='vigente'
+    AND d.etapa IS NULL AND d.revisar_em IS NOT NULL AND d.revisar_em <= ?
+    AND NOT EXISTS (SELECT 1 FROM sgi_doc_versoes v WHERE v.documento_id=d.id AND v.status='pendente')
+    ORDER BY d.revisar_em, d.codigo LIMIT 200", array_merge($pin, array(date('Y-m-d', strtotime('+30 days')))));
+}
+/* Quem responde pela revisão periódica: o elaborador; sem ele, o
+   aprovador; sem os dois, o gestor do SGI. */
+function sgi_doc_resp_revisao($d){
+  return (int)($d['elaborador_id'] ?: ($d['aprovador_id'] ?: 0));
+}
+function sgi_doc_resp_revisao_ok($me, $d, $gestorPode = true){
+  $r = sgi_doc_resp_revisao($d);
+  if($r) return $r === (int)$me['id'] || ($gestorPode && ($me['papel'] === 'gestor' || !empty($me['admin_hub'])));
+  return $me['papel'] === 'gestor' || !empty($me['admin_hub']);
+}
+function sgi_doc_copias_velhas(SgiDb $db, $in, $pin){
+  return $db->q("SELECT c.*, d.codigo, d.titulo, d.versao_vigente, COALESCE(c.responsavel_id, d.elaborador_id) resp FROM sgi_doc_copias c
+    JOIN sgi_documentos d ON d.id=c.documento_id
+    WHERE (d.empresa_id IS NULL OR d.empresa_id IN $in) AND d.status='vigente' AND d.versao_vigente IS NOT NULL
+    AND (c.versao IS NULL OR c.versao < d.versao_vigente) ORDER BY d.codigo, c.setor LIMIT 300", $pin);
 }
 
 /* ══════════════ FILA DE E-MAILS ══════════════
@@ -4728,7 +5022,8 @@ function sgi_doc_minha_vez(SgiDb $db, $me, $d, $versao_pendente){
   if($et === 'consenso' && $versao_pendente && in_array((int)$me['id'], sgi_doc_ids($d['consensadores']), true)
      && !$db->valor("SELECT 1 FROM sgi_doc_pareceres WHERE versao_id=? AND usuario_id=? AND etapa='consenso'", array($versao_pendente, (int)$me['id'])))
     return 'Dar consenso';
-  if($et === 'aprovacao' && $versao_pendente && ((int)$d['aprovador_id'] === (int)$me['id'] || (!$d['aprovador_id'] && $me['papel'] === 'gestor')))
+  $mm = $me; unset($mm['admin_hub']);
+  if($et === 'aprovacao' && $versao_pendente && sgi_doc_aprovador_ok($db, $mm, $d))
     return 'Aprovar';
   return null;
 }
@@ -4755,7 +5050,11 @@ function sgi_pdf_ok($nome){
 function sgi_pdf_convertido($origem){
   $dir = sgi_pasta().'/pdf';
   if(!is_dir($dir)) @mkdir($dir, 0755, true);
-  $dest = $dir.'/'.pathinfo($origem, PATHINFO_FILENAME).'.pdf';
+  $planilha = in_array(strtolower(pathinfo($origem, PATHINFO_EXTENSION)), array('xls','xlsx','xlsm','ods'), true);
+  /* Planilha: "-p2" no nome descarta as cópias feitas no modo antigo (uma
+     página por aba), que deixava páginas em branco em algumas planilhas. */
+  $dest = $dir.'/'.pathinfo($origem, PATHINFO_FILENAME).($planilha ? '-p2' : '').'.pdf';
+  if($planilha) @unlink($dir.'/'.pathinfo($origem, PATHINFO_FILENAME).'.pdf');
   if(is_file($dest) && filesize($dest) > 0) return $dest;
   $bin = sgi_soffice();
   if(!$bin) sgi_erro('Este tipo de arquivo não abre na tela. Baixe para abrir.');
@@ -4767,10 +5066,10 @@ function sgi_pdf_convertido($origem){
     $tmp = sys_get_temp_dir().'/sgi_pdf_'.bin2hex(random_bytes(6));
     @mkdir($tmp, 0700, true);
     $cmd = (is_executable('/usr/bin/timeout') ? '/usr/bin/timeout 120 ' : '').escapeshellarg($bin).
-      ' --headless --norestore --nolockcheck -env:UserInstallation=file:///tmp/sgi_lo_perfil --convert-to '.
-      /* Planilha: cada aba numa página só, para o diagrama não sair picado. */
-      escapeshellarg(in_array(strtolower(pathinfo($origem, PATHINFO_EXTENSION)), array('xls','xlsx','xlsm','ods'), true)
-        ? 'pdf:calc_pdf_Export:{"SinglePageSheets":{"type":"boolean","value":"true"}}' : 'pdf').' --outdir '.
+      ' --headless --norestore --nolockcheck -env:UserInstallation=file:///tmp/sgi_lo_perfil --convert-to pdf --outdir '.
+      /* Planilha sai como o Excel imprime (área e escala de impressão da
+         própria planilha). O modo "uma página por aba" foi testado nas 36
+         planilhas do Qualyteam e deixou páginas em branco em 6 delas. */
       escapeshellarg($tmp).' '.escapeshellarg($origem).' 2>&1';
     $saida = array(); $cod = 0;
     exec('HOME=/tmp '.$cmd, $saida, $cod);
@@ -4813,7 +5112,14 @@ function sgi_arquivo_permitido(SgiDb $db, $uid, $tipo, $id, $modo = 'ver'){
     $v = $db->linha("SELECT * FROM sgi_doc_versoes WHERE id=?", array((int)$id));
     if(!$v) sgi_erro('Arquivo não encontrado.');
     $d = sgi_doc_carregar($db, $me, $v['documento_id']);
-    if(sgi_nivel($me['papel']) < 2 && (int)$v['versao'] !== (int)$d['versao_vigente'] && !sgi_doc_envolvido($me, $d)) sgi_erro('Arquivo não disponível.');
+    if((int)$v['versao'] !== (int)$d['versao_vigente'] && !sgi_doc_ve_revisoes($me, $d)) sgi_erro('Seu nível de acesso não inclui revisões anteriores deste documento.');
+    /* Sem permissão de baixar, o arquivo só sai para o leitor da tela
+       (pedido feito por script ou imagem), nunca aberto direto no
+       navegador, onde viriam os botões de baixar e imprimir dele. */
+    if(in_array($modo, array('ver','pdf','previa'), true) && !sgi_doc_pode($me, $d, 'baixar')){
+      $dest = (string)($_SERVER['HTTP_SEC_FETCH_DEST'] ?? '');
+      if(!in_array($dest, array('empty', 'image'), true)) sgi_erro('Você pode consultar este documento na tela do SGI, mas não baixar.');
+    }
     /* Prévia: a tela de revisão lê Word, planilha e texto e mostra na
        página; basta poder consultar. Fora dela, o que o navegador não mostra
        (Word, Excel...) só sai baixando. */
@@ -4845,6 +5151,7 @@ function sgi_arquivo_permitido(SgiDb $db, $uid, $tipo, $id, $modo = 'ver'){
     sgi_reg_carregar($db, $me, $i['reg_id']);
     return $a;
   }
+  sgi_exige_modulo($me, 'nc');
   $ocId = $a['ref_id'];
   if($a['ref_tipo'] === 'acao') $ocId = $db->valor("SELECT ocorrencia_id FROM sgi_acoes WHERE id=?", array((int)$a['ref_id']));
   sgi_oc_carregar($db, $me, $ocId);

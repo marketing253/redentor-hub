@@ -181,8 +181,11 @@ $vv = array_values(array_filter($pg['verificar'], function($o) use ($idNc){ retu
 confere('gestor vê a verificação com a data dela como prazo', $vv && $vv[0]['prazo'] === $dv);
 confere('na verificação o responsável não fica com pendência atrasada', !in_array($idNc, array_map('intval', array_column(api(3, 'painel')['minhas']['ocorrencias'], 'id')), true));
 $dv2 = date('Y-m-d', strtotime('+45 days'));
-api(3, 'oc_eficacia_data', array('id'=>$idNc, 'eficacia_prazo'=>$dv2));
+confere('membro que não verifica não adia a verificação', erro(3, 'oc_eficacia_data', array('id'=>$idNc, 'eficacia_prazo'=>$dv2, 'motivo'=>'x')) !== null);
+confere('adiar exige motivo', strpos((string)erro(2, 'oc_eficacia_data', array('id'=>$idNc, 'eficacia_prazo'=>$dv2)), 'motivo') !== false);
+api(2, 'oc_eficacia_data', array('id'=>$idNc, 'eficacia_prazo'=>$dv2, 'motivo'=>'Linha parada em janeiro'));
 confere('data da verificação remarcada', api(3, 'oc_detalhe', array('id'=>$idNc))['ocorrencia']['eficacia_prazo'] === $dv2);
+confere('adiamento fica no histórico com o motivo', (bool)$db->valor("SELECT 1 FROM sgi_historico WHERE ref_tipo='ocorrencia' AND ref_id=? AND texto LIKE '%adiada%Linha parada%'", array($idNc)));
 confere('plano fecha na verificação', erro(3, 'acao_salvar', array('ocorrencia_id'=>$idNc, 'descricao'=>'x', 'responsavel_id'=>3, 'prazo'=>date('Y-m-d'))) !== null);
 confere('membro não encerra', erro(3, 'oc_status', array('id'=>$idNc, 'para'=>'encerrada', 'eficacia'=>'eficaz', 'obs'=>'ok')) !== null);
 confere('encerrar exige evidência de eficácia', erro(2, 'oc_status', array('id'=>$idNc, 'para'=>'encerrada', 'eficacia'=>'eficaz')) !== null);
@@ -269,8 +272,11 @@ confere('v3 vigente, v1 substituída, v2 reprovada', $vs[0]['status'] === 'aprov
   && $vs[1]['status'] === 'reprovada' && $vs[2]['status'] === 'substituida');
 confere('nova versão pede nova ciência', count(api(4, 'painel')['minhas']['ciencia']) === 1);
 confere('leitor só vê a versão vigente', count(api(4, 'doc_detalhe', array('id'=>$idDoc))['versoes']) === 1);
-confere('leitor não baixa versão antiga', strpos((string)(function() use ($db, $v1){ try { sgi_arquivo_permitido($db, 4, 'versao', $v1['id']); } catch(SgiErro $e){ return $e->getMessage(); } })(), 'não disponível') !== false);
-confere('leitor baixa a vigente', sgi_arquivo_permitido($db, 4, 'versao', $v3['id'])['nome_original'] === 'pop3.pdf');
+confere('leitor não baixa versão antiga', strpos((string)(function() use ($db, $v1){ try { sgi_arquivo_permitido($db, 4, 'versao', $v1['id']); } catch(SgiErro $e){ return $e->getMessage(); } })(), 'revisões anteriores') !== false);
+$_SERVER['HTTP_SEC_FETCH_DEST'] = 'empty';
+confere('leitor abre a vigente na tela', sgi_arquivo_permitido($db, 4, 'versao', $v3['id'])['nome_original'] === 'pop3.pdf');
+unset($_SERVER['HTTP_SEC_FETCH_DEST']);
+confere('leitor: pedido sem dizer de onde vem (script) é barrado', (function() use ($db, $v3){ try { sgi_arquivo_permitido($db, 4, 'versao', $v3['id']); return false; } catch(SgiErro $e){ return true; } })());
 confere('membro B não baixa doc da A', (function() use ($db, $v3){ try { sgi_arquivo_permitido($db, 5, 'versao', $v3['id']); return false; } catch(SgiErro $e){ return true; } })());
 confere('arquivo gravado fora da web e .htaccess criado', is_file(SGI_PASTA.'/.htaccess'));
 confere('membro B não vê doc da A na lista', count(api(5, 'doc_lista')['itens']) === 0);
@@ -676,17 +682,42 @@ api(2, 'doc_versao_enviar', array('documento_id'=>$rs, 'alteracao'=>'Emissão'),
 $vr = api(2, 'doc_detalhe', array('id'=>$rs))['fluxo']['versao_pendente'];
 api(2, 'doc_versao_decidir', array('id'=>$vr, 'aprovar'=>1));
 $baixa = function($uid, $modo) use ($db, $vr){ try { sgi_arquivo_permitido($db, $uid, 'versao', $vr, $modo); return true; } catch(SgiErro $e){ return false; } };
+$_SERVER['HTTP_SEC_FETCH_DEST'] = 'empty'; /* pedidos do leitor da tela do SGI */
 confere('fora da lista não vê na lista', !in_array('PO-RST-001', array_column(api(9, 'doc_lista')['itens'], 'codigo'), true));
 confere('fora da lista não abre', strpos((string)erro(9, 'doc_detalhe', array('id'=>$rs)), 'restrito') !== false);
 confere('fora da lista não baixa', !$baixa(9, 'ver'));
 confere('nível na lista vê', in_array('PO-RST-001', array_column(api(7, 'doc_lista')['itens'], 'codigo'), true));
 confere('pessoa na lista consulta mas não baixa', $baixa(4, 'ver') && !$baixa(4, 'baixar'));
-confere('quem pode baixar baixa, impressão vazia = ninguém', $baixa(7, 'baixar') && !$baixa(7, 'imprimir'));
+confere('na matriz do documento, mas o nível não tem "Baixar o arquivo": não baixa', !$baixa(7, 'baixar'));
+api(2, 'nivel_salvar', array('id'=>$nid['Diretoria'], 'nome'=>'Diretoria', 'permissoes'=>array_merge($NV['Diretoria'], array('doc.baixar'))));
+confere('nível com "Baixar o arquivo" e na matriz: baixa; impressão vazia = ninguém', $baixa(7, 'baixar') && !$baixa(7, 'imprimir'));
 confere('gestor sempre vê', $baixa(2, 'imprimir'));
 $x = api(4, 'doc_detalhe', array('id'=>$rs));
 confere('tela sabe o que a pessoa pode', $x['pode']['baixar'] === false && $x['pode']['imprimir'] === false);
 api(2, 'doc_salvar', array('id'=>$rs, 'codigo'=>'PO-RST-001', 'titulo'=>'Restrito', 'restrito'=>0) + $base);
-confere('tirar a restrição libera', erro(9, 'doc_detalhe', array('id'=>$rs)) === null && $baixa(9, 'baixar'));
+confere('tirar a restrição libera a consulta', erro(9, 'doc_detalhe', array('id'=>$rs)) === null && $baixa(9, 'ver'));
+confere('sem restrição, quem não tem "Baixar o arquivo" no nível continua sem baixar', !$baixa(9, 'baixar'));
+confere('sem restrição, nível com "Imprimir cópia" imprime', $baixa(9, 'imprimir'));
+
+echo "Nível de consulta: só olha na tela\n";
+$x = api(10, 'doc_detalhe', array('id'=>$rs));
+confere('consulta: tela sem baixar e sem imprimir', $x['pode']['baixar'] === false && $x['pode']['imprimir'] === false);
+confere('consulta: não baixa nem imprime pelo link', !$baixa(10, 'baixar') && !$baixa(10, 'imprimir'));
+$_SERVER['HTTP_SEC_FETCH_DEST'] = 'document';
+confere('consulta: abrir o arquivo direto no navegador é barrado', !$baixa(10, 'ver') && !$baixa(10, 'pdf'));
+$_SERVER['HTTP_SEC_FETCH_DEST'] = 'iframe';
+confere('consulta: nem dentro de um quadro', !$baixa(10, 'ver'));
+$_SERVER['HTTP_SEC_FETCH_DEST'] = 'empty';
+confere('consulta: o leitor da tela do SGI abre', $baixa(10, 'ver'));
+$_SERVER['HTTP_SEC_FETCH_DEST'] = 'document';
+confere('quem pode baixar abre direto', $baixa(7, 'ver'));
+unset($_SERVER['HTTP_SEC_FETCH_DEST']);
+confere('consulta: sem o cabeçalho do navegador (curl) também é barrado', !$baixa(10, 'ver') && !$baixa(10, 'pdf') && !$baixa(10, 'previa'));
+confere('consulta: sem "Ver revisões anteriores" só vê a vigente', count(api(10, 'doc_detalhe', array('id'=>$rs))['versoes']) <= 1);
+api(2, 'nivel_salvar', array('id'=>$nid['Consulta'], 'nome'=>'Consulta', 'permissoes'=>array_values(array_diff($NV['Consulta'], array('doc.internos')))));
+confere('nível sem "Documentos internos" não vê o documento interno', erro(10, 'doc_detalhe', array('id'=>$rs)) !== null
+  && !in_array('PO-RST-001', array_column(api(10, 'doc_lista')['itens'], 'codigo'), true));
+api(2, 'nivel_salvar', array('id'=>$nid['Consulta'], 'nome'=>'Consulta', 'permissoes'=>$NV['Consulta']));
 
 echo "Casos-limite\n";
 confere('título com 201 caracteres barrado', erro(2, 'doc_salvar', array('codigo'=>'PO-LIM-001', 'titulo'=>str_repeat('a', 201)) + $base) !== null);
@@ -879,7 +910,9 @@ confere('depois do parecer não recolhe mais', erro(3, 'doc_versao_recolher', ar
 confere('consenso completo vai para o aprovador', api(2, 'doc_detalhe', array('id'=>$dv))['fluxo']['minha_vez'] === 'Aprovar');
 api(2, 'doc_versao_decidir', array('id'=>$vid2, 'aprovar'=>1));
 confere('aprovada fica vigente', api(2, 'doc_detalhe', array('id'=>$dv))['documento']['status'] === 'vigente');
+$_SERVER['HTTP_SEC_FETCH_DEST'] = 'empty';
 confere('pessoa liberada só consulta abre o PDF', sgi_arquivo_permitido($db, 5, 'versao', $vid2, 'ver')['nome_original'] === 'pop.pdf');
+unset($_SERVER['HTTP_SEC_FETCH_DEST']);
 confere('pessoa liberada só consulta não baixa', (function() use ($db, $vid2){ try { sgi_arquivo_permitido($db, 5, 'versao', $vid2, 'baixar'); return false; } catch(SgiErro $e){ return true; } })());
 
 echo "Número da revisão\n";
@@ -1108,7 +1141,7 @@ echo "Agenda: aviso até dar ciente\n";
 $avisosAgd = function($u, $tit){ return array_values(array_filter(api($u, 'painel', array())['minhas']['registros'] ?? array(), function($x) use ($tit){ return $x['modulo'] === 'agd' && strpos($x['titulo'], $tit) === 0; })); };
 $dC = date('Y-m-d', strtotime('+40 days'));
 $rc = api(2, 'reg_salvar', array('modulo'=>'agd', 'empresa_id'=>$A, 'titulo'=>'Comitê da qualidade', 'data_ref'=>$dC, 'responsavel_id'=>2,
-  'repetir'=>'mensal', 'repetir_ate'=>date('Y-m-d', strtotime($dC.' +2 months')),
+  'repetir'=>'mensal', 'repetir_ate'=>date('Y-m-d', strtotime($dC.' +2 months')), 'ignorar_ocupados'=>1,
   'dados'=>array('hora_ini'=>'09:00', 'hora_fim'=>'10:00', 'local'=>'Sala João Gulin', 'pessoas'=>array(3))));
 $av = $avisosAgd(3, 'Comitê da qualidade');
 confere('convite aparece para o participante mesmo longe da data', count($av) === 1 && $av[0]['acao'] === 'Convite para reunião');
@@ -1770,6 +1803,115 @@ echo "\nReincidência e indicadores das NCs\n";
   confere('indicadores: meses, processo e eficácia', count($ind['por_mes']) === 3 && $ind['por_processo'] && isset($ind['eficacia']['eficaz'], $ind['eficacia']['ineficaz']) && $ind['eficacia']['ineficaz'] >= 1);
   confere('indicadores: só empresas liberadas', erro(3, 'oc_indicadores', array('empresa'=>999)) !== null);
 }
+
+echo "Quem verifica a eficácia e quem aprova documentos\n";
+sgi_cfg_gravar($db, 'nc_campos', '[]');
+$nv = api(2, 'oc_salvar', array('tipo'=>'nc', 'empresa_id'=>$A, 'titulo'=>'Catraca sem lacre no carro 1402', 'descricao'=>'Teste da lista de verificadores', 'gravidade'=>'media', 'ignorar_parecido'=>1))['id'];
+api(2, 'oc_analise', array('id'=>$nv, 'causa_metodo'=>'livre', 'causa_raiz'=>'Lacre não conferido na vistoria'));
+api(2, 'oc_status', array('id'=>$nv, 'para'=>'acao'));
+$ac = api(2, 'acao_salvar', array('ocorrencia_id'=>$nv, 'descricao'=>'Incluir lacre no checklist', 'responsavel_id'=>2, 'prazo'=>date('Y-m-d'),
+  'onde'=>'Garagem Centro', 'porque'=>'Sem conferência o lacre some', 'como'=>'Item novo no checklist da vistoria', 'custo'=>'1.250,40'))['id'];
+$aa = array_values(array_filter(api(2, 'oc_detalhe', array('id'=>$nv))['acoes'], function($x) use ($ac){ return (int)$x['id'] === (int)$ac; }))[0];
+confere('5W2H: onde, por quê, como e custo gravados', $aa['onde'] === 'Garagem Centro' && $aa['como'] === 'Item novo no checklist da vistoria' && abs((float)$aa['custo'] - 1250.40) < .001);
+confere('5W2H: custo inválido barrado', strpos((string)erro(2, 'acao_salvar', array('ocorrencia_id'=>$nv, 'descricao'=>'x', 'responsavel_id'=>2, 'prazo'=>date('Y-m-d'), 'custo'=>'caro')), 'Custo') !== false);
+api(2, 'acao_concluir', array('id'=>$ac, 'evidencia'=>'Checklist rev. 4 publicado'));
+confere('config: só gestor define os verificadores', erro(3, 'config_salvar', array('cfg'=>array('nc_verificadores'=>'3'))) !== null);
+api(2, 'config_salvar', array('cfg'=>array('nc_verificadores'=>array(7, 7, 8), 'doc_aprovadores'=>'8')));
+confere('config: listas gravadas sem repetição', api(2, 'eu')['cfg']['nc_verificadores'] === '7,8' && api(2, 'eu')['cfg']['doc_aprovadores'] === '8');
+confere('verificação: responsável fora da lista barrado', strpos((string)erro(2, 'oc_status', array('id'=>$nv, 'para'=>'verificacao', 'eficacia_prazo'=>date('Y-m-d', strtotime('+30 days')), 'eficacia_resp_id'=>3)), 'lista') !== false);
+api(2, 'oc_status', array('id'=>$nv, 'para'=>'verificacao', 'eficacia_prazo'=>date('Y-m-d', strtotime('+30 days'))));
+confere('verificação: gestor fora da lista não encerra', strpos((string)erro(2, 'oc_status', array('id'=>$nv, 'para'=>'encerrada', 'eficacia'=>'eficaz', 'obs'=>'ok')), 'lista') !== false);
+confere('verificação: aparece para quem está na lista', in_array($nv, array_map('intval', array_column(api(7, 'painel')['minhas']['verificar'], 'id')), true)
+  && in_array($nv, array_map('intval', array_column(api(8, 'painel')['minhas']['verificar'], 'id')), true)
+  && !in_array($nv, array_map('intval', array_column(api(2, 'painel')['minhas']['verificar'], 'id')), true));
+api(7, 'oc_eficacia_data', array('id'=>$nv, 'eficacia_prazo'=>date('Y-m-d', strtotime('+60 days')), 'eficacia_resp_id'=>8, 'motivo'=>'Carro em reforma'));
+$ov = api(2, 'oc_detalhe', array('id'=>$nv))['ocorrencia'];
+confere('adiar: nova data e outro responsável', $ov['eficacia_prazo'] === date('Y-m-d', strtotime('+60 days')) && (int)$ov['eficacia_resp_id'] === 8 && $ov['eficacia_resp']);
+confere('adiar: só o escolhido vê a pendência', !in_array($nv, array_map('intval', array_column(api(7, 'painel')['minhas']['verificar'], 'id')), true)
+  && in_array($nv, array_map('intval', array_column(api(8, 'painel')['minhas']['verificar'], 'id')), true));
+confere('adiar: outro da lista não encerra no lugar do escolhido', erro(7, 'oc_status', array('id'=>$nv, 'para'=>'encerrada', 'eficacia'=>'eficaz', 'obs'=>'ok')) !== null);
+$pt = api(2, 'pendencias_todos', array('modulo'=>'nc'));
+$pt = isset($pt['itens']) ? $pt['itens'] : $pt;
+confere('pendências de todos mostram quem verifica', (bool)array_filter((array)$pt, function($x) use ($nv){ return is_array($x) && ($x['tipo'] ?? '') === 'verificar' && (int)$x['id'] === (int)$nv && strpos((string)$x['quem'], 'Verificadores') === false && $x['quem'] !== 'Gestor do SGI'; }));
+api(8, 'oc_status', array('id'=>$nv, 'para'=>'encerrada', 'eficacia'=>'eficaz', 'obs'=>'Lacres conferidos em 3 vistorias'));
+confere('verificação: o escolhido encerra', api(2, 'oc_detalhe', array('id'=>$nv))['ocorrencia']['status'] === 'encerrada');
+
+$da = api(2, 'doc_salvar', array('codigo'=>'PO-APR-001', 'titulo'=>'Lista de aprovadores', 'tipo'=>'Procedimento (POP)', 'empresa_id'=>$A))['id'];
+confere('aprovador do documento fora da lista barrado', strpos((string)erro(2, 'doc_salvar', array('id'=>$da, 'codigo'=>'PO-APR-001', 'titulo'=>'Lista de aprovadores', 'tipo'=>'Procedimento (POP)', 'empresa_id'=>$A, 'aprovador_id'=>7)), 'lista') !== false);
+api(2, 'doc_versao_enviar', array('documento_id'=>$da, 'alteracao'=>'Emissão'), arquivo('apr.pdf'));
+$vpa = api(2, 'doc_detalhe', array('id'=>$da))['fluxo']['versao_pendente'];
+confere('documento: gestor fora da lista não aprova', erro(2, 'doc_versao_decidir', array('id'=>$vpa, 'aprovar'=>1)) !== null);
+confere('documento: aprovação aparece para quem está na lista', (bool)array_filter(api(8, 'painel')['minhas']['aprovar'], function($x) use ($da){ return (int)$x['id'] === (int)$da && $x['acao'] === 'Aprovar'; }));
+api(8, 'doc_versao_decidir', array('id'=>$vpa, 'aprovar'=>1));
+confere('documento: quem está na lista aprova', api(2, 'doc_detalhe', array('id'=>$da))['documento']['status'] === 'vigente');
+api(2, 'config_salvar', array('cfg'=>array('nc_verificadores'=>'', 'doc_aprovadores'=>'')));
+confere('listas vazias voltam à regra do gestor', api(2, 'eu')['cfg']['nc_verificadores'] === '');
+
+echo "Revisão periódica, prazo de leitura e cópias controladas\n";
+$db->q("UPDATE sgi_documentos SET revisar_em=?, elaborador_id=3 WHERE id=?", array(date('Y-m-d', strtotime('+10 days')), $da));
+confere('revisão: perto da data vira pendência do responsável', (bool)array_filter(api(3, 'painel')['minhas']['aprovar'], function($x) use ($da){ return (int)$x['id'] === (int)$da && $x['acao'] === 'Revisar ou revalidar'; }));
+confere('revisão: quem não responde não revalida', erro(9, 'doc_revalidar', array('id'=>$da, 'obs'=>'x')) !== null);
+confere('revisão: revalidar exige o que foi conferido', erro(3, 'doc_revalidar', array('id'=>$da)) !== null);
+$rv = api(3, 'doc_revalidar', array('id'=>$da, 'obs'=>'Conferido com o processo atual'));
+confere('revisão: revalidar empurra a data e sai da pendência', $rv['revisar_em'] > date('Y-m-d', strtotime('+300 days'))
+  && !array_filter(api(3, 'painel')['minhas']['aprovar'], function($x) use ($da){ return (int)$x['id'] === (int)$da; }));
+api(3, 'doc_revisao_abrir', array('id'=>$da, 'motivo'=>'Incluir a vistoria de lacre', 'prazo'=>date('Y-m-d', strtotime('+15 days'))));
+$dd = api(3, 'doc_detalhe', array('id'=>$da))['documento'];
+confere('revisão: abrir revisão nova volta para a elaboração', $dd['etapa'] === 'elaboracao' && (int)$dd['elaborador_id'] === 3);
+confere('revisão: não abre duas vezes', erro(3, 'doc_revisao_abrir', array('id'=>$da, 'motivo'=>'x')) !== null);
+api(2, 'doc_salvar', array('id'=>$da, 'codigo'=>'PO-APR-001', 'titulo'=>'Lista de aprovadores', 'tipo'=>'Procedimento (POP)', 'empresa_id'=>$A, 'elaborador_id'=>3, 'exige_ciencia'=>1, 'ciencia_dias'=>'10'));
+confere('prazo de leitura: fora de 1 a 365 barrado', erro(2, 'doc_salvar', array('id'=>$da, 'codigo'=>'PO-APR-001', 'titulo'=>'Lista de aprovadores', 'tipo'=>'Procedimento (POP)', 'empresa_id'=>$A, 'exige_ciencia'=>1, 'ciencia_dias'=>'400')) !== null);
+$dd = api(2, 'doc_detalhe', array('id'=>$da))['documento'];
+confere('prazo de leitura: gravado e com data', (int)$dd['ciencia_dias'] === 10 && $dd['ciencia_prazo'] === date('Y-m-d', strtotime(date('Y-m-d').' +10 days')));
+$cie = array_values(array_filter(api(3, 'painel')['minhas']['ciencia'], function($x) use ($da){ return (int)$x['id'] === (int)$da; }));
+confere('prazo de leitura: a pendência de ler traz o prazo', $cie && $cie[0]['prazo'] === $dd['ciencia_prazo']);
+confere('cópia: leitor não cadastra', erro(10, 'doc_copia_salvar', array('documento_id'=>$da, 'setor'=>'Oficina')) !== null);
+$cpi = api(2, 'doc_copia_salvar', array('documento_id'=>$da, 'setor'=>'Oficina', 'quantidade'=>2, 'local'=>'Mural', 'responsavel_id'=>9))['id'];
+$cps = api(2, 'doc_detalhe', array('id'=>$da))['copias'];
+confere('cópia: gravada na revisão vigente', count($cps) === 1 && !$cps[0]['desatualizada'] && (int)$cps[0]['quantidade'] === 2);
+$db->q("UPDATE sgi_documentos SET versao_vigente=versao_vigente+1 WHERE id=?", array($da));
+confere('cópia: revisão nova vira pendência de troca', (bool)array_filter(api(9, 'painel')['minhas']['aprovar'], function($x) use ($da){ return (int)$x['id'] === (int)$da && strpos($x['acao'], 'Trocar cópia') === 0; }));
+confere('cópia: quem não cuida não confirma a troca', erro(10, 'doc_copia_trocar', array('id'=>$cpi)) !== null);
+api(9, 'doc_copia_trocar', array('id'=>$cpi));
+confere('cópia: trocada sai da pendência', !api(2, 'doc_detalhe', array('id'=>$da))['copias'][0]['desatualizada']
+  && !array_filter(api(9, 'painel')['minhas']['aprovar'], function($x) use ($da){ return (int)$x['id'] === (int)$da; }));
+api(2, 'doc_copia_excluir', array('id'=>$cpi));
+confere('cópia: retirada', !api(2, 'doc_detalhe', array('id'=>$da))['copias']);
+$db->q("UPDATE sgi_documentos SET versao_vigente=versao_vigente-1, etapa=NULL WHERE id=?", array($da));
+
+echo "Tipos de documento\n";
+$db->q("UPDATE sgi_documentos SET tipo='Diagrama de processo' WHERE id=?", array($da));
+confere('tipo que veio na importação aparece na lista de tipos', in_array('Diagrama de processo', api(2, 'eu')['listas']['tipos_documento'], true));
+confere('e filtra', in_array('PO-APR-001', array_column(api(2, 'doc_lista', array('tipo'=>'Diagrama de processo'))['itens'], 'codigo'), true));
+
+echo "Pasta de registros\n";
+$ps = api(2, 'reg_salvar', array('modulo'=>'pasta', 'empresa_id'=>$A, 'titulo'=>'AOC - Abertura de ocorrência', 'responsavel_id'=>3,
+  'dados'=>array('formulario'=>'FORTRÁ0008', 'guarda'=>'5', 'local'=>'Arquivo do Tráfego', 'descarte'=>'Fragmentar')));
+$psId = is_array($ps) ? (int)($ps['id'] ?? 0) : (int)$ps;
+confere('pasta criada com número PST', $psId && strpos((string)$db->valor("SELECT numero FROM sgi_reg WHERE id=?", array($psId)), 'PST') === 0);
+confere('guarda precisa ser número', erro(2, 'reg_salvar', array('modulo'=>'pasta', 'empresa_id'=>$A, 'titulo'=>'X', 'dados'=>array('guarda'=>'cinco'))) !== null);
+api(2, 'reg_item_salvar', array('reg_id'=>$psId, 'texto'=>'AOC do carro 1402', 'data'=>date('Y-m-d'), 'dados'=>array('ident'=>'AOC 3188')), arquivo('aoc3188.pdf'));
+$pd = api(2, 'reg_detalhe', array('id'=>$psId));
+$its = $pd['itens'] ?? array();
+confere('registro entra na pasta com o arquivo', count($its) === 1 && !empty($its[0]['anexos']));
+confere('nível sem o módulo Registros não abre a pasta', erro(10, 'reg_detalhe', array('id'=>$psId)) !== null);
+api(2, 'reg_status', array('id'=>$psId, 'para'=>'encerrada'));
+confere('pasta encerrada não recebe registro', erro(2, 'reg_item_salvar', array('reg_id'=>$psId, 'texto'=>'x', 'data'=>date('Y-m-d'))) !== null);
+
+echo "Auditoria de acesso: nível de consulta\n";
+$_SERVER['HTTP_SEC_FETCH_DEST'] = 'empty';
+$anx = $db->inserir('sgi_anexos', array('ref_tipo'=>'acao', 'ref_id'=>$ac, 'arquivo'=>'evid-teste.pdf', 'nome_original'=>'evid.pdf', 'mime'=>'application/pdf', 'enviado_por'=>2, 'enviado_em'=>sgi_agora()));
+confere('gestor baixa a evidência da ação', (bool)sgi_arquivo_permitido($db, 2, 'anexo', $anx));
+confere('consulta: não baixa evidência de NC', (function() use ($db, $anx){ try { sgi_arquivo_permitido($db, 10, 'anexo', $anx); return false; } catch(SgiErro $e){ return true; } })());
+unset($_SERVER['HTTP_SEC_FETCH_DEST']);
+$ncq = $db->valor("SELECT id FROM sgi_ocorrencias WHERE empresa_id=? LIMIT 1", array($A));
+confere('consulta: não comenta em NC', erro(10, 'oc_comentar', array('id'=>$ncq, 'texto'=>'oi')) !== null);
+confere('leitor antigo: não comenta em NC', erro(4, 'oc_comentar', array('id'=>$ncq, 'texto'=>'oi')) !== null);
+$pc = api(10, 'painel');
+confere('consulta: painel sem números de NC', array_sum($pc['abertas']) === 0 && !$pc['nc_por_status'] && $pc['acoes_vencidas'] === 0);
+confere('consulta: não lista os níveis de acesso', erro(10, 'niveis_lista') !== null);
+confere('gestor lista os níveis', erro(2, 'niveis_lista') === null);
+confere('consulta: não cadastra cópia controlada', erro(10, 'doc_copia_salvar', array('documento_id'=>$da, 'setor'=>'X')) !== null);
 
 echo "\n$ok ok, ".count($falhas)." falha(s)\n";
 array_map('unlink', glob(SGI_PASTA.'/*') ?: array()); @unlink(SGI_PASTA.'/.htaccess'); @rmdir(SGI_PASTA);

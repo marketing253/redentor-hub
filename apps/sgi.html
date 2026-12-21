@@ -414,6 +414,7 @@ html[data-tema="escuro"] .passo.agora::before{background:var(--info);border-colo
 .acao-it{border:1px solid var(--borda);border-radius:10px;padding:12px;margin-bottom:8px;background:var(--sup)}
 .acao-it .l1{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .acao-it .ds{font-weight:500;margin:4px 0}
+.acao-it .w2h{display:grid;gap:2px;margin:2px 0 6px;color:var(--txt2)}
 /* Plano de ação separado por tipo, cada um com a sua cor. */
 .t-contencao{--tc:#d97706}.t-corretiva{--tc:#2563eb}.t-preventiva{--tc:#7c3aed}.t-melhoria{--tc:#0d9488}
 html[data-tema="escuro"] .t-contencao{--tc:#f59e0b}html[data-tema="escuro"] .t-corretiva{--tc:#60a5fa}html[data-tema="escuro"] .t-preventiva{--tc:#a78bfa}html[data-tema="escuro"] .t-melhoria{--tc:#2dd4bf}
@@ -539,6 +540,24 @@ html[data-tema="escuro"] .esp-linha{background:var(--info)} html[data-tema="escu
 .vis-pdf{display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px}
 .vis-pdf canvas{display:block;background:#fff;box-shadow:0 1px 3px rgba(17,24,39,.15);max-width:100%;height:auto}
 .vis-fim{height:1px}
+@media print{body.vis-sem-impr .visor{visibility:hidden!important}body.vis-sem-impr::before{content:"Impressão não permitida para o seu acesso.";display:block;padding:40px;font:16px sans-serif}}
+/* Barra do arquivo: zoom e busca no texto. */
+.vis-col{display:flex;flex-direction:column;min-height:0;min-width:0}
+.vis-col .vis-arq{flex:1}
+.vis-barra{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:8px 12px;background:var(--sup);border-bottom:1px solid var(--borda)}
+.vis-barra[hidden]{display:none}
+.vis-barra .btn{min-width:34px;justify-content:center}
+.vis-barra .zv{min-width:52px;text-align:center;font-variant-numeric:tabular-nums;font-size:13px;color:var(--txt2)}
+.vis-barra .sep{width:1px;align-self:stretch;background:var(--borda);margin:0 4px}
+.vis-barra input[type=search]{width:220px;max-width:100%;padding:6px 10px;font-size:13px}
+.vis-barra .nb{font-size:12px;color:var(--txt3);min-width:64px}
+.vis-pdf .pg{position:relative;background:#fff;box-shadow:0 1px 3px rgba(17,24,39,.15);flex:none}
+.vis-pdf .pg canvas{box-shadow:none;max-width:none}
+.vis-pdf.solto{align-items:flex-start}
+.vis-pdf .mk{position:absolute;background:rgba(250,204,21,.38);border-radius:2px;pointer-events:none}
+.vis-pdf .mk.atual{background:rgba(249,115,22,.55);outline:2px solid #f97316}
+mark.vbusca{background:rgba(250,204,21,.5);color:inherit;border-radius:2px}
+mark.vbusca.atual{background:#f97316;color:#fff}
 /* Leitura obrigatória: o botão de concordar, aprovar ou dar ciência só
    libera quando a pessoa rola o documento até o fim. */
 .leitura{display:flex;gap:8px;align-items:flex-start;background:var(--sup2);border-radius:10px;padding:10px 12px;font-size:13px;color:var(--txt2);line-height:1.45}
@@ -1007,6 +1026,7 @@ body[data-mod="cal"]{--mod:#0e8a84;--mod2:#095c58}
 body[data-mod="risco"]{--mod:#d9601a;--mod2:#9c4210}
 body[data-mod="oport"]{--mod:#b8860b;--mod2:#7f5d06}
 body[data-mod="forn"]{--mod:#0b7fb3;--mod2:#075679}
+body[data-mod="pasta"]{--mod:#7c5a10;--mod2:#5a400a}
 body[data-mod="agd"]{--mod:#c0307a;--mod2:#861f54}
 body[data-mod="cfg"]{--mod:#4b5563;--mod2:#2d343e}
 body.solo .mbar{box-shadow:inset 0 -3px 0 var(--mod)}
@@ -1415,7 +1435,7 @@ tbody tr{transition:background-color .15s var(--ease)}
 
 <section class="visor" id="visor" role="dialog" aria-modal="true" aria-labelledby="visTit">
   <div class="vis-topo"><div class="tt" id="visTopo"></div><div class="botoes" id="visAcoes"></div><button class="x" id="visFechar" title="Fechar">&times;</button></div>
-  <div class="vis-corpo"><div class="vis-arq" id="visArq"></div><aside class="vis-lado" id="visLado"></aside></div>
+  <div class="vis-corpo"><div class="vis-col"><div class="vis-barra" id="visBarra" hidden></div><div class="vis-arq" id="visArq"></div></div><aside class="vis-lado" id="visLado"></aside></div>
 </section>
 
 <div class="modal-f" id="modalF"><div class="modal" role="dialog">
@@ -1638,11 +1658,13 @@ var ABAS = [
   {k:'agenda', t:'Agenda', st:'Reuniões e auditorias do ano', ic:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 18h2"/>'},
   {k:'reg_agd', t:'Agenda', st:'Todos os compromissos em lista', solo:true, ic:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 18h2"/>'},
   {k:'reg_forn', t:'Fornecedores', st:'Qualificação, avaliação e bloqueio', ic:'<path d="M3 7h11v10H3zM14 10h4l3 3v4h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>'},
+  {k:'reg_pasta', t:'Registros', st:'Pastas de registros com arquivo e prazo de guarda', ic:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8 13h8M8 16h5"/>'},
+  {k:'pasta_inicio', t:'Minhas pendências', st:'O que depende de você nos registros', solo:true, ic:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8 13h8M8 16h5"/>'},
   {k:'forn_inicio', t:'Minhas pendências', st:'O que depende de você em fornecedores', solo:true, ic:'<path d="M3 7h11v10H3zM14 10h4l3 3v4h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>'},
   {k:'config', t:'Configurações', st:'Empresas, acessos e indicadores', gestor:true, ic:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'}
 ];
 function desenharAbas(){
-  var modAba = {ocorrencias:'nc._modulo', acoes:'nc._modulo', documentos:'doc._modulo', indicadores:'ind._modulo', reg_aud:'aud._modulo', reg_cal:'cal._modulo', reg_risco:'risco._modulo', reg_oport:'oport._modulo', reg_forn:'forn._modulo', agenda:'agd._modulo', reg_agd:'agd._modulo'};
+  var modAba = {ocorrencias:'nc._modulo', acoes:'nc._modulo', documentos:'doc._modulo', indicadores:'ind._modulo', reg_aud:'aud._modulo', reg_cal:'cal._modulo', reg_risco:'risco._modulo', reg_oport:'oport._modulo', reg_forn:'forn._modulo', reg_pasta:'pasta._modulo', agenda:'agd._modulo', reg_agd:'agd._modulo'};
   var vePainel = pode('geral.empresa') || pode('geral.usuarios') || pode('geral.niveis') || pode('geral.processos') || S.eu.papel === 'gestor';
   if(SOLO) desenharModulos(vePainel);
   $('abas').innerHTML = ABAS.filter(function(a){ return !a.solo && (a.gestor ? vePainel : true) && (!modAba[a.k] || pode(modAba[a.k])); }).map(function(a){
@@ -1677,7 +1699,7 @@ function irPara(aba){
 }
 function desenharAba(aba){
   if(/^reg_/.test(aba)){ telaReg(aba.slice(4)); return; }
-  if(/^(aud|cal|risco|oport|forn)_inicio$/.test(aba)){ telaPendencias(aba.split('_')[0]); return; }
+  if(/^(aud|cal|risco|oport|forn|pasta)_inicio$/.test(aba)){ telaPendencias(aba.split('_')[0]); return; }
   ({painel:telaPainel, nc_painel:telaNcPainel, nc_inicio:function(){ telaPendencias('nc'); }, doc_inicio:function(){ telaPendencias('doc'); }, ocorrencias:telaOcorrencias, acoes:telaAcoes, documentos:telaDocumentos,
     indicadores:telaIndicadores, config:telaConfig, processos:telaProcessos, agenda:telaAgenda, novidades:telaNovidades})[aba]();
 }
@@ -1736,11 +1758,12 @@ var MODULOS = [
   {k:'risco', t:'Riscos', perm:'risco._modulo', abas:[['risco_inicio','Início'],['reg_risco','Consultas']]},
   {k:'oport', t:'Oportunidades', perm:'oport._modulo', abas:[['oport_inicio','Início'],['reg_oport','Consultas']]},
   {k:'forn', t:'Fornecedores', perm:'forn._modulo', abas:[['forn_inicio','Início'],['reg_forn','Consultas']]},
+  {k:'pasta', t:'Registros', perm:'pasta._modulo', abas:[['pasta_inicio','Início'],['reg_pasta','Pastas']]},
   {k:'agd', t:'Agenda', perm:'agd._modulo', abas:[['agenda','Calendário'],['reg_agd','Lista']]},
   {k:'cfg', t:'Configurações', gestor:true, abas:[['config','Configurações']]}
 ];
 MODULOS.forEach(function(m){ m.ic = icAba(m.k === 'geral' ? 'painel' : m.k === 'nc' ? 'ocorrencias' : m.abas[m.abas.length > 1 ? 1 : 0][0]); });
-var MOD_NOVOS = ['aud','cal','risco','oport','forn','agd'];
+var MOD_NOVOS = ['aud','cal','risco','oport','forn','pasta','agd'];
 function icAba(k){ var a = ABAS.filter(function(x){ return x.k === k; })[0]; return a ? a.ic : ''; }
 function moduloDe(aba){ return MODULOS.filter(function(m){ return m.abas.some(function(x){ return x[0] === aba; }); })[0] || MODULOS[0]; }
 /* Traço dourado da sub-aba ativa: desliza da posição anterior até a nova. */
@@ -1775,7 +1798,7 @@ function desenharAcaoFaixa(md){
   if((md.k === 'nc' || md.k === 'geral') && pode('nc.nova') && pode('nc._modulo')) h = '<button class="btn ouro" id="fxNova">+ Nova ocorrência</button>';
   if(md.k === 'doc' && nivel() >= 2) h = '<button class="btn ouro" id="fxNovoDoc">+ Novo documento</button>';
   if(MOD_NOVOS.indexOf(md.k) >= 0 && podeReg(md.k, 'cadastrar') && S.mods[md.k])
-    h = '<button class="btn ouro" id="fxNovoReg">+ '+(md.k === 'aud' ? 'Nova auditoria' : md.k === 'oport' ? 'Nova oportunidade' : 'Novo '+S.mods[md.k].singular)+'</button>';
+    h = '<button class="btn ouro" id="fxNovoReg">+ '+(md.k === 'aud' ? 'Nova auditoria' : md.k === 'oport' ? 'Nova oportunidade' : md.k === 'pasta' ? 'Nova pasta' : 'Novo '+S.mods[md.k].singular)+'</button>';
   if(h.indexOf('fxNovoReg') >= 0) setTimeout(function(){ if($('fxNovoReg')) $('fxNovoReg').onclick = function(){ formReg(md.k, null); }; }, 0);
   $('faixaAcao').innerHTML = h;
   if($('fxNova')) $('fxNova').onclick = function(){ novaOcorrencia(); };
@@ -1866,8 +1889,8 @@ function telaPendencias(mod){
         return audProximas(ja, S.eu.id).then(function(px){ mostrar(h + px, 'Nenhuma auditoria com você.'); });
       }
     } else {
-      m.aprovar.forEach(function(d){ h += pend('file', d.acao+' · '+d.codigo+(d.versao ? ' rev. '+d.versao : ''), d.titulo, d.prazo, (d.acao === 'Elaborar' ? 'abrirElaboracao(' : 'verDoc(')+d.id+")"); });
-      m.ciencia.forEach(function(d){ h += pend('eye', 'Ler e dar ciência: '+d.codigo, d.titulo+' · rev. '+d.versao_vigente, '', "verDoc("+d.id+")"); });
+      m.aprovar.forEach(function(d){ h += pend('file', d.acao+' · '+d.codigo+(d.versao ? ' rev. '+d.versao : ''), d.titulo, d.prazo, (d.acao === 'Elaborar' ? 'abrirElaboracao(' : (/^(Revisar|Trocar)/.test(d.acao) ? 'abrirDoc(' : 'verDoc('))+d.id+")"); });
+      m.ciencia.forEach(function(d){ h += pend('eye', 'Ler e dar ciência: '+d.codigo, d.titulo+' · rev. '+d.versao_vigente, d.prazo || '', "verDoc("+d.id+")"); });
     }
     mostrar(h, 'Nenhuma pendência com você.');
   }).catch(erro);
@@ -1880,11 +1903,11 @@ function telaPendencias(mod){
 function itensMinhas(m){
   var itens = [];
   var add = function(ic, t, d, prazo, fn, ciente){ itens.push({ic:ic, t:t, d:d, prazo:prazo || '', fn:fn, ciente:ciente || 0}); };
-  m.aprovar.forEach(function(d){ add('file', d.acao+' · '+d.codigo+(d.versao ? ' rev. '+d.versao : ''), d.titulo, d.prazo, (d.acao === 'Elaborar' ? 'abrirElaboracao(' : 'verDoc(')+d.id+')'); });
+  m.aprovar.forEach(function(d){ add('file', d.acao+' · '+d.codigo+(d.versao ? ' rev. '+d.versao : ''), d.titulo, d.prazo, (d.acao === 'Elaborar' ? 'abrirElaboracao(' : (/^(Revisar|Trocar)/.test(d.acao) ? 'abrirDoc(' : 'verDoc('))+d.id+')'); });
   m.verificar.forEach(function(o){ add('check', 'Verificar eficácia · '+o.numero, o.titulo, o.prazo || '', 'abrirOc('+o.id+')'); });
   m.acoes.forEach(function(a){ add('wrench', a.descricao, 'Ação da '+a.numero+' · '+a.titulo, a.prazo, 'abrirOc('+a.ocorrencia_id+')'); });
   m.ocorrencias.forEach(function(o){ add('flag', o.numero+' · '+o.titulo, 'Você é o responsável · '+rotStatus(o), o.prazo, 'abrirOc('+o.id+')'); });
-  m.ciencia.forEach(function(d){ add('eye', 'Ler e dar ciência · '+d.codigo, d.titulo+' · rev. '+d.versao_vigente, '', 'verDoc('+d.id+')'); });
+  m.ciencia.forEach(function(d){ add('eye', 'Ler e dar ciência · '+d.codigo, d.titulo+' · rev. '+d.versao_vigente, d.prazo || '', 'verDoc('+d.id+')'); });
   (m.registros || []).forEach(function(x){ add(x.aviso ? 'cal' : 'check', x.acao+' · '+x.numero, x.titulo, x.prazo, 'abrirReg('+x.id+')', x.aviso ? x.id : 0); });
   return itens;
 }
@@ -1932,7 +1955,8 @@ function sinoDesenhar(itens){
     $('sinoBtn').classList.remove('toca'); void $('sinoBtn').offsetWidth; $('sinoBtn').classList.add('toca');
     avisar(novas.length > 1 ? novas.length+' pendências novas com você.' : 'Nova pendência: '+novas[0].t);
   }
-  if(SINO.primeira){ SINO.primeira = false; if(n) avisoAbertura(itens, nv); }
+  /* Com um arquivo ou modal já aberto, o aviso de abertura não cobre o que a pessoa está fazendo. */
+  if(SINO.primeira){ SINO.primeira = false; if(n && !$('visor').classList.contains('on') && !$('modalF').classList.contains('on')) avisoAbertura(itens, nv); }
 }
 function sinoAtualizar(){
   if(!S.eu || !S.eu.papel) return;
@@ -2428,7 +2452,7 @@ function iniciar(){
     $('topo').style.display = '';
     var aba = 'painel'; try { aba = sessionStorage.getItem('sgi_aba') || 'painel'; } catch(e){}
     if(aba === 'config' && !(S.eu.papel === 'gestor' || pode('geral.usuarios') || pode('geral.niveis'))) aba = 'painel';
-    var modAba2 = {ocorrencias:'nc._modulo', acoes:'nc._modulo', documentos:'doc._modulo', indicadores:'ind._modulo', reg_aud:'aud._modulo', reg_cal:'cal._modulo', reg_risco:'risco._modulo', reg_oport:'oport._modulo', reg_forn:'forn._modulo', agenda:'agd._modulo', reg_agd:'agd._modulo'};
+    var modAba2 = {ocorrencias:'nc._modulo', acoes:'nc._modulo', documentos:'doc._modulo', indicadores:'ind._modulo', reg_aud:'aud._modulo', reg_cal:'cal._modulo', reg_risco:'risco._modulo', reg_oport:'oport._modulo', reg_forn:'forn._modulo', reg_pasta:'pasta._modulo', agenda:'agd._modulo', reg_agd:'agd._modulo'};
     if(modAba2[aba] && !pode(modAba2[aba])) aba = 'painel';
     irPara(aba);
     sinoLigar(); chatLigar(); appOferta(); setTimeout(novidadesChecar, 800);
@@ -2867,7 +2891,7 @@ function desenharOc(r){
     acao: [rec ? 'Tratamento' : 'Plano de ação', pend ? (nc ? 'Falta evidência em '+pend+' ação(ões). Cada responsável escreve o que foi feito (e anexa, se tiver) e conclui a sua. Quando todas tiverem evidência, aparece o botão para enviar à verificação de eficácia.'
                                                       : pend+' ação(ões) pendente(s). Quando todas forem concluídas, encerre.')
                : (acoesAt.length ? 'Todas as ações foram concluídas. '+(nc ? 'Envie para a verificação de eficácia.' : 'Pode encerrar.') : (ciclo > 1 ? 'Cadastre as ações do novo plano: o plano anterior não foi eficaz.' : 'Cadastre as ações que vão eliminar a causa.'))],
-    verificacao: ['Verificação de eficácia'+(o.eficacia_prazo ? ' em '+dt(o.eficacia_prazo) : ''),
+    verificacao: ['Verificação de eficácia'+(o.eficacia_prazo ? ' em '+dt(o.eficacia_prazo) : '')+(o.eficacia_resp ? ' · com '+o.eficacia_resp : ''),
       (o.eficacia_prazo ? (vencido(o.eficacia_prazo) ? 'A data da verificação já passou. ' : (o.eficacia_prazo > S.hoje ? 'Até lá, acompanhe se o problema volta. ' : 'A verificação é hoje. ')) : 'Ainda sem data marcada para a verificação. ')+
       'As ações foram concluídas (veja abaixo o que foi feito). Confira se o problema deixou de acontecer e registre em "Verificar eficácia".'],
     encerrada: ['Encerrada', o.eficacia ? 'Veja abaixo o resultado da verificação de eficácia.' : 'Ocorrência concluída.'],
@@ -2883,7 +2907,7 @@ function desenharOc(r){
   r.transicoes.forEach(function(p){
     if(!membro) return;
     if((p === 'cancelada' || fechada) && !gestor) return;
-    if(nc && p === 'encerrada' && !gestor) return;
+    if(nc && p === 'encerrada' && !o.posso_verificar) return;
     /* Só vai para a verificação quando todas as ações têm evidência. */
     if(nc && p === 'verificacao' && (pend || !acoesAt.some(function(a){ return a.status === 'concluida'; }))) return;
     var rot = {analise:'Iniciar análise de causa', acao:(nc ? (o.status === 'verificacao' ? 'Voltar ao plano' : (o.status === 'analise' ? 'Aprovar causa e montar plano' : 'Voltar ao plano')) : (o.status === 'aberta' ? 'Iniciar tratamento' : 'Reabrir tratamento')),
@@ -2897,7 +2921,7 @@ function desenharOc(r){
   });
   if(membro && !nc && !r.ligadas.some(function(x){ return x.numero.indexOf('RNC') === 0; })) bt += '<button class="btn sm" id="btGerarNc">Gerar RNC a partir desta</button>';
   if(r.pode_editar && !fechada) bt += '<button class="btn sm" id="btEditarOc">Editar dados</button>';
-  if(nc && membro && o.status === 'verificacao') bt += '<button class="btn sm" id="btDataEf">'+(o.eficacia_prazo ? 'Mudar data da verificação' : 'Marcar data da verificação')+'</button>';
+  if(nc && o.status === 'verificacao' && (o.posso_verificar || gestor)) bt += '<button class="btn sm" id="btDataEf">'+(o.eficacia_prazo ? 'Adiar verificação' : 'Marcar data da verificação')+'</button>';
   bt += '<button class="btn sm" onclick="window.print()">Imprimir</button>';
   h += '<div class="botoes" style="margin-bottom:16px">'+bt+'</div>';
   if(agora) h += '<div class="oc-agora'+(btPri ? ' tem-cta' : '')+'"><div class="oc-agora-t">'+IC('flag')+'<b>Agora: '+esc(agora[0])+'</b></div>'+
@@ -3063,6 +3087,9 @@ function acaoHtml(a){
     '<div class="l1"><span class="tipo">'+esc(S.L.tipos_acao[a.tipo] || a.tipo).toUpperCase()+'</span>'+st+
     '<span class="mudo peq" style="margin-left:auto">'+esc(a.responsavel || '—')+(cor.length ? ' + '+cor.length : '')+' · até '+dt(a.prazo)+'</span></div>'+
     '<div class="ds">'+esc(a.descricao)+'</div>'+
+    (a.onde || a.porque || a.como || a.custo != null ? '<div class="peq w2h">'+[['Onde', a.onde], ['Por quê', a.porque], ['Como', a.como],
+      ['Custo', a.custo != null ? 'R$ '+Number(a.custo).toLocaleString('pt-BR', {minimumFractionDigits:2}) : '']].filter(function(x){ return x[1]; })
+      .map(function(x){ return '<div><span class="mudo">'+x[0]+':</span> '+esc(x[1])+'</div>'; }).join('')+'</div>' : '')+
     (cor.length ? '<div class="peq"><span class="mudo">Corresponsáveis:</span> '+esc(cor.map(function(c){ return c.nome; }).join(', '))+'</div>' : '')+
     (a.evidencia ? (feita ? '<div class="ev-feita"><div class="ev-t">'+IC('check')+' Evidência <span>concluída em '+dth(a.concluida_em)+'</span></div><div class="ev-x">'+esc(a.evidencia)+'</div></div>'
                           : '<div class="peq"><span class="mudo">'+(a.status === 'cancelada' ? 'Motivo' : 'Evidência')+' ('+dth(a.concluida_em)+'):</span> '+esc(a.evidencia)+'</div>') : '')+
@@ -3272,6 +3299,14 @@ function mudarFase(o, para){
   executar(null, api('oc_status', {id:o.id, para:para}), function(){ avisar('Fase atualizada.'); recarregarOc(); });
 }
 
+/* Quem pode verificar a eficácia: a lista de Configurações; sem lista,
+   os gestores. */
+function verificadoresLista(){ return String((S.cfg || {}).nc_verificadores || '').split(',').filter(Boolean).map(Number); }
+function verificadoresOpc(){
+  var l = verificadoresLista();
+  return (S.usuarios || []).filter(function(u){ return l.length ? l.indexOf(u.id) >= 0 : u.papel === 'gestor'; }).map(function(u){ return [u.id, u.nome]; });
+}
+function aprovadoresLista(){ return String((S.cfg || {}).doc_aprovadores || '').split(',').filter(Boolean).map(Number); }
 /* Data da verificação de eficácia: pedida ao enviar para a verificação
    (enviar = true) e para remarcar depois. */
 function dataEficacia(o, enviar){
@@ -3279,10 +3314,14 @@ function dataEficacia(o, enviar){
   modal(enviar ? 'Enviar para verificação de eficácia' : 'Data da verificação de eficácia',
     '<p class="mudo" style="margin-top:0">Marque quando o gestor vai conferir se o problema deixou de acontecer. Até essa data a não conformidade não aparece como vencida para ninguém.</p>'+
     '<label class="campo"><span>Data da verificação de eficácia</span><input type="date" id="efData" min="'+S.hoje+'" value="'+esc(o.eficacia_prazo || diasDepois(30))+'"></label>'+
-    '<div class="botoes" style="margin-top:-4px">'+atalhos.map(function(a){ return '<button type="button" class="btn sm" data-dias="'+a[0]+'">Daqui a '+a[1]+'</button>'; }).join('')+'</div>',
-    [{t:'Voltar', fn:fecharModal}, {t:enviar ? 'Enviar para verificação' : 'Salvar data', cls:'pri', fn:function(b){
+    '<div class="botoes" style="margin-top:-4px">'+atalhos.map(function(a){ return '<button type="button" class="btn sm" data-dias="'+a[0]+'">Daqui a '+a[1]+'</button>'; }).join('')+'</div>'+
+    '<label class="campo"><span>Quem verifica</span><select id="efResp">'+opcoes(verificadoresOpc(), o.eficacia_resp_id || '',
+      verificadoresLista().length ? 'Qualquer verificador da lista' : 'Gestor do SGI')+'</select></label>'+
+    (!enviar && o.eficacia_prazo ? '<label class="campo"><span>Motivo do adiamento</span><textarea id="efMot" maxlength="1000" placeholder="Ex.: a linha ficou parada em janeiro; é preciso mais um mês de operação para conferir"></textarea></label>' : ''),
+    [{t:'Voltar', fn:fecharModal}, {t:enviar ? 'Enviar para verificação' : (o.eficacia_prazo ? 'Adiar' : 'Salvar data'), cls:'pri', fn:function(b){
       var d = val('efData');
-      executar(b, enviar ? api('oc_status', {id:o.id, para:'verificacao', eficacia_prazo:d}) : api('oc_eficacia_data', {id:o.id, eficacia_prazo:d}),
+      executar(b, enviar ? api('oc_status', {id:o.id, para:'verificacao', eficacia_prazo:d, eficacia_resp_id:val('efResp')})
+                         : api('oc_eficacia_data', {id:o.id, eficacia_prazo:d, eficacia_resp_id:val('efResp'), motivo:$('efMot') ? val('efMot') : ''}),
         function(){ fecharModal(); avisar(enviar ? 'Enviada para verificação. Data marcada: '+dt(d)+'.' : 'Data da verificação salva: '+dt(d)+'.'); recarregarOc(); });
     }}]);
   Array.prototype.forEach.call(document.querySelectorAll('[data-dias]'), function(x){
@@ -3297,10 +3336,16 @@ function formAcao(a, empresa){
     '<label class="campo"><span>O que será feito</span><textarea id="acDesc" placeholder="Seja específico: o quê, onde e como">'+esc(a.descricao)+'</textarea></label>'+
     '<div class="grade"><label class="campo"><span>Responsável</span><select id="acResp">'+opcoes(usuariosDaEmpresa(empresa), a.responsavel_id, 'Escolha…')+'</select></label>'+
     '<label class="campo"><span>Prazo</span><input type="date" id="acPrazo" min="'+(editar ? '' : S.hoje)+'" value="'+esc(a.prazo)+'"></label></div>'+
-    '<div class="campo"><span>Corresponsáveis · apoiam e também podem concluir (opcional)</span>'+caixaPessoas('acCor', (a.corresponsaveis || []).map(function(c){ return c.id; }))+'</div>',
+    '<div class="campo"><span>Corresponsáveis · apoiam e também podem concluir (opcional)</span>'+caixaPessoas('acCor', (a.corresponsaveis || []).map(function(c){ return c.id; }))+'</div>'+
+    '<details class="jd-mais"'+(a.onde || a.porque || a.como || a.custo ? ' open' : '')+'><summary>5W2H · onde, por quê, como e quanto custa (opcional)</summary>'+
+      '<div class="grade"><label class="campo"><span>Onde</span><input type="text" id="acOnde" maxlength="200" value="'+esc(a.onde)+'" placeholder="Setor, garagem, linha…"></label>'+
+      '<label class="campo"><span>Quanto custa (R$)</span><input type="text" id="acCusto" inputmode="decimal" value="'+esc(a.custo != null ? String(a.custo).replace('.', ',') : '')+'" placeholder="0,00"></label></div>'+
+      '<label class="campo"><span>Por quê</span><textarea id="acPq" maxlength="2000" placeholder="Por que esta ação elimina a causa">'+esc(a.porque)+'</textarea></label>'+
+      '<label class="campo"><span>Como</span><textarea id="acComo" maxlength="2000" placeholder="Passo a passo de como será feita">'+esc(a.como)+'</textarea></label></details>',
     [{t:'Cancelar', fn:fecharModal}, {t:'Salvar', cls:'pri', fn:function(b){
       executar(b, api('acao_salvar', {id:a.id || 0, ocorrencia_id:a.ocorrencia_id, tipo:val('acTipo'), descricao:val('acDesc'),
-        responsavel_id:val('acResp'), prazo:val('acPrazo'), corresponsaveis:marcados('acCor')}), function(){ fecharModal(); avisar('Ação salva.'); recarregarOc(); });
+        responsavel_id:val('acResp'), prazo:val('acPrazo'), corresponsaveis:marcados('acCor'),
+        onde:val('acOnde'), porque:val('acPq'), como:val('acComo'), custo:val('acCusto')}), function(){ fecharModal(); avisar('Ação salva.'); recarregarOc(); });
     }}]);
   ligarBuscas();
 }
@@ -3461,6 +3506,7 @@ function formDoc(d, depois){
       '<label class="campo"><span>Validade</span><input type="date" id="dVal" value="'+esc(d.validade)+'"></label></div>'+
       '<label class="campo"><span>Normas</span><div class="chips">'+paresObj(S.L.normas).map(function(n){ return '<label class="chip"><input type="checkbox" class="dNorma" value="'+n[0]+'"'+(normas.indexOf(n[0]) >= 0 ? ' checked' : '')+'> '+esc(n[1])+'</label>'; }).join('')+'</div></label>'+
       '<label class="peq" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="dCien"'+(+d.exige_ciencia ? ' checked' : '')+'> Exigir ciência de leitura de quem tem acesso</label>'+
+      '<label class="campo" style="max-width:260px;margin-top:6px"><span>Prazo para ler (dias após publicar, opcional)</span><input type="number" id="dCienDias" min="1" max="365" value="'+esc(d.ciencia_dias || '')+'"></label>'+
       '<label class="peq" style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" id="dRestr"'+(+d.restrito ? ' checked' : '')+'> Restringir consulta, impressão e download</label>'+
       '<div id="dAcesso"'+(+d.restrito ? '' : ' hidden')+'><p class="mudo peq">Quem participa, quem cadastrou e o gestor do SGI sempre veem. Coluna sem marcação: ninguém além deles.</p>'+matrizAcesso(d.acesso)+'</div>'+
     '</details>'+
@@ -3486,7 +3532,7 @@ function formDoc(d, depois){
       var restr = $('dRestr').checked, ext = cat === 'Documento externo';
       var dias = Math.max(1, Math.min(365, +val('dPrazoN') || 30));
       executar(b, api('doc_salvar', {id:d.id || 0, codigo:val('dCod'), tipo:cat, titulo:val('dTit'), revisao:val('dRevN'), empresa_id:val('dEmp'),
-        processo:val('dProc'), revisao_meses:val('dRev'), normas:ns, exige_ciencia:$('dCien').checked ? 1 : 0,
+        processo:val('dProc'), revisao_meses:val('dRev'), normas:ns, exige_ciencia:$('dCien').checked ? 1 : 0, ciencia_dias:val('dCienDias'),
         origem:ext ? val('dOrig') : '', validade:ext ? val('dVal') : '', indicadores:val('dInd'),
         elaborador_id:elab, prazo_elaboracao:elab ? dataMais(dias) : '', consensadores:cons, aprovador_id:val('dApr'),
         restrito:restr ? 1 : 0, acesso:restr ? lerAcesso() : null, ignorar_parecido:b.getAttribute('data-ignorar') ? 1 : 0}), function(r){
@@ -3676,13 +3722,32 @@ function desenharDoc(r){
   if(podeExcluir && nuncaVigente) bt += '<button class="btn sm perigo" id="btExcDoc">Excluir rascunho</button>';
   else if(gestor && d.status !== 'obsoleto') bt += '<button class="btn sm perigo" id="btObs">Tornar obsoleto</button>';
   if(bt) h += '<div class="botoes" style="margin-bottom:16px">'+bt+'</div>';
+  /* Pedido de revisão: perto da data, quem responde pela revisão escolhe. */
+  if(pd.revalidar && d.revisar_em && d.revisar_em <= diasDepois(30)){
+    h += '<div class="cartao" style="border-left:4px solid var(--alerta)"><h3>Revisão periódica '+(d.revisar_em < S.hoje ? 'vencida em ' : 'até ')+dt(d.revisar_em)+'</h3>'+
+      '<p class="mudo" style="margin:0 0 10px">Confira se o documento continua valendo. Se nada mudou, revalide; se precisa mudar, abra uma revisão nova.</p>'+
+      '<div class="botoes"><button class="btn ok sm" id="btRevalidar">Revalidar sem alteração</button><button class="btn pri sm" id="btAbrirRev">Abrir revisão nova</button></div></div>';
+  }
 
   h += '<div class="cartao"><h3>Dados</h3><dl class="def">'+
     (d.origem || d.validade ? '<dt>Órgão emissor</dt><dd>'+esc(d.origem || '—')+'</dd><dt>Validade</dt><dd>'+(d.validade ? '<b class="'+(d.validade < S.hoje ? 'venc' : '')+'">'+dt(d.validade)+'</b>' : '—')+'</dd>' : '')+
     '<dt>Processo</dt><dd>'+esc(d.processo || '—')+'</dd>'+
     '<dt>Normas</dt><dd>'+esc((d.normas || '').split(',').filter(Boolean).map(function(n){ return 'ISO '+n; }).join(', ') || '—')+'</dd>'+
     '<dt>Revisão periódica</dt><dd>a cada '+esc(d.revisao_meses)+' meses'+(d.revisar_em ? ' · próxima até <b class="'+(d.revisar_em < S.hoje ? 'venc' : '')+'">'+dt(d.revisar_em)+'</b>' : '')+'</dd>'+
-    '<dt>Ciência de leitura</dt><dd>'+(+d.exige_ciencia ? 'Exigida' : 'Não exigida')+'</dd></dl></div>';
+    '<dt>Revisão a cargo de</dt><dd>'+esc(d.resp_revisao || '—')+'</dd>'+
+    '<dt>Ciência de leitura</dt><dd>'+(+d.exige_ciencia ? 'Exigida'+(d.ciencia_dias ? ' em até '+d.ciencia_dias+' dia(s) da publicação'+(d.ciencia_prazo ? ' · prazo <b class="'+(d.ciencia_prazo < S.hoje ? 'venc' : '')+'">'+dt(d.ciencia_prazo)+'</b>' : '') : '') : 'Não exigida')+'</dd></dl></div>';
+  var cps = r.copias || [];
+  if(cps.length || pd.copias){
+    h += '<div class="cartao"><h3>Cópias controladas <small>'+cps.reduce(function(t, c){ return t + (+c.quantidade || 0); }, 0)+' cópia(s)</small></h3>'+
+      (cps.length ? cps.map(function(c){
+        return '<div class="acao-it"><div class="l1"><b>'+esc(c.setor)+'</b> <span class="mudo">· '+c.quantidade+' cópia(s)'+(c.local ? ' · '+esc(c.local) : '')+'</span>'+
+          (c.desatualizada ? selo('vencida', 'trocar pela rev. '+d.versao_vigente) : selo('vigente', 'rev. '+(c.versao != null ? c.versao : '—')))+
+          '<span class="mudo peq" style="margin-left:auto">'+esc(c.responsavel || d.elaborador || 'elaborador')+'</span></div>'+
+          '<div class="botoes" style="margin-top:6px">'+(c.posso_trocar ? '<button class="btn ok sm" data-cp-trocar="'+c.id+'">Troquei e recolhi a antiga</button>' : '')+
+          (pd.copias ? '<button class="btn sm" data-cp-edit="'+c.id+'">Editar</button>' : '')+'</div></div>';
+      }).join('') : '<div class="mudo">Nenhuma cópia impressa registrada.</div>')+
+      (pd.copias ? '<div class="botoes" style="margin-top:8px"><button class="btn sm" id="btNovaCopia">+ Cópia controlada</button></div>' : '')+'</div>';
+  }
 
   if(membro || envolvido){
     h += '<div class="cartao"><h3>Revisões</h3>'+(r.versoes.length ? r.versoes.map(function(v){
@@ -3714,6 +3779,35 @@ function desenharDoc(r){
   /* Ciência só depois de ler: abre o documento; o botão libera no fim. */
   if($('btCiencia')) $('btCiencia').onclick = function(){ verDoc(d.id); };
   if($('btEditDoc')) $('btEditDoc').onclick = function(){ formDoc(d); };
+  var recarregarDoc = function(msg){ fecharModal(); avisar(msg); abrirDoc(d.id); if(S.aba === 'documentos') carregarDocs(); };
+  if($('btRevalidar')) $('btRevalidar').onclick = function(){
+    modal('Revalidar sem alteração', '<p class="mudo" style="margin-top:0">A rev. '+esc(d.versao_vigente)+' continua valendo e a próxima revisão passa para daqui a '+esc(d.revisao_meses)+' meses.</p>'+
+      '<label class="campo"><span>O que foi conferido</span><textarea id="rvObs" maxlength="1000" placeholder="Ex.: conferido com o processo atual e a legislação; nada mudou"></textarea></label>',
+      [{t:'Voltar', fn:fecharModal}, {t:'Revalidar', cls:'ok', fn:function(b){ executar(b, api('doc_revalidar', {id:d.id, obs:val('rvObs')}), function(){ recarregarDoc('Documento revalidado.'); }); }}]);
+  };
+  if($('btAbrirRev')) $('btAbrirRev').onclick = function(){
+    modal('Abrir revisão nova', '<label class="campo"><span>O que vai mudar</span><textarea id="arMot" maxlength="1000"></textarea></label>'+
+      '<div class="grade"><label class="campo"><span>Quem elabora</span><select id="arEl">'+opcoes((S.usuarios || []).map(function(u){ return [u.id, u.nome]; }), d.elaborador_id || S.eu.id)+'</select></label>'+
+      '<label class="campo"><span>Prazo da elaboração</span><input type="date" id="arPrazo" min="'+S.hoje+'" value="'+diasDepois(30)+'"></label></div>',
+      [{t:'Voltar', fn:fecharModal}, {t:'Abrir revisão', cls:'pri', fn:function(b){ executar(b, api('doc_revisao_abrir', {id:d.id, motivo:val('arMot'), elaborador_id:val('arEl'), prazo:val('arPrazo')}), function(){ recarregarDoc('Revisão aberta. A elaboração começou.'); }); }}]);
+  };
+  var formCopia = function(c){
+    c = c || {};
+    modal(c.id ? 'Cópia controlada' : 'Nova cópia controlada',
+      '<div class="grade"><label class="campo"><span>Setor</span><input type="text" id="cpSetor" maxlength="120" value="'+esc(c.setor)+'" placeholder="Manutenção, Tráfego…"></label>'+
+      '<label class="campo"><span>Quantidade</span><input type="number" id="cpQtd" min="1" max="999" value="'+esc(c.quantidade || 1)+'"></label></div>'+
+      '<label class="campo"><span>Onde fica (opcional)</span><input type="text" id="cpLocal" maxlength="200" value="'+esc(c.local)+'" placeholder="Mural da oficina, pasta da portaria…"></label>'+
+      '<label class="campo"><span>Quem troca a cópia a cada revisão</span><select id="cpResp">'+opcoes((S.usuarios || []).map(function(u){ return [u.id, u.nome]; }), c.responsavel_id || '', 'O elaborador do documento')+'</select></label>',
+      [{t:'Cancelar', fn:fecharModal}].concat(c.id ? [{t:'Retirar', cls:'perigo', fn:function(b){ executar(b, api('doc_copia_excluir', {id:c.id}), function(){ recarregarDoc('Cópia retirada.'); }); }}] : [],
+        [{t:'Salvar', cls:'pri', fn:function(b){ executar(b, api('doc_copia_salvar', {id:c.id || 0, documento_id:d.id, setor:val('cpSetor'), quantidade:val('cpQtd'), local:val('cpLocal'), responsavel_id:val('cpResp')}), function(){ recarregarDoc('Cópia salva.'); }); }}]));
+  };
+  if($('btNovaCopia')) $('btNovaCopia').onclick = function(){ formCopia(); };
+  Array.prototype.forEach.call($('gavCorpo').querySelectorAll('[data-cp-edit]'), function(b){
+    b.onclick = function(){ formCopia(cps.filter(function(c){ return +c.id === +b.getAttribute('data-cp-edit'); })[0]); };
+  });
+  Array.prototype.forEach.call($('gavCorpo').querySelectorAll('[data-cp-trocar]'), function(b){
+    b.onclick = function(){ executar(b, api('doc_copia_trocar', {id:+b.getAttribute('data-cp-trocar')}), function(){ recarregarDoc('Troca registrada.'); }); };
+  });
   if($('btVersao')) $('btVersao').onclick = function(){ formVersao(d); };
   if($('btElaborar')) $('btElaborar').onclick = function(){ formVersao(d); };
   Array.prototype.forEach.call($('gavCorpo').querySelectorAll('[data-cons]'), function(b){
@@ -3825,7 +3919,7 @@ function abrirVisorVersao(docId, vid){
 function fecharVisor(){
   /* o arquivo só é tirado depois que o visor terminou de sair */
   if(visAtual && visAtual.obs) visAtual.obs.disconnect();
-  $('visor').classList.remove('on'); document.body.style.overflow = '';
+  $('visor').classList.remove('on'); document.body.style.overflow = ''; document.body.classList.remove('vis-sem-impr');
   clearTimeout(fecharVisor.t); fecharVisor.t = setTimeout(function(){ if(!$('visor').classList.contains('on')) $('visArq').innerHTML = ''; }, 260);
   var voltar = visAtual && visAtual.foco; visAtual = null;
   if(voltar && voltar.focus) voltar.focus();
@@ -3896,6 +3990,11 @@ function abrirVisor(r, vid){
 }
 function mostrarArquivo(v, pd){
   var alvo = $('visArq'), nome = v.nome_original || '', ext = (nome.split('.').pop() || '').toLowerCase();
+  vzReset(); barraVisor(); VZ.pd = pd || {};
+  /* Sem permissão de imprimir ou baixar: a impressão da tela sai em branco
+     e o menu do botão direito some sobre o arquivo. */
+  document.body.classList.toggle('vis-sem-impr', !VZ.pd.imprimir);
+  alvo.oncontextmenu = VZ.pd.baixar ? null : function(e){ e.preventDefault(); };
   var semPrevia = function(msg){
     alvo.innerHTML = '<div class="vis-vazio">'+IC('file')+'<div><b>'+esc(nome)+'</b><div class="peq">'+esc(msg)+'</div></div>'+
       (pd.baixar ? '<a class="btn pri" href="'+urlVersao(v.id, '&baixar=1')+'">Baixar e abrir</a>' : '<div class="peq">Seu acesso a este documento não inclui baixar.</div>')+'</div>';
@@ -3905,10 +4004,13 @@ function mostrarArquivo(v, pd){
   if(/^(png|jpe?g|webp|gif)$/.test(ext)){
     alvo.innerHTML = '<div class="img"><img alt="'+esc(nome)+'" src="'+urlVersao(v.id)+'"></div>';
     var im = alvo.querySelector('img'); im.onload = im.onerror = function(){ leituraFim(alvo); };
+    VZ.modo = 'html'; barraVisor(); $('vzBusca').disabled = true;
     return;
   }
   /* Word antigo, PowerPoint…: o servidor entrega convertido em PDF. */
-  if(v.pdf){
+  var planilha = /^(xlsx?|xlsm|ods)$/.test(ext) && v.previa;
+  var pdfDeVolta = planilha ? '<span class="sep"></span><button class="btn sm" id="vzPag">Ver como página</button>' : '';
+  if(v.pdf && !mostrarArquivo.comoPlan){
     alvo.innerHTML = '<div class="vis-vazio">Preparando '+esc(nome)+' para mostrar na tela…</div>';
     var cv = visAtual && visAtual.versao;
     fetch(urlVersao(v.id, '&pdf=1'), {credentials:'same-origin'}).then(function(res){
@@ -3918,10 +4020,11 @@ function mostrarArquivo(v, pd){
       if(!visAtual || visAtual.versao !== cv) return;
       if(SINO.pdfUrl) URL.revokeObjectURL(SINO.pdfUrl);
       SINO.pdfUrl = URL.createObjectURL(new Blob([b], {type:'application/pdf'}));
-      mostrarPdf(alvo, SINO.pdfUrl, nome);
+      mostrarPdf(alvo, SINO.pdfUrl, nome, planilha ? function(){ mostrarArquivo.comoPlan = true; mostrarArquivo(v, pd); } : null);
     }).catch(function(e){ if(visAtual && visAtual.versao === cv) semPrevia(e.message); });
     return;
   }
+  mostrarArquivo.comoPlan = false;
   if(!v.previa){ semPrevia(ext === 'doc' ? 'Word antigo (.doc) não abre aqui. Salve como .docx ou PDF na próxima revisão.' : 'Este tipo de arquivo não abre na tela.'); return; }
   alvo.innerHTML = '<div class="vis-vazio">Abrindo '+esc(nome)+'…</div>';
   var corrente = visAtual && visAtual.versao;
@@ -3936,9 +4039,10 @@ function mostrarArquivo(v, pd){
       if(!visAtual || visAtual.versao !== corrente) return;
       alvo.innerHTML = '<article class="vis-folha" id="visFolha"></article>';
       $('visFolha').innerHTML = limparHtml(out.value || '<p>(documento vazio)</p>');
+      VZ.modo = 'html'; barraVisor();
       leituraFim(alvo);
     });
-    if(ext === 'txt'){ alvo.innerHTML = '<article class="vis-folha"><pre></pre></article>'; alvo.querySelector('pre').textContent = new TextDecoder('utf-8').decode(buf); leituraFim(alvo); return; }
+    if(ext === 'txt'){ alvo.innerHTML = '<article class="vis-folha"><pre></pre></article>'; alvo.querySelector('pre').textContent = new TextDecoder('utf-8').decode(buf); VZ.modo = 'html'; barraVisor(); leituraFim(alvo); return; }
     return impCarregarLeitor().then(function(){
       if(!visAtual || visAtual.versao !== corrente) return;
       var wb = XLSX.read(buf, {type:'array'}), abas = wb.SheetNames;
@@ -3947,6 +4051,9 @@ function mostrarArquivo(v, pd){
         alvo.innerHTML = '<div class="vis-plan">'+(abas.length > 1 ? '<div class="abas">'+abas.map(function(a){ return '<button class="chip'+(a === nomeAba ? ' on' : '')+'" data-aba="'+esc(a)+'">'+esc(a)+'</button>'; }).join('')+'</div>' : '')+
           '<div class="tab-wrap"><table><tbody>'+linhas.map(function(l){ return '<tr>'+l.map(function(c){ return '<td>'+esc(c)+'</td>'; }).join('')+'</tr>'; }).join('')+'</tbody></table></div></div>';
         Array.prototype.forEach.call(alvo.querySelectorAll('[data-aba]'), function(b){ b.onclick = function(){ desenha(b.getAttribute('data-aba')); }; });
+        VZ.modo = 'html'; VZ.z = 1; VZ.hits = []; VZ.i = -1; barraVisor(v.pdf && pdfDeVolta ? pdfDeVolta : '');
+        if($('vzPag')) $('vzPag').onclick = function(){ mostrarArquivo(v, pd); };
+        if(VZ.q) vzBuscar(VZ.q);
         leituraFim(alvo);
       };
       desenha(abas[0]);
@@ -3957,7 +4064,7 @@ function mostrarArquivo(v, pd){
    saber quando a pessoa chegou à última página. Se o leitor não carregar,
    volta ao visualizador do navegador e a leitura é confirmada à mão. */
 var PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
-function mostrarPdf(alvo, url, nome){
+function mostrarPdf(alvo, url, nome, comoPlanilha){
   var cv = visAtual && visAtual.versao;
   var vale = function(){ return visAtual && visAtual.versao === cv; };
   alvo.innerHTML = '<div class="vis-vazio">Abrindo '+esc(nome)+'…</div>';
@@ -3966,26 +4073,177 @@ function mostrarPdf(alvo, url, nome){
     return pdfjsLib.getDocument({url:url}).promise;
   }).then(function(pdf){
     if(!vale()) return;
-    alvo.innerHTML = '<div class="vis-pdf"></div>';
-    var cx = alvo.firstChild, larg = Math.max(280, Math.min(alvo.clientWidth - 32, 1000)), dpr = Math.min(window.devicePixelRatio || 1, 2), i = 0;
-    var proxima = function(){
-      if(!vale()) return;
-      if(++i > pdf.numPages){ leituraFim(alvo); return; }
-      return pdf.getPage(i).then(function(pg){
-        var base = pg.getViewport({scale:1}), k = larg / base.width, vp = pg.getViewport({scale:k * dpr});
-        var c = document.createElement('canvas'); c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
-        c.style.width = Math.round(base.width * k)+'px'; c.setAttribute('aria-label', 'Página '+i+' de '+pdf.numPages);
-        cx.appendChild(c);
-        return pg.render({canvasContext:c.getContext('2d'), viewport:vp}).promise;
-      }).then(proxima);
-    };
-    return proxima();
+    VZ.pdf = pdf; VZ.textos = {}; VZ.modo = 'pdf';
+    barraVisor(comoPlanilha ? '<span class="sep"></span><button class="btn sm" id="vzPlan" title="Mostra as células da planilha, se a página sair em branco ou cortada">Ver como planilha</button>' : '');
+    if(comoPlanilha) $('vzPlan').onclick = comoPlanilha;
+    return pdfDesenhar(alvo, true);
   }).catch(function(){
     if(!vale()) return;
+    VZ.modo = ''; barraVisor();
+    /* O leitor do navegador traz botões de baixar e imprimir: só para quem pode. */
+    if(!(VZ.pd || {}).baixar){
+      alvo.innerHTML = '<div class="vis-vazio">'+IC('file')+'<div><b>'+esc(nome)+'</b><div class="peq">Não consegui mostrar este arquivo na tela. Tente de novo em instantes.</div></div></div>';
+      return;
+    }
     alvo.innerHTML = '<iframe title="'+esc(nome)+'" src="'+url+'#view=FitH"></iframe>';
     leituraManual('Leia o documento inteiro e confirme aqui.');
   });
 }
+/* ── Zoom e busca no arquivo aberto ──
+   PDF: as páginas são desenhadas de novo no tamanho pedido; a busca lê o
+   texto de cada página e marca os trechos por cima do desenho.
+   Word, texto e planilha: zoom por CSS e busca marcando o texto. */
+var VZ = {z:1, modo:'', pdf:null, textos:{}, hits:[], i:-1, q:'', geracao:0};
+function vzReset(){ VZ.z = 1; VZ.modo = ''; VZ.pdf = null; VZ.textos = {}; VZ.hits = []; VZ.i = -1; VZ.q = ''; VZ.geracao++; }
+function pdfDesenhar(alvo, primeira){
+  var pdf = VZ.pdf, ger = ++VZ.geracao, cv = visAtual && visAtual.versao;
+  var vale = function(){ return VZ.geracao === ger && visAtual && visAtual.versao === cv; };
+  var topo = alvo.scrollTop / Math.max(1, alvo.scrollHeight);
+  var base0 = Math.max(280, Math.min(alvo.clientWidth - 32, 1000)), larg = base0 * VZ.z;
+  var dpr = Math.min(window.devicePixelRatio || 1, 2), i = 0;
+  var cx = document.createElement('div'); cx.className = 'vis-pdf'+(VZ.z > 1 ? ' solto' : '');
+  var pags = [];
+  var proxima = function(){
+    if(!vale()) return;
+    if(++i > pdf.numPages){
+      alvo.innerHTML = ''; alvo.appendChild(cx); VZ.pags = pags;
+      if(!primeira) alvo.scrollTop = topo * alvo.scrollHeight;
+      if(VZ.q) vzBuscar(VZ.q, true);
+      if(primeira) leituraFim(alvo);
+      return;
+    }
+    return pdf.getPage(i).then(function(pg){
+      var base = pg.getViewport({scale:1}), k = larg / base.width;
+      /* Canvas tem limite de tamanho: página enorme é desenhada com menos pontos. */
+      var esc2 = Math.min(k * dpr, Math.sqrt(16e6 / (base.width * base.height)));
+      var vp = pg.getViewport({scale:esc2}), vcss = pg.getViewport({scale:k});
+      var box = document.createElement('div'); box.className = 'pg';
+      box.style.width = Math.round(vcss.width)+'px'; box.style.height = Math.round(vcss.height)+'px';
+      var c = document.createElement('canvas'); c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+      c.style.width = '100%'; c.style.height = '100%'; c.setAttribute('aria-label', 'Página '+i+' de '+pdf.numPages);
+      box.appendChild(c); cx.appendChild(box); pags.push({pg:pg, vp:vcss, box:box});
+      if(primeira && i === 1){ alvo.innerHTML = ''; alvo.appendChild(cx); }
+      return pg.render({canvasContext:c.getContext('2d'), viewport:vp}).promise;
+    }).then(proxima);
+  };
+  return proxima();
+}
+function vzZoom(z){
+  z = Math.max(.5, Math.min(4, Math.round(z * 100) / 100));
+  if(z === VZ.z || !VZ.modo) return;
+  VZ.z = z;
+  var alvo = $('visArq');
+  if(VZ.modo === 'pdf') pdfDesenhar(alvo, false);
+  else { var el = alvo.firstElementChild; if(el) el.style.zoom = z; }
+  var zv = $('vzValor'); if(zv) zv.textContent = Math.round(z * 100)+'%';
+}
+function vzNorm(t){ return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+function vzBuscar(q, manter){
+  var alvo = $('visArq'), atual = manter ? VZ.i : -1;
+  VZ.q = q; VZ.hits = []; VZ.i = -1;
+  Array.prototype.forEach.call(alvo.querySelectorAll('.mk'), function(m){ m.remove(); });
+  Array.prototype.forEach.call(alvo.querySelectorAll('mark.vbusca'), function(m){ var p = m.parentNode; p.replaceChild(document.createTextNode(m.textContent), m); p.normalize(); });
+  var nq = vzNorm(q.trim());
+  if(!nq){ vzContador(); return Promise.resolve(); }
+  if(VZ.modo === 'pdf'){
+    var pags = VZ.pags || [], ger = VZ.geracao;
+    return Promise.all(pags.map(function(p, n){
+      if(VZ.textos[n]) return VZ.textos[n];
+      return (VZ.textos[n] = p.pg.getTextContent());
+    })).then(function(tcs){
+      if(ger !== VZ.geracao || VZ.q !== q) return;
+      tcs.forEach(function(tc, n){
+        var p = pags[n];
+        tc.items.forEach(function(it){
+          var t = vzNorm(it.str), len = t.length, ix = t.indexOf(nq);
+          if(!len) return;
+          var tx = pdfjsLib.Util.transform(p.vp.transform, it.transform), h = Math.hypot(tx[2], tx[3]) || 10, w = it.width * p.vp.scale;
+          while(ix >= 0){
+            var m = document.createElement('div'); m.className = 'mk';
+            m.style.left = (tx[4] + w * ix / len - 1)+'px'; m.style.top = (tx[5] - h - 1)+'px';
+            m.style.width = (w * nq.length / len + 2)+'px'; m.style.height = (h * 1.25 + 2)+'px';
+            p.box.appendChild(m); VZ.hits.push(m);
+            ix = t.indexOf(nq, ix + nq.length);
+          }
+        });
+      });
+      vzIr(atual >= 0 ? atual : 0);
+    });
+  }
+  var w = document.createTreeWalker(alvo, NodeFilter.SHOW_TEXT, null), nos = [], no;
+  while((no = w.nextNode())) if(no.nodeValue.trim()) nos.push(no);
+  nos.forEach(function(tn){
+    var t = vzNorm(tn.nodeValue), ix = t.indexOf(nq);
+    if(ix < 0) return;
+    var frag = document.createDocumentFragment(), txt = tn.nodeValue, ult = 0;
+    while(ix >= 0){
+      frag.appendChild(document.createTextNode(txt.slice(ult, ix)));
+      var mk = document.createElement('mark'); mk.className = 'vbusca'; mk.textContent = txt.slice(ix, ix + nq.length);
+      frag.appendChild(mk); VZ.hits.push(mk); ult = ix + nq.length; ix = t.indexOf(nq, ult);
+    }
+    frag.appendChild(document.createTextNode(txt.slice(ult)));
+    tn.parentNode.replaceChild(frag, tn);
+  });
+  vzIr(atual >= 0 ? atual : 0);
+  return Promise.resolve();
+}
+function vzIr(i){
+  if(!VZ.hits.length){ VZ.i = -1; vzContador(); return; }
+  if(VZ.i >= 0 && VZ.hits[VZ.i]) VZ.hits[VZ.i].classList.remove('atual');
+  VZ.i = (i + VZ.hits.length) % VZ.hits.length;
+  var m = VZ.hits[VZ.i]; m.classList.add('atual');
+  m.scrollIntoView({block:'center', inline:'center', behavior:'smooth'});
+  vzContador();
+}
+function vzContador(){
+  var nb = $('vzNum'); if(!nb) return;
+  nb.textContent = !VZ.q.trim() ? '' : VZ.hits.length ? (VZ.i + 1)+' de '+VZ.hits.length : 'nada achado';
+}
+function barraVisor(extra){
+  var b = $('visBarra');
+  if(!VZ.modo){ b.hidden = true; b.innerHTML = ''; return; }
+  b.hidden = false;
+  b.innerHTML = '<button class="btn sm" id="vzMenos" title="Diminuir (Ctrl + rolagem)" aria-label="Diminuir">−</button>'+
+    '<span class="zv" id="vzValor">'+Math.round(VZ.z * 100)+'%</span>'+
+    '<button class="btn sm" id="vzMais" title="Aumentar (Ctrl + rolagem)" aria-label="Aumentar">+</button>'+
+    '<button class="btn sm" id="vzAjustar" title="Voltar à largura da tela">Ajustar</button><span class="sep"></span>'+
+    '<input type="search" id="vzBusca" placeholder="Localizar no arquivo (Ctrl+F)" aria-label="Localizar no arquivo" value="'+esc(VZ.q)+'">'+
+    '<button class="btn sm" id="vzAnt" title="Anterior (Shift+Enter)" aria-label="Anterior">↑</button><button class="btn sm" id="vzProx" title="Próximo (Enter)" aria-label="Próximo">↓</button>'+
+    '<span class="nb" id="vzNum"></span>'+(extra || '');
+  $('vzMenos').onclick = function(){ vzZoom(VZ.z - (VZ.z > 1 ? .25 : .1)); };
+  $('vzMais').onclick = function(){ vzZoom(VZ.z + (VZ.z >= 1 ? .25 : .1)); };
+  $('vzAjustar').onclick = function(){ vzZoom(1); };
+  var bq = $('vzBusca'), t;
+  bq.oninput = function(){ clearTimeout(t); t = setTimeout(function(){ vzBuscar(bq.value); }, 250); };
+  bq.onkeydown = function(e){
+    if(e.key !== 'Enter') return;
+    e.preventDefault();
+    if(bq.value !== VZ.q){ vzBuscar(bq.value); return; }
+    vzIr(VZ.i + (e.shiftKey ? -1 : 1));
+  };
+  $('vzAnt').onclick = function(){ vzIr(VZ.i - 1); };
+  $('vzProx').onclick = function(){ vzIr(VZ.i + 1); };
+  vzContador();
+}
+document.addEventListener('wheel', function(e){
+  if(!(e.ctrlKey || e.metaKey) || !VZ.modo || !$('visor').classList.contains('on') || !$('visArq').contains(e.target)) return;
+  e.preventDefault();
+  clearTimeout(vzZoom.t);
+  var alvoZ = (VZ.modo === 'pdf' && vzZoom.t && VZ.zPend ? VZ.zPend : VZ.z) * (e.deltaY < 0 ? 1.1 : 1 / 1.1);
+  if(VZ.modo === 'pdf'){ VZ.zPend = alvoZ; vzZoom.t = setTimeout(function(){ vzZoom(VZ.zPend); }, 120); var zv = $('vzValor'); if(zv) zv.textContent = Math.round(Math.max(.5, Math.min(4, alvoZ)) * 100)+'%'; VZ.zMostra = alvoZ; }
+  else vzZoom(alvoZ);
+}, {passive:false});
+document.addEventListener('keydown', function(e){
+  if(!$('visor').classList.contains('on')) return;
+  if((e.ctrlKey || e.metaKey) && (e.key === 'p' || e.key === 'P' || e.key === 's' || e.key === 'S') && !(e.key.toLowerCase() === 'p' ? (VZ.pd || {}).imprimir : (VZ.pd || {}).baixar)){
+    e.preventDefault(); avisar(e.key.toLowerCase() === 'p' ? 'Seu acesso não permite imprimir este documento.' : 'Seu acesso não permite baixar este documento.', true); return;
+  }
+  if(!VZ.modo) return;
+  if((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F')){ e.preventDefault(); var q = $('vzBusca'); if(q){ q.focus(); q.select(); } }
+  else if((e.ctrlKey || e.metaKey) && (e.key === '=' || e.key === '+')){ e.preventDefault(); vzZoom(VZ.z + .25); }
+  else if((e.ctrlKey || e.metaKey) && e.key === '-'){ e.preventDefault(); vzZoom(VZ.z - .25); }
+  else if((e.ctrlKey || e.metaKey) && e.key === '0'){ e.preventDefault(); vzZoom(1); }
+});
 /* Trava os botões de concordar/aprovar/dar ciência até o fim da leitura. */
 function leituraIni(){
   if(visAtual && visAtual.obs) visAtual.obs.disconnect();
@@ -5277,7 +5535,9 @@ function formConfigModulos(){
       '<label class="campo"><span>Dias a mais entre as etapas</span><input type="number" id="cfgDias" min="0" max="365" value="'+esc(c.nc_dias_etapas)+'"></label>'+
       '<label class="campo"><span>Exigir ações nas disposições iniciais</span><select id="cfgAcIni">'+opcoes([['0','Não'],['1','Sim']], c.nc_obrigar_acoes_iniciais)+'</select></label></div>'+
     '<div class="grade">'+[0,1,2,3,4,5].map(function(i){ return '<label class="campo"><span>Ishikawa, causa '+(i+1)+'</span><input type="text" class="cfgIk" maxlength="40" value="'+esc(ik[i] || '')+'"></label>'; }).join('')+'</div>'+
-    '<h4 class="cf-sub">Documentos</h4><div class="grade">'+
+    '<div class="grade"><div class="campo"><span>Quem verifica a eficácia · só estas pessoas encerram a NC (vazio: os gestores)</span>'+caixaPessoasCfg('cfgVerif', verificadoresLista())+'</div></div>'+
+    '<h4 class="cf-sub">Documentos</h4>'+
+    '<div class="grade"><div class="campo"><span>Quem dá a aprovação final · só estas pessoas aprovam e publicam (vazio: o aprovador do documento ou os gestores)</span>'+caixaPessoasCfg('cfgAprov', aprovadoresLista())+'</div></div><div class="grade">'+
       '<label class="campo"><span>Revisões em</span><select id="cfgRev">'+opcoes([['numero','Número (1, 2, 3)'],['letra','Letra (A, B, C)']], c.doc_revisao)+'</select></label>'+
       '<label class="campo"><span>Restrição de acesso obrigatória</span><select id="cfgRestr">'+opcoes([['0','Não'],['1','Sim']], c.doc_restricao_obrigatoria)+'</select></label></div>'+
     '<p class="mudo peq" style="margin:4px 0 8px">Prefixo do código automático por tipo. O documento novo sem código recebe o próximo número (ex.: POP-0007). Vazio: o código é digitado.</p>'+
@@ -5291,8 +5551,20 @@ function formConfigModulos(){
     var pre = {}; Array.prototype.forEach.call(document.querySelectorAll('.cfgPre'), function(x){ pre[x.getAttribute('data-t')] = x.value.trim().toUpperCase(); });
     executar(this, api('config_salvar', {cfg:{nc_validar_plano:val('cfgVal'), nc_validador:val('cfgValid'), nc_dias_etapas:val('cfgDias'),
       nc_obrigar_acoes_iniciais:val('cfgAcIni'), ishikawa:ik2, doc_revisao:val('cfgRev'), doc_restricao_obrigatoria:val('cfgRestr'),
-      ind_dias_pendencia:val('cfgIndDias'), ind_bsc:val('cfgBsc'), doc_prefixos:pre}}), function(r){ S.cfg = r.cfg; aplicarCfg(); avisar('Configuração salva.'); });
+      ind_dias_pendencia:val('cfgIndDias'), ind_bsc:val('cfgBsc'), doc_prefixos:pre,
+      nc_verificadores:marcados('cfgVerif').join(','), doc_aprovadores:marcados('cfgAprov').join(',')}}), function(r){ S.cfg = r.cfg; aplicarCfg(); avisar('Configuração salva.'); });
   };
+}
+/* Caixa de pessoas fora de modal (Configurações), com a busca ligada. */
+function caixaPessoasCfg(cls, sel){
+  setTimeout(function(){
+    var inp = document.querySelector('.cxBusca[data-alvo="'+cls+'"]'); if(!inp) return;
+    inp.oninput = function(){
+      var q = inp.value.trim().toLowerCase();
+      Array.prototype.forEach.call($('cx_'+cls).querySelectorAll('[data-n]'), function(el){ el.style.display = !q || el.getAttribute('data-n').indexOf(q) >= 0 ? '' : 'none'; });
+    };
+  }, 0);
+  return caixaPessoas(cls, sel);
 }
 /* Nomes do Ishikawa vêm da configuração; as chaves (metodo, maquina…) não mudam. */
 function aplicarCfg(){

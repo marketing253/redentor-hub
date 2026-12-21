@@ -172,6 +172,25 @@ function sgi_mods_def(){
         'campos'=>array('presentes'=>array('Presentes', 'texto')),
         'texto'=>'Ata / decisões')),
 
+    /* Pasta de registros: os registros do dia a dia (AOC, AFC, ordem de
+       serviço…) entram por data, com o arquivo, e ficam guardados pelo
+       prazo da pasta. */
+    'pasta' => array('titulo'=>'Registros', 'singular'=>'pasta', 'prefixo'=>'PST',
+      'sub'=>'Pastas de registros do dia a dia, com arquivo e prazo de guarda',
+      'status'=>array('ativa'=>'Em uso', 'encerrada'=>'Encerrada'),
+      'fluxo'=>array('ativa'=>array('encerrada'), 'encerrada'=>array('ativa')),
+      'data_ref'=>'Conferir a pasta em', 'resp'=>'Responsável pela pasta',
+      'campos'=>array(
+        'formulario'=>array('Formulário de origem (código)', 'texto'),
+        'guarda'=>array('Guardar cada registro por (anos)', 'numero'),
+        'local'=>array('Onde fica o original', 'texto'),
+        'descarte'=>array('Depois do prazo', 'escolha', array('Fragmentar', 'Reciclar', 'Mandar ao arquivo morto', 'Apagar o arquivo digital')),
+        'obs'=>array('Observações', 'longo')),
+      'lista'=>array('formulario', 'guarda'),
+      'item'=>array('tipo'=>'registro', 'titulo'=>'Registros', 'botao'=>'Incluir registro', 'data'=>'Data do registro', 'anexo'=>'Arquivo do registro (opcional)',
+        'campos'=>array('ident'=>array('Nº / identificação', 'texto')),
+        'texto'=>'Descrição')),
+
     'forn' => array('titulo'=>'Fornecedores', 'singular'=>'fornecedor', 'prefixo'=>'FOR',
       'sub'=>'Qualificação, avaliação periódica e bloqueio de fornecedores',
       'status'=>array('avaliacao'=>'Em qualificação', 'homologado'=>'Homologado', 'restricao'=>'Homologado com restrição', 'bloqueado'=>'Bloqueado', 'inativo'=>'Inativo'),
@@ -210,6 +229,8 @@ function sgi_mods_perms(){
       'abrir_oc'=>'Abrir ocorrência a partir da oportunidade', 'status'=>'Mudar a situação', 'excluir'=>'Excluir oportunidade', 'pendencia_outros'=>'Ver pendências dos outros')),
     'agd'=>array('titulo'=>'Agenda', 'itens'=>array('cadastrar'=>'Cadastrar e editar compromissos', 'itens'=>'Registrar ata',
       'status'=>'Mudar a situação', 'excluir'=>'Excluir compromisso', 'pendencia_outros'=>'Ver pendências dos outros')),
+    'pasta'=>array('titulo'=>'Registros', 'itens'=>array('cadastrar'=>'Criar e editar pastas', 'itens'=>'Incluir registro',
+      'status'=>'Encerrar ou reabrir pasta', 'excluir'=>'Excluir pasta', 'pendencia_outros'=>'Ver pendências dos outros')),
     'forn'=>array('titulo'=>'Fornecedores', 'itens'=>array('cadastrar'=>'Cadastrar e editar fornecedores', 'itens'=>'Avaliar fornecedor',
       'abrir_oc'=>'Abrir NC de fornecedor', 'status'=>'Homologar ou bloquear', 'excluir'=>'Excluir fornecedor', 'pendencia_outros'=>'Ver pendências dos outros')),
   );
@@ -620,7 +641,7 @@ function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
   case 'reg_item_salvar': {
     $r = sgi_reg_carregar($db, $me, $b['reg_id'] ?? 0, null, true); $def = sgi_reg_def($r['modulo']); $it = $def['item'];
     sgi_reg_perm($me, $r['modulo'], 'itens');
-    if(in_array($r['status'], array('cancelada','inativo','encerrado'), true)) sgi_erro('Reabra o registro antes.');
+    if(in_array($r['status'], array('cancelada','inativo','encerrado','encerrada'), true)) sgi_erro('Reabra o registro antes.');
     if($r['modulo'] === 'aud' && $r['status'] === 'planejada') sgi_erro('Inicie a auditoria (Em execução) antes de registrar constatações.');
     $dados = sgi_reg_limpar($db, $it['campos'], (array)($b['dados'] ?? array()));
     $texto = sgi_txt($b, 'texto', 4000, $r['modulo'] === 'aud', $it['texto']);
@@ -659,6 +680,8 @@ function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
       } elseif($r['modulo'] === 'agd'){
         if($r['status'] === 'agendada' || $r['status'] === 'adiada') $upd['status'] = 'realizada';
         $txt = 'Ata registrada (reunião de '.date('d/m/Y', strtotime($data)).').';
+      } elseif($r['modulo'] === 'pasta'){
+        $txt = 'Registro incluído: '.(($dados['ident'] ?? '') !== '' ? $dados['ident'].' · ' : '').date('d/m/Y', strtotime($data)).'.';
       } else {
         $txt = 'Constatação: '.$def['item']['campos']['classe'][2][$dados['classe']].'.';
       }
@@ -809,7 +832,7 @@ function sgi_reg_pendencias(SgiDb $db, $me){
     if(!sgi_pode_modulo($me, $r['modulo'])) continue;
     $r['situacao'] = sgi_reg_situacao($r, $def[$r['modulo']]);
     if(!$r['situacao'] || $r['situacao'] === 'em_dia') continue;
-    $acao = array('aud'=>'Realizar auditoria', 'cal'=>'Calibrar', 'risco'=>'Reavaliar risco', 'oport'=>'Revisar oportunidade', 'forn'=>'Avaliar fornecedor', 'agd'=>'Reunião')[$r['modulo']];
+    $acao = array('aud'=>'Realizar auditoria', 'cal'=>'Calibrar', 'risco'=>'Reavaliar risco', 'oport'=>'Revisar oportunidade', 'forn'=>'Avaliar fornecedor', 'pasta'=>'Conferir a pasta', 'agd'=>'Reunião')[$r['modulo']];
     $out[] = array('id'=>(int)$r['id'], 'modulo'=>$r['modulo'], 'numero'=>$r['numero'], 'titulo'=>$r['titulo'], 'acao'=>$acao, 'prazo'=>$r['data_ref']);
   }
   /* Agenda: o aviso aparece uma vez, ao ser marcada, até a pessoa dar "Ciente".
