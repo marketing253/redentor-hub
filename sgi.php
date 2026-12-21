@@ -36,7 +36,7 @@ date_default_timezone_set('America/Sao_Paulo');
    (testes/sgi_teste.php).
    ============================================================ */
 
-define('SGI_SCHEMA', 44);
+define('SGI_SCHEMA', 45);
 /* Senha de primeiro acesso (e de quando o gestor reseta). Quem entra com
    ela é obrigado a criar a própria senha antes de continuar. */
 define('SGI_SENHA_INICIAL', '12345678');
@@ -765,6 +765,37 @@ function sgi_estrutura(SgiDb $db){
       }
     } catch(Throwable $e){ error_log('[sgi] imagens leves: '.$e->getMessage()); }
   }
+  /* Esquema 45 (auditoria de 21/12/2026): travas contra linha repetida e
+     índices das consultas que rodam a cada minuto. Antes de cada trava, as
+     repetições que já existirem são juntadas. */
+  if((int)$db->valor("SELECT valor FROM sgi_config WHERE chave='schema'") < 45){
+    foreach(array('sgi_agd_pessoas'=>false, 'sgi_agd_ciente'=>true) as $tb => $comEm){
+      try {
+        $rep = (int)$db->valor("SELECT COUNT(*) FROM (SELECT reg_id, usuario_id FROM $tb GROUP BY reg_id, usuario_id HAVING COUNT(*) > 1) x");
+        if($rep){
+          $linhas = $db->q("SELECT reg_id, usuario_id".($comEm ? ", MIN(em) em" : "")." FROM $tb GROUP BY reg_id, usuario_id");
+          $db->inicio();
+          try {
+            $db->q("DELETE FROM $tb");
+            foreach($linhas as $l) $db->inserir($tb, $l);
+            $db->fim();
+          } catch(Throwable $e){ $db->desfaz(); throw $e; }
+        }
+      } catch(Throwable $e){ error_log('[sgi] juntar repetidos '.$tb.': '.$e->getMessage()); }
+    }
+    try { $db->q("DELETE FROM sgi_avisos_env WHERE id NOT IN (SELECT m FROM (SELECT MIN(id) m FROM sgi_avisos_env GROUP BY usuario_id, chave, tipo) x)"); }
+    catch(Throwable $e){ error_log('[sgi] juntar avisos repetidos: '.$e->getMessage()); }
+    foreach(array(
+      "CREATE UNIQUE INDEX uk_agd_pessoa ON sgi_agd_pessoas (reg_id, usuario_id)",
+      "CREATE UNIQUE INDEX uk_agd_ciente ON sgi_agd_ciente (reg_id, usuario_id)",
+      "CREATE UNIQUE INDEX uk_aviso ON sgi_avisos_env (usuario_id, chave, tipo)",
+      "CREATE INDEX idx_reg_data ON sgi_reg (modulo, data_ref)",
+      "CREATE INDEX idx_reg_resp ON sgi_reg (responsavel_id)",
+      "CREATE INDEX idx_oc_origem ON sgi_ocorrencias (origem_id)",
+      "CREATE INDEX idx_oc_resp ON sgi_ocorrencias (responsavel_id)") as $sql){
+      try { $db->q($sql); } catch(Throwable $e){ if(stripos($e->getMessage(), 'exist') === false && stripos($e->getMessage(), 'Duplicate key name') === false) error_log('[sgi] índice: '.$e->getMessage()); }
+    }
+  }
   if($db->valor("SELECT valor FROM sgi_config WHERE chave='schema'") === null)
     $db->q("INSERT INTO sgi_config (chave, valor) VALUES ('schema', ?)", array((string)SGI_SCHEMA));
   else
@@ -977,7 +1008,7 @@ function sgi_login(SgiDb $db, $b, $ip){
   sgi_login_travado($db, $ip);
   $u = sgi_achar_login($db, $b['login'] ?? '');
   if($u && $u['senha_hash'] === '' && !empty($u['senha_token']))
-    sgi_login_falhou($db, $ip, 'Seu acesso ainda não foi ativado. Abra o e-mail de boas-vindas do SGI e clique em "Criar minha senha" (ou use "Esqueci minha senha").');
+    sgi_login_falhou($db, $ip, 'Usuário, e-mail ou senha incorretos. Primeiro acesso? Use o link do e-mail de boas-vindas do SGI ou "Esqueci minha senha".');
   if(!$u || $u['senha_hash'] === '' || !password_verify((string)($b['senha'] ?? ''), $u['senha_hash']))
     sgi_login_falhou($db, $ip, 'Usuário, e-mail ou senha incorretos.');
   sgi_login_ok($db, $ip);
@@ -1105,6 +1136,9 @@ function sgi_trilha_segura($t){
 function sgi_url_base(){
   if(defined('SGI_CLIENTE_URL')) return SGI_CLIENTE_URL;
   if(getenv('SGI_URL')) return rtrim(getenv('SGI_URL'), '/');
+  /* No servidor, sem SGI_URL, vale o endereço oficial: o link do e-mail
+     (senha, boas-vindas) nunca sai com um endereço vindo do pedido. */
+  if(!defined('SGI_TESTE') && PHP_SAPI !== 'cli-server') return 'https://sgi.redentorhub.com.br';
   $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
   $host = preg_replace('/[^A-Za-z0-9.:-]/', '', (string)($_SERVER['HTTP_HOST'] ?? 'localhost'));
   return ($https ? 'https' : 'http').'://'.$host.rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/sgi.php'))), '/');
@@ -1601,10 +1635,10 @@ function sgi_oc_pendencias_minhas(SgiDb $db, $me){
     WHERE responsavel_id=? AND status NOT IN ('encerrada','cancelada','verificacao') AND empresa_id IN $in ORDER BY (prazo IS NULL), prazo LIMIT 50",
     array_merge(array($me['id']), $pin));
   $verif = array();
-  foreach($db->q("SELECT id, numero, titulo, eficacia_prazo prazo, eficacia_resp_id, aberta_por FROM sgi_ocorrencias
+  foreach($db->q("SELECT id, numero, titulo, eficacia_prazo prazo, eficacia_resp_id, aberta_por, ciclo FROM sgi_ocorrencias
     WHERE status='verificacao' AND empresa_id IN $in ORDER BY (eficacia_prazo IS NULL), eficacia_prazo, atualizado_em", $pin) as $o){
     $mm = $me; unset($mm['admin_hub']);
-    if(sgi_oc_verificador_ok($db, $mm, $o)){ unset($o['eficacia_resp_id'], $o['aberta_por']); $verif[] = $o; }
+    if(sgi_oc_verificador_ok($db, $mm, $o)){ unset($o['eficacia_resp_id'], $o['aberta_por']); $o['ciclo'] = (int)$o['ciclo'] ?: 1; $verif[] = $o; }
   }
   return array($acoes, $ocs, $verif);
 }
@@ -2209,6 +2243,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     if(!password_verify((string)($b['atual'] ?? ''), (string)$u['senha_hash'])) sgi_erro('A senha atual não confere.');
     $s = (string)($b['nova'] ?? '');
     sgi_senha_valida($s, (string)($b['nova2'] ?? ''));
+    if($s === SGI_SENHA_INICIAL) sgi_erro('Escolha uma senha diferente da senha de primeiro acesso.');
     $db->q("UPDATE sgi_usuarios SET senha_hash=?, senha_em=? WHERE id=?", array(password_hash($s, PASSWORD_DEFAULT), sgi_agora(), (int)$me['id']));
     sgi_app_revogar($db, (int)$me['id']);
     return array();
@@ -2646,7 +2681,10 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     $de = $o['status'];
     $pode = sgi_transicoes($o['tipo'])[$de] ?? array();
     if(!in_array($para, $pode, true)) sgi_erro('Não é possível passar de "'.$L['status'][$de].'" para essa fase.');
-    sgi_exige_perm($me, 'nc.analise', 'membro');
+    /* Quem foi escolhido para verificar a eficácia (por padrão quem abriu a
+       RNC, que pode ter acesso só de leitura) conclui a verificação. */
+    if(!($de === 'verificacao' && $para === 'encerrada' && sgi_oc_verificador_ok($db, $me, $o)))
+      sgi_exige_perm($me, 'nc.analise', 'membro');
 
     $obs = sgi_txt($b, 'obs', 4000);
     /* Só conta o plano da tentativa atual: o das anteriores já foi verificado. */
@@ -2659,6 +2697,8 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     if($para === 'cancelada'){
       sgi_exige_perm($me, 'nc.cancelar', 'gestor');
       if(!$obs) sgi_erro('Informe o motivo do cancelamento.');
+      /* As ações em aberto da ocorrência cancelada não ficam mais como pendência de ninguém. */
+      $db->q("UPDATE sgi_acoes SET status='cancelada' WHERE ocorrencia_id=? AND status='pendente'", array((int)$o['id']));
     }
     if(in_array($de, array('encerrada','cancelada'), true)){
       sgi_exige_perm($me, 'nc.reabrir', 'gestor');
@@ -2822,6 +2862,8 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     $a = $db->linha("SELECT * FROM sgi_acoes WHERE id=?", array((int)($b['id'] ?? 0)));
     if(!$a) sgi_erro('Ação não encontrada.');
     $o = sgi_oc_carregar($db, $me, $a['ocorrencia_id']);
+    if(in_array($o['status'], array('encerrada', 'cancelada'), true)) sgi_erro('Esta ocorrência já está '.($o['status'] === 'cancelada' ? 'cancelada' : 'encerrada').': a ação não é mais concluída por aqui.');
+    if($a['status'] === 'cancelada') sgi_erro('Esta ação foi cancelada.');
     /* Regra rígida: só quem está na ação (responsável ou corresponsável)
        registra a evidência e conclui; ninguém responde pelo colega, nem o
        gestor. Cancelar é só do gestor, com motivo. */
@@ -2909,7 +2951,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     $linhas = $db->q("SELECT d.*,
         (SELECT COUNT(*) FROM sgi_doc_versoes v WHERE v.documento_id=d.id AND v.status='pendente') pendente,
         (SELECT COUNT(*) FROM sgi_doc_ciencias c WHERE c.documento_id=d.id AND c.versao=d.versao_vigente AND c.usuario_id=?) li
-      FROM sgi_documentos d WHERE ".implode(' AND ', $w)." ORDER BY d.codigo LIMIT 1000",
+      FROM sgi_documentos d WHERE ".implode(' AND ', $w)." ORDER BY d.codigo LIMIT 5000",
       array_merge(array($me['id']), $p));
     /* Leitor vê o vigente e o que está no fluxo com ele; documento restrito
        só aparece para quem pode consultar. */
@@ -3212,6 +3254,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     $v = $db->linha("SELECT * FROM sgi_doc_versoes WHERE id=?", array((int)($b['id'] ?? 0)));
     if(!$v || $v['status'] !== 'pendente') sgi_erro('Versão não encontrada ou já decidida.');
     $d = sgi_doc_carregar($db, $me, $v['documento_id']);
+    if($d['status'] === 'obsoleto') sgi_erro('Este documento é obsoleto: a revisão não é mais aprovada.');
     if($d['etapa'] === 'consenso') sgi_erro('A revisão ainda está em consenso.');
     if(!sgi_doc_aprovador_ok($db, $me, $d)){
       if($d['aprovador_id'] && (int)$d['aprovador_id'] !== (int)$me['id']) sgi_erro('Só o aprovador definido no documento aprova esta revisão.');
@@ -3253,6 +3296,9 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     $d = sgi_doc_carregar($db, $me, $b['id'] ?? 0);
     $motivo = sgi_txt($b, 'motivo', 1000, true, 'motivo');
     $db->atualizar('sgi_documentos', array('status'=>'obsoleto', 'etapa'=>null, 'etapa_prazo'=>null, 'atualizado_em'=>sgi_agora()), $d['id']);
+    /* A revisão que estava em consenso ou aprovação morre junto. */
+    $db->q("UPDATE sgi_doc_versoes SET status='reprovada', decidido_por=?, decidido_em=?, parecer=? WHERE documento_id=? AND status='pendente'",
+      array((int)$me['id'], sgi_agora(), 'Documento tornado obsoleto: '.$motivo, (int)$d['id']));
     sgi_hist($db, 'documento', $d['id'], $me, 'Documento tornado obsoleto: '.$motivo);
     return array();
   }
@@ -3476,9 +3522,10 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     if(!$emp) sgi_erro('Escolha a empresa.');
     sgi_empresa_ok($me, $emp);
     $texto = sgi_txt($b, 'texto', 4000, true, 'observação');
+    /* O anexo é conferido antes: se for recusado, nada fica gravado. */
+    $f = (!empty($arquivos['arquivo']) && ($arquivos['arquivo']['error'] ?? 4) !== 4) ? sgi_guardar_arquivo($arquivos['arquivo']) : null;
     $id = $db->inserir('sgi_ind_obs', array('indicador_id'=>$iid, 'empresa_id'=>$emp, 'competencia'=>$comp, 'texto'=>$texto, 'usuario_id'=>$me['id'], 'em'=>sgi_agora()));
-    if(!empty($arquivos['arquivo']) && ($arquivos['arquivo']['error'] ?? 4) !== 4){
-      $f = sgi_guardar_arquivo($arquivos['arquivo']);
+    if($f){
       $db->inserir('sgi_anexos', $f + array('ref_tipo'=>'ind_obs', 'ref_id'=>$id, 'enviado_por'=>$me['id'], 'enviado_em'=>sgi_agora()));
     }
     return array('id'=>$id);
@@ -3502,7 +3549,14 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     $comp = (string)($b['competencia'] ?? '');
     if(!preg_match('/^(20\d\d)-(0[1-9]|1[0-2])$/', $comp)) sgi_erro('Competência inválida (use AAAA-MM).');
     if($comp > date('Y-m')) sgi_erro('Não dá para lançar mês que ainda não começou.');
+    /* Confere todos os valores antes de gravar: um errado não deixa o resto pela metade. */
+    foreach((array)($b['valores'] ?? array()) as $val){
+      $vv = is_string($val) ? str_replace(',', '.', trim($val)) : $val;
+      if($vv !== '' && $vv !== null && !is_numeric($vv)) sgi_erro('Valor inválido em um dos indicadores ('.mb_substr((string)$val, 0, 20, 'UTF-8').'). Nada foi gravado.');
+    }
     $n = 0;
+    $db->inicio();
+    try {
     foreach((array)($b['valores'] ?? array()) as $iid => $val){
       $iid = (int)$iid;
       if(!$db->valor("SELECT id FROM sgi_indicadores WHERE id=?", array($iid))) continue;
@@ -3518,6 +3572,8 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       else $db->inserir('sgi_ind_valores', $dados + array('indicador_id'=>$iid, 'empresa_id'=>$emp, 'competencia'=>$comp));
       $n++;
     }
+    $db->fim();
+    } catch(Exception $e){ $db->desfaz(); throw $e; }
     return array('gravados'=>$n);
   }
 
@@ -3793,6 +3849,11 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
   case 'usuario_salvar': {
     sgi_exige_perm($me, 'geral.usuarios', 'gestor');
     $id = (int)($b['id'] ?? 0);
+    /* Trocar e-mail ou login de quem tem mais acesso que eu daria a conta dele. */
+    if($id && $id !== (int)$me['id']){
+      $atA = $db->linha("SELECT papel, nivel_id FROM sgi_acessos WHERE usuario_id=?", array($id));
+      sgi_cadastro_limite($db, $me, $id, (string)($atA['papel'] ?? ''), (int)($atA['nivel_id'] ?? 0), '');
+    }
     $nome = sgi_txt($b, 'nome', 120, true, 'nome completo');
     $atual = $id ? $db->linha("SELECT * FROM sgi_usuarios WHERE id=?", array($id)) : null;
     if($id && !$atual) sgi_erro('Usuário não encontrado.');
@@ -3843,6 +3904,9 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     if(!$u) sgi_erro('Usuário não encontrado.');
     if($id === (int)$me['id']) sgi_erro('Para a sua própria senha, use "Trocar minha senha".');
     if($u['role'] === 'admin' && empty($me['admin_hub'])) sgi_erro('Só um administrador do SGI pede nova senha para outro administrador.');
+    /* Quem só cadastra pessoas não reseta a senha de quem tem mais acesso que ele. */
+    $atA = $db->linha("SELECT papel, nivel_id FROM sgi_acessos WHERE usuario_id=?", array($id));
+    sgi_cadastro_limite($db, $me, $id, (string)($atA['papel'] ?? ''), (int)($atA['nivel_id'] ?? 0), '');
     if(!empty($b['troca'])){ $db->q("UPDATE sgi_usuarios SET trocar_senha=1 WHERE id=?", array($id)); return array(); }
     /* Resetar: com e-mail, vai o link para criar a senha; sem e-mail, volta para 12345678. */
     $bv = sgi_boas_vindas($db, $id);
@@ -4157,6 +4221,9 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     if($sup === $uid2) sgi_erro('A pessoa não pode ser superior dela mesma.');
     $db->q("DELETE FROM sgi_acessos WHERE usuario_id=?", array($uid2));
     if($papel !== ''){
+      $emA = $db->valor("SELECT LOWER(email) FROM sgi_usuarios WHERE id=? AND ativo=0", array($uid2));
+      if($emA && $db->valor("SELECT id FROM sgi_usuarios WHERE LOWER(email)=? AND id<>? AND ativo=1", array($emA, $uid2)))
+        sgi_erro('Outra conta ativa já usa o e-mail '.$emA.'. Troque o e-mail de uma das duas antes de liberar o acesso.');
       $db->q("UPDATE sgi_usuarios SET ativo=1 WHERE id=?", array($uid2));
       $emp = array_values(array_unique(array_map('intval', (array)($b['empresas'] ?? array()))));
       if($papel !== 'gestor' && !$emp) sgi_erro('Escolha pelo menos uma empresa para este usuário.');
@@ -4367,7 +4434,10 @@ function sgi_email_fila_rodar(SgiDb $db, $so = 0, $ja = false){
     }
   }
   /* Limpa o que já saiu há mais de 60 dias. */
-  if(mt_rand(1, 50) === 1) $db->q("DELETE FROM sgi_email_fila WHERE status='enviado' AND enviado_em < ?", array(date('Y-m-d H:i:s', time() - 86400 * 60)));
+  if(mt_rand(1, 50) === 1){
+    $db->q("DELETE FROM sgi_email_fila WHERE status='enviado' AND enviado_em < ?", array(date('Y-m-d H:i:s', time() - 86400 * 60)));
+    $db->q("DELETE FROM sgi_email_fila WHERE status='falhou' AND criado_em < ?", array(date('Y-m-d H:i:s', time() - 86400 * 90)));
+  }
   return $r;
 }
 
@@ -4864,7 +4934,8 @@ function sgi_avisos_pessoas(SgiDb $db, $mod){
 }
 function sgi_aviso_marcar(SgiDb $db, $uid, $chave, $tipo){
   if(!$db->valor("SELECT 1 FROM sgi_avisos_env WHERE usuario_id=? AND chave=? AND tipo=?", array((int)$uid, $chave, $tipo)))
-    $db->q("INSERT INTO sgi_avisos_env (usuario_id, chave, tipo, em) VALUES (?, ?, ?, ?)", array((int)$uid, $chave, $tipo, sgi_agora()));
+    try { $db->q("INSERT INTO sgi_avisos_env (usuario_id, chave, tipo, em) VALUES (?, ?, ?, ?)", array((int)$uid, $chave, $tipo, sgi_agora())); }
+    catch(Throwable $e){ /* outra rodada já marcou: não repete */ }
 }
 function sgi_avisos_docs(SgiDb $db){
   $hoje = sgi_hoje(); $lim = date('Y-m-d', strtotime($hoje.' +'.SGI_AVISO_DIAS.' days'));
@@ -4914,7 +4985,7 @@ function sgi_avisos_oc(SgiDb $db){
     foreach($ocs as $o) $itens[] = array('chave'=>'ocresp:'.$o['id'].((int)$o['ciclo'] > 1 ? ':c'.(int)$o['ciclo'] : ''),
       'acao'=>((int)$o['ciclo'] > 1 && $o['status'] === 'analise' ? 'Refazer a análise de causa: a verificação deu ineficaz' : ($fase[$o['status']] ?? 'Tratar')).' (você é o responsável)',
       'doc'=>$o['numero'], 'titulo'=>$o['titulo'], 'prazo'=>$o['prazo']);
-    foreach($verif as $o) $itens[] = array('chave'=>'verif:'.$o['id'], 'acao'=>'Verificar eficácia', 'doc'=>$o['numero'], 'titulo'=>$o['titulo'], 'prazo'=>$o['prazo']);
+    foreach($verif as $o) $itens[] = array('chave'=>'verif:'.$o['id'].((int)($o['ciclo'] ?? 1) > 1 ? ':c'.(int)$o['ciclo'] : ''), 'acao'=>'Verificar eficácia', 'doc'=>$o['numero'], 'titulo'=>$o['titulo'], 'prazo'=>$o['prazo']);
     $mandar = array();
     foreach($itens as $i){
       $f = !$i['prazo'] ? 'nova' : ($i['prazo'] < $hoje ? 'vencida' : ($i['prazo'] <= $lim ? 'vence' : 'nova'));
@@ -5530,10 +5601,25 @@ if(!defined('SGI_TESTE') && !defined('SGI_BIBLIOTECA')){
       session_start();
     }
 
+    /* A sessão vale só para o SGI em que foi aberta (cada cliente /c/ é um
+       SGI separado, com os mesmos números de usuário) e só enquanto a senha
+       for a mesma: trocar ou resetar a senha derruba as outras sessões. */
+    $sgiDono = sgi_cliente() ? (string)(sgi_cliente()['slug'] ?? '') : '';
+    $sgiMarca = function($uid) use ($db, $sgiDono){
+      $_SESSION['sgi_uid'] = (int)$uid; $_SESSION['sgi_dono'] = $sgiDono;
+      $_SESSION['sgi_ver'] = substr(md5((string)$db->valor("SELECT senha_hash FROM sgi_usuarios WHERE id=?", array((int)$uid))), 0, 16);
+    };
+    if(!empty($_SESSION['sgi_uid'])){
+      $ok = (string)($_SESSION['sgi_dono'] ?? '') === $sgiDono;
+      if($ok && isset($_SESSION['sgi_ver']))
+        $ok = $_SESSION['sgi_ver'] === substr(md5((string)$db->valor("SELECT senha_hash FROM sgi_usuarios WHERE id=?", array((int)$_SESSION['sgi_uid']))), 0, 16);
+      if(!$ok) unset($_SESSION['sgi_uid'], $_SESSION['sgi_dono'], $_SESSION['sgi_ver']);
+    }
+
     /* O app do PC abre a janela do SGI já logada: link de uso único (1 minuto). */
     if($acao === 'app_sessao'){
       $u = sgi_app_entrada_usar($db, (string)($_GET['t'] ?? ''));
-      if($u){ session_regenerate_id(true); $_SESSION['sgi_uid'] = $u; }
+      if($u){ session_regenerate_id(true); $sgiMarca($u); }
       header('Cache-Control: no-store'); header('Location: apps/sgi.html?pc=1'); exit;
     }
 
@@ -5548,7 +5634,7 @@ if(!defined('SGI_TESTE') && !defined('SGI_BIBLIOTECA')){
       if($acao === 'esqueci_senha'){ if(!defined('SGI_TESTE')) usleep(300000); $json(array('ok'=>true) + sgi_esqueci_senha($db, $corpo)); }
       if($acao === 'redefinir_info') $json(array('ok'=>true) + sgi_redefinir_info($db, $corpo));
       $r = $acao === 'entrar' ? sgi_login($db, $corpo, $ip) : ($acao === 'redefinir_senha' ? sgi_redefinir_senha($db, $corpo) : sgi_criar_senha($db, $corpo, $ip));
-      if(!empty($r['uid'])){ session_regenerate_id(true); $_SESSION['sgi_uid'] = $r['uid']; unset($r['uid']); }
+      if(!empty($r['uid'])){ session_regenerate_id(true); $sgiMarca($r['uid']); unset($r['uid']); }
       $json(array('ok'=>true) + $r);
     }
 
@@ -5601,6 +5687,8 @@ if(!defined('SGI_TESTE') && !defined('SGI_BIBLIOTECA')){
 
     if(substr($acao, 0, 5) === 'push_') $json(array('ok'=>true) + sgi_push_acao($db, $uid, $acao, $corpo));
     $res = sgi_executar($db, $uid, $acao, $corpo, $_FILES);
+    /* Trocou a própria senha: esta sessão continua (as outras caem). */
+    if($acao === 'minha_senha'){ @session_start(); $sgiMarca($uid); session_write_close(); }
     /* Mexeu num documento ou na agenda: os avisos saem logo depois da
        resposta; nos outros pedidos, no máximo a cada 5 minutos. */
     $mexeu = ((strpos($acao, 'doc_') === 0 || strpos($acao, 'reg_') === 0 || strpos($acao, 'oc_') === 0 || strpos($acao, 'acao_') === 0)

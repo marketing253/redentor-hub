@@ -281,6 +281,9 @@ function sgi_agd_para_aud(SgiDb $db, $d){
 }
 /* Move as auditorias que já estavam na Agenda (sem ata registrada). */
 function sgi_agd_mover_auditorias(SgiDb $db){
+  /* As novas já nascem no módulo Auditorias: isto só arruma as antigas, uma vez. */
+  if($db->valor("SELECT valor FROM sgi_config WHERE chave='agd_aud_movidas'") !== null) return;
+  try { $db->q("INSERT INTO sgi_config (chave, valor) VALUES ('agd_aud_movidas', ?)", array(sgi_agora())); } catch(Throwable $e){ return; }
   $st = array('agendada'=>'planejada', 'adiada'=>'planejada', 'realizada'=>'concluida', 'cancelada'=>'cancelada');
   $def = sgi_reg_def('aud');
   foreach($db->q("SELECT * FROM sgi_reg WHERE modulo='agd' AND dados LIKE ?", array('%"tipo":"Auditoria%')) as $r){
@@ -435,8 +438,11 @@ function sgi_reg_limpar(SgiDb $db, $campos, $entrada){
 
 function sgi_reg_numero(SgiDb $db, $def){
   $ano = date('Y'); $pre = $def['prefixo'].'-'.$ano.'-';
-  $ult = $db->valor("SELECT MAX(numero) FROM sgi_reg WHERE numero LIKE ?", array($pre.'%'));
-  $seq = $ult ? (int)substr($ult, strlen($pre)) + 1 : 1;
+  /* O maior número pela parte numérica: comparando texto, "…-999" ficava
+     maior que "…-1000" e a numeração travava no milésimo do ano. */
+  $ult = $db->valor("SELECT MAX(CAST(".($db->drv === 'sqlite' ? 'SUBSTR' : 'SUBSTRING')."(numero, ?) AS ".($db->drv === 'sqlite' ? 'INTEGER' : 'UNSIGNED').")) FROM sgi_reg WHERE numero LIKE ?",
+    array(strlen($pre) + 1, $pre.'%'));
+  $seq = (int)$ult + 1;
   return $pre.str_pad((string)$seq, 3, '0', STR_PAD_LEFT);
 }
 
@@ -483,7 +489,8 @@ function sgi_agd_grupo(SgiDb $db, $r){
 function sgi_agd_dar_ciente(SgiDb $db, $ids, $uid){
   foreach($ids as $id)
     if(!$db->valor("SELECT reg_id FROM sgi_agd_ciente WHERE reg_id=? AND usuario_id=?", array((int)$id, (int)$uid)))
-      $db->q("INSERT INTO sgi_agd_ciente (reg_id, usuario_id, em) VALUES (?, ?, ?)", array((int)$id, (int)$uid, date('Y-m-d H:i:s')));
+      try { $db->q("INSERT INTO sgi_agd_ciente (reg_id, usuario_id, em) VALUES (?, ?, ?)", array((int)$id, (int)$uid, date('Y-m-d H:i:s'))); }
+      catch(Throwable $e){ /* clique duplo: o primeiro já gravou */ }
 }
 function sgi_agd_ciente_pendente(SgiDb $db, $r, $uid){
   return $r['modulo'] === 'agd' && $r['status'] === 'agendada' && (string)$r['data_ref'] >= sgi_hoje()
@@ -587,8 +594,13 @@ function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
       }
     }
     if($id){
-      $db->atualizar('sgi_reg', $c, $id);
-      if($mod === 'agd') sgi_agd_ligar($db, $id, $dados['pessoas']);
+      /* Dados e participantes mudam juntos (a lista da tabela é cópia do campo). */
+      $db->inicio();
+      try {
+        $db->atualizar('sgi_reg', $c, $id);
+        if($mod === 'agd') sgi_agd_ligar($db, $id, $dados['pessoas']);
+        $db->fim();
+      } catch(Exception $e){ $db->desfaz(); throw $e; }
       sgi_hist($db, 'reg', $id, $me, 'Dados atualizados.');
       return array('id'=>$id);
     }
@@ -658,6 +670,8 @@ function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
       }
       $nota = sgi_reg_media($dados, $it['campos']);
     }
+    /* O anexo é conferido e guardado antes: se for recusado, o item não fica gravado. */
+    $fAnexo = (!empty($arquivos['arquivo']) && !empty($it['anexo']) && ($arquivos['arquivo']['error'] ?? 4) !== 4) ? sgi_guardar_arquivo($arquivos['arquivo']) : null;
     $db->inicio();
     try {
       $iid = $db->inserir('sgi_reg_itens', array('reg_id'=>(int)$r['id'], 'tipo'=>$it['tipo'], 'data'=>$data, 'nota'=>$nota,
@@ -689,10 +703,7 @@ function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
       sgi_hist($db, 'reg', $r['id'], $me, $txt);
       $db->fim();
     } catch(Exception $e){ $db->desfaz(); throw $e; }
-    if(!empty($arquivos['arquivo']) && !empty($it['anexo']) && ($arquivos['arquivo']['error'] ?? 4) !== 4){
-      $f = sgi_guardar_arquivo($arquivos['arquivo']);
-      $db->inserir('sgi_anexos', $f + array('ref_tipo'=>'reg_item', 'ref_id'=>$iid, 'enviado_por'=>$me['id'], 'enviado_em'=>sgi_agora()));
-    }
+    if($fAnexo) $db->inserir('sgi_anexos', $fAnexo + array('ref_tipo'=>'reg_item', 'ref_id'=>$iid, 'enviado_por'=>$me['id'], 'enviado_em'=>sgi_agora()));
     return array('id'=>$iid, 'nota'=>$nota);
   }
 
@@ -807,12 +818,20 @@ function sgi_reg_executar(SgiDb $db, $me, $acao, $b, $arquivos){
     $r = sgi_reg_carregar($db, $me, $b['id'] ?? 0, null, true);
     sgi_reg_perm($me, $r['modulo'], 'excluir');
     if(trim((string)($b['confirmar'] ?? '')) !== $r['numero']) sgi_erro('Para excluir, digite o número '.$r['numero'].'.');
-    foreach($db->q("SELECT id FROM sgi_reg_itens WHERE reg_id=?", array((int)$r['id'])) as $x)
-      $db->q("DELETE FROM sgi_anexos WHERE ref_tipo='reg_item' AND ref_id=?", array((int)$x['id']));
-    $db->q("DELETE FROM sgi_reg_itens WHERE reg_id=?", array((int)$r['id']));
-    $db->q("DELETE FROM sgi_reg WHERE id=?", array((int)$r['id']));
-    $db->q("DELETE FROM sgi_agd_pessoas WHERE reg_id=?", array((int)$r['id']));
-    $db->q("DELETE FROM sgi_agd_ciente WHERE reg_id=?", array((int)$r['id']));
+    $arqs = array();
+    $db->inicio();
+    try {
+      foreach($db->q("SELECT id FROM sgi_reg_itens WHERE reg_id=?", array((int)$r['id'])) as $x){
+        foreach($db->q("SELECT arquivo FROM sgi_anexos WHERE ref_tipo='reg_item' AND ref_id=?", array((int)$x['id'])) as $an) $arqs[] = $an['arquivo'];
+        $db->q("DELETE FROM sgi_anexos WHERE ref_tipo='reg_item' AND ref_id=?", array((int)$x['id']));
+      }
+      $db->q("DELETE FROM sgi_reg_itens WHERE reg_id=?", array((int)$r['id']));
+      $db->q("DELETE FROM sgi_reg WHERE id=?", array((int)$r['id']));
+      $db->q("DELETE FROM sgi_agd_pessoas WHERE reg_id=?", array((int)$r['id']));
+      $db->q("DELETE FROM sgi_agd_ciente WHERE reg_id=?", array((int)$r['id']));
+      $db->fim();
+    } catch(Exception $e){ $db->desfaz(); throw $e; }
+    foreach($arqs as $arq) @unlink(sgi_pasta().'/'.basename((string)$arq));
     sgi_hist($db, 'reg', $r['id'], $me, 'Excluído: '.$r['numero'].' · '.$r['titulo']);
     return array();
   }

@@ -178,7 +178,10 @@ function sgi_push_vez(SgiDb $db, $acao){
   try {
     if(!(int)$db->valor("SELECT COUNT(*) FROM sgi_push_subs")) return false;
   } catch(Throwable $e){ return false; }   /* ninguém ativou ainda: tabela nem existe */
-  if($acao !== 'painel') return true;
+  /* Gravou algo (alguém passou algo para alguém): roda já. Consultas (chat a
+     cada poucos segundos, agenda, indicadores, painel) só a cada SGI_PUSH_INTERVALO s. */
+  $grava = preg_match('/^(doc|reg|oc|acao|ind|usuario|acesso|novidade)_/', $acao) && !preg_match('/_(lista|detalhe|agenda|info|indicadores|dados)$/', $acao);
+  if($grava) return true;
   return (int)$db->valor("SELECT valor FROM sgi_config WHERE chave='push_rodada'") < time() - SGI_PUSH_INTERVALO;
 }
 

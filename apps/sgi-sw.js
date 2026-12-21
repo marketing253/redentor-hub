@@ -41,7 +41,10 @@ self.addEventListener('push', e => {
 
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  const url = new URL((e.notification.data && e.notification.data.url) || 'sgi.html', self.location.href).href;
+  /* Só abre endereço do próprio SGI. */
+  let url = new URL((e.notification.data && e.notification.data.url) || 'sgi.html', self.location.href);
+  if (url.origin !== self.location.origin) url = new URL('sgi.html', self.location.href);
+  url = url.href;
   e.waitUntil(clients.matchAll({type: 'window', includeUncontrolled: true}).then(cs => {
     const c = cs.find(w => w.url.indexOf('/apps/sgi.html') > -1 && 'focus' in w);
     if (c) return c.focus();

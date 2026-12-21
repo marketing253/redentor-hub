@@ -49,8 +49,13 @@ RUN a2enmod rewrite headers expires deflate
 
 # AllowOverride All — é isto que faz os .htaccess valerem. A imagem
 # oficial vem com "None", que silenciosamente desliga as proteções.
-COPY docker/apache-hub.conf /etc/apache2/conf-available/hub.conf
-RUN a2enconf hub
+# zz-: lida por último, depois do security.conf da imagem, que senão volta a
+# anunciar a versão do Apache (ServerTokens OS).
+COPY docker/apache-hub.conf /etc/apache2/conf-available/zz-hub.conf
+RUN a2enconf zz-hub
+# SGI independente do Hub: regras dentro do site padrão (o arquivo explica).
+COPY docker/sgi-isolar.conf /etc/apache2/sgi-isolar.conf
+RUN sed -i 's#</VirtualHost>#\tInclude /etc/apache2/sgi-isolar.conf\n</VirtualHost>#' /etc/apache2/sites-available/000-default.conf
 
 COPY docker/php.ini /usr/local/etc/php/conf.d/hub.ini
 
