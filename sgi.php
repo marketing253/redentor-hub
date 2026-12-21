@@ -1646,6 +1646,7 @@ function sgi_guardar_arquivo($f, $extras = array(), $max = SGI_MAX_BYTES){
   $destino = sgi_pasta().'/'.$guardado;
   $movido = defined('SGI_TESTE') ? @copy($f['tmp_name'], $destino) : @move_uploaded_file($f['tmp_name'], $destino);
   if(!$movido) sgi_erro('Não foi possível gravar o arquivo no servidor.');
+  sgi_converter_fundo($destino);
 
   $mime = 'application/octet-stream';
   if(function_exists('finfo_open')){ $fi = finfo_open(FILEINFO_MIME_TYPE); $mime = finfo_file($fi, $destino) ?: $mime; finfo_close($fi); }
@@ -5252,6 +5253,16 @@ function sgi_pdf_convertido($origem){
   } finally {
     if($trava){ flock($trava, LOCK_UN); fclose($trava); }
   }
+}
+/* Logo depois de gravar uma planilha (ou Word antigo, PowerPoint, Visio),
+   o PDF começa a ser feito em segundo plano: quem abrir depois não espera
+   o LibreOffice. A resposta do envio não fica presa a isso. */
+function sgi_converter_fundo($caminho){
+  if(defined('SGI_TESTE') || !function_exists('exec') || !sgi_pdf_ok(basename($caminho))) return;
+  $php = is_executable(PHP_BINDIR.'/php') ? PHP_BINDIR.'/php' : 'php';
+  $nice = is_executable('/usr/bin/nice') ? '/usr/bin/nice -n 10 ' : '';
+  @exec('nohup '.$nice.escapeshellarg($php).' '.escapeshellarg(__DIR__.'/sgi_converter.php').
+    ' '.escapeshellarg('--pasta='.sgi_pasta()).' '.escapeshellarg($caminho).' > /dev/null 2>&1 &');
 }
 function sgi_previa_ok($nome){
   return in_array(strtolower(pathinfo((string)$nome, PATHINFO_EXTENSION)), array('docx','xlsx','xls','ods','csv','txt'), true);

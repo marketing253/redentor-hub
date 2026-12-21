@@ -241,5 +241,18 @@ if [ ! -f "$RAIZ/auxilio/config.php" ]; then
     echo "         (modelo em auxilio/config.example.php) — o módulo Auxílio não roda sem ele."
 fi
 
+# ------------------------------------------------------------
+# 4) PDFs do SGI prontos antes de alguém abrir
+#
+# O SGI mostra Excel, Word antigo, PowerPoint e Visio convertidos em PDF.
+# Sem isto, quem abre primeiro espera o LibreOffice converter na hora.
+# Em segundo plano, com o Apache já no ar, como www-data (dono dos
+# arquivos) e com prioridade baixa; o que já tem PDF é pulado.
+# ------------------------------------------------------------
+if [ -f "$RAIZ/sgi_converter.php" ] && [ -d "$RAIZ/uploads/sgi" ]; then
+    ( sleep 20; su -s /bin/sh www-data -c "nice -n 10 php '$RAIZ/sgi_converter.php'" ) > /dev/null &
+    echo "  conversão dos arquivos do SGI em PDF começa em segundo plano"
+fi
+
 echo "[hub] pronto."
 exec "$@"
