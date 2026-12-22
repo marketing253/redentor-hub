@@ -194,9 +194,6 @@ html[data-tema="escuro"] .ncp-leg i.a,html[data-tema="escuro"] .ncp-col i.a{back
 /* Visão geral: a lista do que está com a pessoa manda na tela; ao lado,
    um quadro de situação em linhas (número só pesa quando há atraso);
    embaixo, uma barra única com as NCs por fase. */
-.vg{display:grid;grid-template-columns:minmax(0,1fr) 340px;grid-template-areas:"com sit" "fase sit" "fora sit" "emp emp";grid-template-rows:auto auto auto 1fr;column-gap:24px;align-items:start}
-.vg>.a-com{grid-area:com}.vg>.a-sit{grid-area:sit}.vg>.a-fase{grid-area:fase}.vg>.a-fora{grid-area:fora}.vg>.a-emp{grid-area:emp}
-@media(max-width:1000px){.vg{grid-template-columns:minmax(0,1fr);grid-template-areas:"com" "sit" "fase" "fora" "emp";grid-template-rows:none}}
 .vg-sec{background:var(--sup);border:1px solid var(--borda);border-radius:12px;padding:20px 24px;margin-bottom:24px}
 .vg-cab{display:flex;align-items:baseline;gap:12px;margin-bottom:4px}
 .vg-cab h2{margin:0;font-size:16px;font-weight:500}
@@ -207,26 +204,82 @@ html[data-tema="escuro"] .ncp-leg i.a,html[data-tema="escuro"] .ncp-col i.a{back
 .vg-grupo.venc{color:var(--ruim)}
 .vg-vazio{padding:32px 0 16px;color:var(--txt2)}
 .vg-vazio b{display:block;color:var(--txt);font-weight:500;margin-bottom:4px}
-.sit{margin:8px 0 0;padding:0;list-style:none}
-.sit li{display:flex;align-items:baseline;gap:12px;padding:10px 0;border-bottom:1px solid var(--borda);cursor:pointer}
-.sit li:last-child{border-bottom:0}
-.sit li:hover .sr{color:var(--azul)}
-.sit .sr{flex:1;min-width:0;font-size:14px;transition:color .15s var(--ease)}
-.sit .sd{display:block;font-size:12px;color:var(--txt3);margin-top:2px}
-.sit .sv{font-size:20px;font-weight:500;font-variant-numeric:tabular-nums;color:var(--txt2)}
-.sit .sv.zero{color:var(--txt3);font-size:16px}
-.sit .sv.ruim{color:var(--ruim)}
-html[data-tema="escuro"] .sit li:hover .sr{color:var(--info)}
-.fases{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--sup2);margin:16px 0 12px}
-.fases i{display:block;background:var(--borda2)}
-.fases i+i{border-left:2px solid var(--sup)}
-.fases i.top{background:var(--azul)}
-.fases-leg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
-.fases-leg div{font-size:13px;color:var(--txt2)}
-.fases-leg b{display:block;font-size:20px;font-weight:500;color:var(--txt);font-variant-numeric:tabular-nums}
-.fases-leg .top b{color:var(--azul)}
-html[data-tema="escuro"] .fases i.top{background:var(--info)} html[data-tema="escuro"] .fases-leg .top b{color:var(--info)}
-@media(max-width:600px){.fases-leg{grid-template-columns:repeat(2,minmax(0,1fr))} .vg-sec{padding:16px}}
+@media(max-width:600px){.vg-sec{padding:16px}}
+/* ── Início: quadro de serviço ──
+   Sem caixas: cada bloco abre com um traço forte, como um quadro de
+   horários. A cor fica para o que está atrasado e para o trajeto das RNCs. */
+.ini{display:grid;grid-template-columns:minmax(0,1fr) 304px;grid-template-areas:"rota rota" "com sit" "fora sit" "emp emp";column-gap:48px;row-gap:40px;align-items:start}
+.ini>.a-rota{grid-area:rota}.ini>.a-com{grid-area:com}.ini>.a-sit{grid-area:sit}.ini>.a-fora{grid-area:fora}.ini>.a-emp{grid-area:emp}
+.ini-cab{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 12px;border-top:2px solid var(--txt);padding:12px 0 8px}
+.ini-cab h2{margin:0;font-size:16px;font-weight:600;line-height:24px}
+.ini-cab .q{font-size:14px;color:var(--txt3);font-variant-numeric:tabular-nums}
+.ini-cab .q b{color:var(--ruim);font-weight:500}
+.ini-cab .ir{margin-left:auto;font-size:14px}
+.ini button{font-family:inherit;color:inherit;text-align:left}
+/* Trajeto das RNCs: uma linha com paradas. */
+.traj{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:16px 0 0;margin:0;list-style:none}
+.traj li{position:relative}
+.traj li::before{content:"";position:absolute;left:0;right:0;top:62px;height:4px;background:var(--azul)}
+.traj li:last-child::before{right:auto;width:8px}
+.traj button{position:relative;display:block;width:100%;padding:0 16px 8px 0;border:0;background:none;cursor:pointer}
+.traj .n{display:block;font-size:40px;line-height:48px;font-weight:500;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.traj .zero .n{color:var(--txt3)}
+.traj i{display:block;width:16px;height:16px;box-sizing:border-box;margin:8px 0 12px;border:4px solid var(--azul);border-radius:50%;background:var(--bg)}
+.traj .cheia i{background:var(--ouro-cl)}
+.traj .f{display:block;font-size:14px;font-weight:500;line-height:20px}
+.traj button:hover .f{color:var(--azul);text-decoration:underline;text-underline-offset:4px}
+.traj small{display:block;font-size:13px;line-height:20px;color:var(--txt3)}
+.traj small.at{color:var(--ruim)}
+/* Com você: prazo à esquerda, como horário. */
+.hor{margin:0;padding:0;list-style:none}
+.hor li[hidden]{display:none!important}
+.hor li{display:flex;align-items:center;gap:12px;border-top:1px solid var(--borda)}
+.hor li:first-child{border-top:0}
+.hor .ab{flex:1;min-width:0;display:grid;grid-template-columns:104px minmax(0,1fr);gap:16px;padding:12px 0;border:0;background:none;cursor:pointer}
+.hor .qd{font-size:14px;font-weight:500;line-height:20px;font-variant-numeric:tabular-nums}
+.hor .qd small,.hor .tx small{display:block;font-size:13px;font-weight:400;line-height:20px;color:var(--txt3)}
+.hor .sem .qd{font-weight:400;color:var(--txt3)}
+.hor .atr .qd{color:var(--ruim)} .hor .perto .qd{color:var(--alerta)}
+.hor .tx{min-width:0;font-size:14px;font-weight:500;line-height:20px;overflow-wrap:anywhere}
+.hor .ab:hover .tx b{color:var(--azul)} .hor .tx b{font-weight:500;transition:color .15s var(--ease)}
+.ini-mais{margin-top:8px;padding:8px 0;border:0;background:none;cursor:pointer;font-size:14px;font-weight:500}
+.ini .ini-mais{color:var(--azul)}
+.ini-vazio{margin:0;padding:8px 0 0;color:var(--txt2);line-height:24px}
+/* Situação: o número na frente, alinhado em coluna. */
+.conta{margin:0;padding:0;list-style:none}
+.conta li{border-top:1px solid var(--borda)} .conta li:first-child{border-top:0}
+.conta button{display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px;width:100%;padding:12px 0;border:0;background:none;cursor:pointer}
+.conta .v{font-size:24px;line-height:24px;font-weight:500;font-variant-numeric:tabular-nums}
+.conta .v.ruim{color:var(--ruim)} .conta .v.zero{color:var(--txt3)}
+.conta .r{font-size:14px;font-weight:500;line-height:24px}
+.conta .r small{display:block;font-size:13px;font-weight:400;line-height:20px;color:var(--txt3)}
+.conta button:hover .r b{color:var(--azul)} .conta .r b{font-weight:500}
+.ini .foco-ini:focus-visible{outline:2px solid var(--azul);outline-offset:4px;border-radius:4px}
+.ini .tab-wrap{border:0;border-radius:0;box-shadow:none;background:none}
+.ini .tab-wrap th{background:none}
+.ini .tab-wrap .num{text-align:right} .ini .tab-wrap th:last-child,.ini .tab-wrap td:last-child{padding-right:0}
+.ini .tab-wrap th:first-child,.ini .tab-wrap td:first-child{padding-left:0}
+html[data-tema="escuro"] .ini{--azul:#9aa2f0}
+@media(max-width:1000px){.ini{grid-template-columns:minmax(0,1fr);grid-template-areas:"com" "rota" "sit" "fora" "emp";row-gap:32px}}
+@media(max-width:600px){
+  .traj{grid-template-columns:minmax(0,1fr);padding-top:8px}
+  .traj li::before{left:6px;right:auto;top:16px;bottom:-16px;width:4px;height:auto}
+  .traj li:last-child::before{display:none}
+  .traj button{display:grid;grid-template-columns:16px 40px minmax(0,1fr);column-gap:12px;align-items:start;padding:8px 0;min-height:56px}
+  .traj i{grid-column:1;grid-row:1;margin:4px 0 0}
+  .traj .n{grid-column:2;grid-row:1;font-size:24px;line-height:24px;text-align:right}
+  .traj .tx{grid-column:3;grid-row:1}
+  .hor .ab{grid-template-columns:88px minmax(0,1fr);gap:12px}
+}
+/* Topo do Início: a data e o que pede atenção, sem faixa colorida. */
+body.solo[data-aba="painel"] .mfaixa{background:var(--bg);transition:none}
+body.solo[data-aba="painel"] .mfaixa::after,body.solo[data-aba="painel"] .faixa-ic{display:none}
+body.solo[data-aba="painel"] .mfaixa h1{color:var(--txt);font-size:28px;line-height:36px;font-weight:500;letter-spacing:-.01em}
+body.solo[data-aba="painel"] .mfaixa p{color:var(--txt2);font-size:14px;line-height:20px}
+body.solo[data-aba="painel"] .faixa-in{padding-top:32px;padding-bottom:8px}
+body.solo[data-aba="painel"] .faixa-acao .btn{background:var(--azul);border-color:var(--azul);color:#fff;box-shadow:none}
+body.solo[data-aba="painel"] .faixa-acao .btn:hover{background:var(--azul-esc);color:#fff}
+@media(max-width:600px){body.solo[data-aba="painel"] .faixa-in{padding:20px 12px 8px}}
 
 /* Painel: faixa única de números (como o painel de bordo), o trajeto
    das NC como gráfico principal e a lista "Com você" mais estreita. */
@@ -1277,8 +1330,6 @@ tbody tr{transition:background-color .15s var(--ease)}
 @keyframes sgiCheck{from{opacity:0;transform:scale(.3)}to{opacity:1;transform:none}}
 .etapas .parada.feita i::after{animation:sgiCheck .3s cubic-bezier(.32,.72,0,1) both}
 .etapas .parada:nth-child(2) i::after{animation-delay:.1s}.etapas .parada:nth-child(3) i::after{animation-delay:.2s}.etapas .parada:nth-child(4) i::after{animation-delay:.3s}.etapas .parada:nth-child(5) i::after{animation-delay:.4s}
-.fases i{transform-origin:left center;animation:sgiTraco .6s cubic-bezier(.6,.1,.2,1) both}
-.fases i:nth-child(2){animation-delay:.08s}.fases i:nth-child(3){animation-delay:.16s}.fases i:nth-child(4){animation-delay:.24s}
 .parada.gargalo i{animation:sgiPulso 2.6s 1s ease-out infinite}
 .graf .g-linha{stroke-dasharray:1;stroke-dashoffset:1;animation:sgiTraca .9s .1s cubic-bezier(.6,.1,.2,1) forwards}
 .graf .g-pt,.graf .g-val{transform-box:fill-box;transform-origin:center;animation:sgiPonto .3s cubic-bezier(.2,.7,.2,1) both}
@@ -1288,7 +1339,7 @@ tbody tr{transition:background-color .15s var(--ease)}
 @keyframes sgiTroca{0%{transform:scale(.85);opacity:.3}60%{transform:scale(1.06);opacity:1}100%{transform:none}}
 .selo.troca{animation:sgiTroca .45s cubic-bezier(.2,.7,.2,1)}
 @media (prefers-reduced-motion:reduce){
-  .esq,.aviso.mostra,.aviso .ok-ic path,.passos .passo,.passo::after,.passo.agora::before,.etapas .parada,.etapas .parada.atual i,.fases i,.parada.gargalo i,
+  .esq,.aviso.mostra,.aviso .ok-ic path,.passos .passo,.passo::after,.passo.agora::before,.etapas .parada,.etapas .parada.atual i,.parada.gargalo i,
   .graf .g-linha,.graf .g-pt,.graf .g-val,.selo.troca,.etapas::after,.etapas .parada.feita i::after{animation:none!important;stroke-dashoffset:0!important}
   .sub-marca,#barraTopo{transition:none}
 }
@@ -1682,7 +1733,7 @@ function desenharAbas(){
 }
 function irPara(aba){
   S.aba = aba; desenharAbas();
-  document.body.setAttribute('data-mod', moduloDe(aba).k);
+  document.body.setAttribute('data-mod', moduloDe(aba).k); document.body.setAttribute('data-aba', aba);
   S.trocouEm = Date.now(); /* o conteúdo novo desta tela entra com movimento (observador abaixo) */
   /* Esqueleto: blocos cinza no formato da tela enquanto os dados chegam. */
   var cc0 = $('conteudo');
@@ -1693,7 +1744,7 @@ function irPara(aba){
     $('cabTit').textContent = a.t; $('cabSub').textContent = a.st;
     var md = moduloDe(aba);
     $('faixaIc').innerHTML = '<svg viewBox="0 0 24 24">'+md.ic+'</svg>';
-    $('faixaTit').textContent = md.t; $('faixaSub').textContent = a.st;
+    $('faixaTit').textContent = aba === 'painel' ? hojeTitulo() : md.t; $('faixaSub').textContent = aba === 'painel' ? '' : a.st;
     desenharAcaoFaixa(md);
     var lab = (md.abas.filter(function(x){ return x[0] === aba; })[0] || [])[1];
     document.title = (md.abas.length > 1 ? (lab === 'Início' ? a.t : lab) + ' · ' + md.t : md.t) + ' · SGI Redentor';
@@ -1723,7 +1774,7 @@ function recarregar(){ irPara(S.aba); }
 /* Números que contam de 0 até o valor (inteiros simples, até 4 dígitos). */
 function contarNumeros(raiz){
   if(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  Array.prototype.forEach.call(raiz.querySelectorAll('.kpi .v, .sit .sv, .fases-leg b, .parada b'), function(el){
+  Array.prototype.forEach.call(raiz.querySelectorAll('.kpi .v, .parada b'), function(el){
     var txt = el.textContent.trim();
     if(!/^\d{1,4}$/.test(txt) || el.getAttribute('data-contou')) return;
     var fim = +txt; el.setAttribute('data-contou', '1');
@@ -2475,65 +2526,83 @@ function telaPainel(){
   var c = $('conteudo'); c.classList.add('carregando');
   api('painel', {empresa:S.empresa}).then(function(p){
     c.classList.remove('carregando');
-    var sub = (S.empresa ? empNome(S.empresa) : 'Todas as empresas')+' · '+hojeExtenso();
-    if($('cabSub')) $('cabSub').textContent = sub;
-    if($('faixaSub')) $('faixaSub').textContent = sub;
-    var ab = p.abertas, ind = p.indicadores, m = p.minhas;
+    var ab = p.abertas, ind = p.indicadores, veNc = pode('nc._modulo'), veDoc = pode('doc._modulo'), veInd = pode('ind._modulo');
+    var qtd = function(n, um, varios){ return n+' '+(n === 1 ? um : varios); };
 
-    /* Com você: tudo que espera a pessoa, por urgência. */
-    var itens = itensMinhas(m);
-    var em7 = new Date(Date.now() + 7*864e5).toISOString().slice(0, 10);
-    var grupos = [['venc', 'Vencidos', function(i){ return i.prazo && vencido(i.prazo); }],
-                  ['', 'Até 7 dias', function(i){ return i.prazo && !vencido(i.prazo) && i.prazo <= em7; }],
-                  ['', 'Mais adiante', function(i){ return i.prazo && i.prazo > em7; }],
-                  ['', 'Sem prazo', function(i){ return !i.prazo; }]];
-    var nVenc = itens.filter(grupos[0][2]).length;
-    var lista = grupos.map(function(g){
-      var gi = itens.filter(g[2]).sort(function(a, b){ return a.prazo < b.prazo ? -1 : (a.prazo > b.prazo ? 1 : 0); });
-      return gi.length ? '<div class="vg-grupo '+g[0]+'">'+g[1]+'</div>'+gi.map(function(i){ return pend(i.ic, i.t, i.d, i.prazo, i.fn, i.ciente); }).join('') : '';
-    }).join('');
-    var comVoce = '<section class="vg-sec a-com" aria-labelledby="vgCom"><div class="vg-cab"><h2 id="vgCom">Com você</h2>'+
-      (itens.length ? '<span class="q">'+itens.length+' '+(itens.length > 1 ? 'itens' : 'item')+(nVenc ? ' · <b>'+nVenc+' vencido'+(nVenc > 1 ? 's' : '')+'</b>' : '')+'</span>' : '')+'</div>'+
-      (lista || '<div class="vg-vazio"><b>Nada esperando por você</b>Ações, documentos e verificações que dependerem de você aparecem aqui.</div>')+'</section>';
+    /* Topo: o que está atrasado, em uma frase. */
+    var pontos = [];
+    if(p.acoes_vencidas) pontos.push(qtd(p.acoes_vencidas, 'ação vencida', 'ações vencidas'));
+    var ncAtr = Object.keys(p.nc_fases || {}).reduce(function(s, f){ return s + (+p.nc_fases[f].atrasadas || 0); }, 0);
+    if(ncAtr) pontos.push(qtd(ncAtr, 'não conformidade atrasada', 'não conformidades atrasadas'));
+    if(p.docs.revisao_vencida) pontos.push(qtd(p.docs.revisao_vencida, 'documento com revisão vencida', 'documentos com revisão vencida'));
+    if(ind.fora) pontos.push(qtd(ind.fora, 'indicador fora da meta', 'indicadores fora da meta'));
+    var fe = $('filtroEmpresa'), emp = S.empresa && fe.selectedIndex >= 0 ? fe.options[fe.selectedIndex].text : 'Todas as empresas';
+    var frase = emp+': '+(pontos.length ? pontos.join(', ').replace(/, ([^,]*)$/, ' e $1') : 'nada atrasado');
+    if($('cabSub')) $('cabSub').textContent = frase;
+    if($('faixaSub')) $('faixaSub').textContent = frase;
 
-    /* Situação: uma linha por assunto; o número só ganha cor quando há atraso. */
+    /* Com você: tudo que espera a pessoa, o mais urgente primeiro. */
+    var itens = ordemPrazo(itensMinhas(p.minhas)), nVenc = itens.filter(function(i){ return i.prazo && vencido(i.prazo); }).length, LIM = 10;
+    var comVoce = '<section class="a-com" aria-labelledby="iniCom"><div class="ini-cab"><h2 id="iniCom">Com você</h2>'+
+      (itens.length ? '<span class="q">'+qtd(itens.length, 'item', 'itens')+(nVenc ? ', <b>'+qtd(nVenc, 'vencido', 'vencidos')+'</b>' : '')+'</span>' : '')+'</div>'+
+      (itens.length ? '<ul class="hor">'+itens.map(function(i, k){ return iniItem(i, k >= LIM); }).join('')+'</ul>'+
+        (itens.length > LIM ? '<button type="button" class="ini-mais foco-ini" id="iniMais">Mostrar mais '+(itens.length - LIM)+'</button>' : '')
+        : '<p class="ini-vazio">Nenhuma ação, documento ou verificação espera por você.</p>')+'</section>';
+
+    /* Situação: só o número do que está atrasado ganha cor. */
     var linha = function(v, rot, det, fn, ruim){
-      return '<li tabindex="0" role="link" onclick="'+fn+'" onkeydown="if(event.key===\'Enter\')'+fn.replace(/"/g, '&quot;')+'"><span class="sr">'+esc(rot)+(det ? '<span class="sd">'+esc(det)+'</span>' : '')+'</span>'+
-        '<span class="sv'+(+v ? (ruim ? ' ruim' : '') : ' zero')+'">'+v+'</span></li>';
+      return '<li><button type="button" class="foco-ini" onclick="'+fn+'"><span class="v'+(+v ? (ruim ? ' ruim' : '') : ' zero')+'">'+v+'</span>'+
+        '<span class="r"><b>'+esc(rot)+'</b>'+(det ? '<small>'+esc(det)+'</small>' : '')+'</span></button></li>';
     };
-    var situacao = '<section class="vg-sec a-sit" aria-labelledby="vgSit"><div class="vg-cab"><h2 id="vgSit">Situação</h2></div><ul class="sit">'+
-      linha(p.acoes_vencidas, 'Ações vencidas', p.acoes_semana ? p.acoes_semana+' vencem nos próximos 7 dias' : 'nenhuma vence nos próximos 7 dias', "irAcoes('vencidas')", true)+
-      linha(ab.nc, 'Não conformidades abertas', (p.nc_por_status.verificacao || 0)+' em verificação de eficácia', "irOc('nc')")+
-      linha(p.docs.revisao_vencida, 'Documentos com revisão vencida', p.docs.revisao_30+' vencem em 30 dias · '+p.docs.pendentes+' em aprovação', "irPara('documentos')", true)+
-      linha(ind.fora, 'Indicadores fora da meta', ind.competencia ? mesNome(ind.competencia)+' · '+ind.dentro+' dentro da meta' : 'nenhum mês lançado', "irPara('indicadores')", true)+
-      linha(ab.melhoria, 'Melhorias em andamento', '', "irOc('melhoria')")+
-      '</ul></section>';
+    var contas = (veNc ? linha(p.acoes_vencidas, 'Ações vencidas', p.acoes_semana ? qtd(p.acoes_semana, 'vence', 'vencem')+' nos próximos 7 dias' : 'Nenhuma vence nos próximos 7 dias', "irAcoes('vencidas')", true) : '')+
+      (veDoc ? linha(p.docs.revisao_vencida, 'Documentos com revisão vencida', qtd(p.docs.revisao_30, 'vence', 'vencem')+' em 30 dias, '+p.docs.pendentes+' em aprovação', "irPara('documentos')", true) : '')+
+      (veInd ? linha(ind.fora, 'Indicadores fora da meta', ind.competencia ? ind.dentro+' dentro da meta em '+mesNome(ind.competencia) : 'Nenhum mês lançado', "irPara('indicadores')", true) : '')+
+      (veNc ? linha(ab.melhoria, 'Melhorias em andamento', '', "irOc('melhoria')") : '');
+    var situacao = contas ? '<section class="a-sit" aria-labelledby="iniSit"><div class="ini-cab"><h2 id="iniSit">Situação</h2></div><ul class="conta">'+contas+'</ul></section>' : '';
 
-    /* NCs por fase: uma barra só, a fase com mais NCs em azul. */
+    /* Trajeto das RNCs: a parada com mais RNCs fica dourada. */
     var fases = ['aberta','analise','acao','verificacao'], tot = 0, maxF = 0;
     fases.forEach(function(f){ var q = +(p.nc_por_status[f] || 0); tot += q; maxF = Math.max(maxF, q); });
-    var topo = maxF ? fases.filter(function(f){ return +(p.nc_por_status[f] || 0) === maxF; })[0] : null;
-    var barra = '<section class="vg-sec a-fase" aria-labelledby="vgFase"><div class="vg-cab"><h2 id="vgFase">Não conformidades por fase</h2>'+
-      '<span class="q">'+(tot ? tot+' em andamento' : 'nenhuma em andamento')+'</span><a href="#" onclick="irOc(\'nc\');return false">Ver todas</a></div>'+
-      (tot ? '<div class="fases" role="img" aria-label="'+fases.map(function(f){ return S.L.status[f]+': '+(p.nc_por_status[f] || 0); }).join(', ')+'">'+fases.map(function(f){
-          var q = +(p.nc_por_status[f] || 0); return q ? '<i class="'+(f === topo ? 'top' : '')+'" style="flex:'+q+'"></i>' : ''; }).join('')+'</div>' : '<div class="fases"></div>')+
-      '<div class="fases-leg">'+fases.map(function(f){ return '<div class="'+(f === topo ? 'top' : '')+'"><b>'+(p.nc_por_status[f] || 0)+'</b>'+esc(S.L.status[f])+'</div>'; }).join('')+'</div>'+
-      (topo && tot > 1 ? '<p class="mudo peq" style="margin:12px 0 0">Mais paradas na fase '+esc(S.L.status[topo].toLowerCase())+'.</p>' : '')+'</section>';
+    var rota = !veNc ? '' : '<section class="a-rota" aria-labelledby="iniRota"><div class="ini-cab"><h2 id="iniRota">Onde estão as não conformidades</h2>'+
+      '<span class="q">'+(tot ? tot+' em andamento' : 'Nenhuma em andamento')+'</span><a class="ir foco-ini" href="#" onclick="irOc(\'nc\');return false">Ver todas</a></div>'+
+      '<ol class="traj">'+fases.map(function(f){
+        var q = +(p.nc_por_status[f] || 0), x = (p.nc_fases || {})[f] || {};
+        return '<li class="'+(q ? (q === maxF ? 'cheia' : '') : 'zero')+'"><button type="button" class="foco-ini" onclick="irOc(\'nc\', \''+f+'\')"><span class="n">'+q+'</span><i></i>'+
+          '<span class="tx"><span class="f">'+esc(S.L.status[f])+'</span>'+(q && x.desde ? '<small>A mais antiga é de '+mesNome(x.desde.slice(0, 7))+'</small>' : '')+
+          (x.atrasadas ? '<small class="at">'+qtd(+x.atrasadas, 'atrasada', 'atrasadas')+'</small>' : '')+'</span></button></li>'; }).join('')+'</ol></section>';
 
-    var fora = ind.fora_lista.map(function(r){
-      return '<div class="pend" style="cursor:default"><span class="pi">'+IC('down')+'</span><div><div class="pt">'+esc(r.nome)+'</div><div class="mudo peq">'+esc(empNome(r.empresa_id))+
-        ' · valor '+numBR(r.valor, +r.casas)+' '+esc(r.unidade||'')+' · meta '+(r.sentido === 'menor' ? '≤ ' : '≥ ')+numBR(r.meta, +r.casas)+'</div></div>'+
-        (nivel() >= 2 ? '<span class="pd"><button class="btn sm" onclick="rncDeIndicador('+esc(JSON.stringify({n:r.nome, e:r.empresa_id, v:numBR(r.valor,+r.casas), m:numBR(r.meta,+r.casas), c:ind.competencia, u:r.unidade||''}))+')">Abrir RNC</button></span>' : '')+'</div>';
-    }).join('');
-    var foraSec = fora ? '<section class="vg-sec a-fora"><div class="vg-cab"><h2>Indicadores fora da meta</h2><span class="q">'+mesNome(ind.competencia)+'</span></div>'+fora+'</section>' : '';
+    var foraSec = ind.fora_lista.length ? '<section class="a-fora"><div class="ini-cab"><h2>Indicadores fora da meta</h2><span class="q">'+mesNome(ind.competencia)+'</span></div>'+
+      '<div class="tab-wrap"><table><thead><tr><th>Indicador</th><th class="num">Valor</th><th class="num">Meta</th>'+(nivel() >= 2 ? '<th></th>' : '')+'</tr></thead><tbody>'+ind.fora_lista.map(function(r){
+        return '<tr><td>'+esc(r.nome)+'<div class="mudo peq">'+esc(empNome(r.empresa_id))+'</div></td><td class="num venc">'+numBR(r.valor, +r.casas)+' '+esc(r.unidade||'')+'</td>'+
+          '<td class="num">'+(r.sentido === 'menor' ? '≤ ' : '≥ ')+numBR(r.meta, +r.casas)+'</td>'+
+          (nivel() >= 2 ? '<td class="num"><button class="btn sm" onclick="rncDeIndicador('+esc(JSON.stringify({n:r.nome, e:r.empresa_id, v:numBR(r.valor,+r.casas), m:numBR(r.meta,+r.casas), c:ind.competencia, u:r.unidade||''}))+')">Abrir RNC</button></td>' : '')+'</tr>';
+      }).join('')+'</tbody></table></div></section>' : '';
 
-    var porEmp = p.por_empresa.length ? '<section class="vg-sec a-emp"><div class="vg-cab"><h2>Por empresa</h2></div><div class="tab-wrap" style="box-shadow:none;border:0"><table><thead><tr><th>Empresa</th><th class="num">NCs abertas</th><th class="num">Ações vencidas</th></tr></thead><tbody>'+
+    var porEmp = p.por_empresa.length ? '<section class="a-emp"><div class="ini-cab"><h2>Por empresa</h2></div><div class="tab-wrap"><table><thead><tr><th>Empresa</th><th class="num">NCs abertas</th><th class="num">Ações vencidas</th></tr></thead><tbody>'+
         p.por_empresa.map(function(e){ return '<tr class="cl" onclick="filtrarEmpresa('+e.id+')"><td>'+esc(e.nome)+'</td><td class="num">'+e.nc+'</td><td class="num'+(+e.acoes_vencidas ? ' venc' : '')+'">'+e.acoes_vencidas+'</td></tr>'; }).join('')+
         '</tbody></table></div></section>' : '';
 
-    c.innerHTML = '<div class="vg">'+comVoce+situacao+barra+foraSec+porEmp+'</div>';
+    c.innerHTML = '<div class="ini">'+rota+comVoce+situacao+foraSec+porEmp+'</div>';
+    if($('iniMais')) $('iniMais').onclick = function(){
+      var h = c.querySelectorAll('.hor li[hidden]'); Array.prototype.forEach.call(h, function(x){ x.hidden = false; });
+      this.remove(); if(h[0]) h[0].querySelector('.ab').focus();
+    };
   }).catch(function(e){ c.classList.remove('carregando'); c.innerHTML = '<div class="erro-caixa">'+esc(e.message)+'</div>'; });
 }
+/* Uma linha do "Com você": o prazo à esquerda, o que fazer à direita. */
+function iniItem(i, escondido){
+  var n = i.prazo ? diasPara(i.prazo) : null, cl = n === null ? 'sem' : n < 0 ? 'atr' : n <= 3 ? 'perto' : '', q, d = '';
+  if(n === null) q = 'Sem prazo';
+  else {
+    var p = i.prazo.slice(0, 10).split('-'), dia = (+p[2])+' '+mesNome(i.prazo.slice(0, 7)).slice(0, 3)+(p[0] !== S.hoje.slice(0, 4) ? ' '+p[0] : '');
+    q = n < 0 ? 'Vencido' : n === 0 ? 'Hoje' : n === 1 ? 'Amanhã' : dia;
+    d = n < 0 ? 'há '+(-n)+(n === -1 ? ' dia' : ' dias') : n <= 1 ? dia : 'em '+n+' dias';
+  }
+  return '<li class="'+cl+'"'+(escondido ? ' hidden' : '')+'><button type="button" class="ab foco-ini" onclick="'+i.fn+'"><span class="qd"'+(i.prazo ? ' title="Prazo: '+dt(i.prazo)+'"' : '')+'>'+q+(d ? '<small>'+d+'</small>' : '')+'</span>'+
+    '<span class="tx"><b>'+esc(i.t)+'</b><small>'+esc(i.d)+'</small></span></button>'+
+    (i.ciente ? '<button type="button" class="btn sm pri" onclick="cienteAgd('+(+i.ciente)+', this)">Ciente</button>' : '')+'</li>';
+}
+function hojeTitulo(){ if(!S.hoje) return 'Visão geral'; var t = hojeExtenso(); return t.charAt(0).toUpperCase()+t.slice(1); }
 function hojeExtenso(){
   var d = new Date(S.hoje+'T12:00:00');
   return ['domingo','segunda','terça','quarta','quinta','sexta','sábado'][d.getDay()]+', '+d.getDate()+' de '+
@@ -2560,7 +2629,7 @@ function cienteAgd(id, b){
   b.disabled = true;
   api('reg_agd_ciente', {id:id}).then(function(x){
     avisar(x.n > 1 ? 'Ciente das '+x.n+' datas desta reunião.' : 'Ciente registrado.');
-    var linha = b.closest('.pend'), caixa = b.closest('.aviso-ab');
+    var linha = b.closest('.pend, .hor li'), caixa = b.closest('.aviso-ab');
     if(linha) linha.remove();
     if(caixa){
       var resta = caixa.querySelectorAll('.pend').length;
@@ -2571,7 +2640,7 @@ function cienteAgd(id, b){
     if(/_inicio$|^painel$/.test(S.aba)) recarregar();
   }).catch(function(e){ avisar(e.message, true); b.disabled = false; });
 }
-function irOc(tipo){ S.filtros.oc.tipo = tipo; S.filtros.oc.status = 'ativas'; irPara('ocorrencias'); }
+function irOc(tipo, fase){ S.filtros.oc.tipo = tipo; S.filtros.oc.status = fase || 'ativas'; irPara('ocorrencias'); }
 function irAcoes(st){ S.filtros.ac.status = st; irPara('acoes'); }
 function filtrarEmpresa(id){ $('filtroEmpresa').value = id; $('filtroEmpresa').onchange(); }
 function rncDeIndicador(x){

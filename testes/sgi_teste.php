@@ -1960,8 +1960,17 @@ unset($_SERVER['HTTP_SEC_FETCH_DEST']);
 $ncq = $db->valor("SELECT id FROM sgi_ocorrencias WHERE empresa_id=? LIMIT 1", array($A));
 confere('consulta: não comenta em NC', erro(10, 'oc_comentar', array('id'=>$ncq, 'texto'=>'oi')) !== null);
 confere('leitor antigo: não comenta em NC', erro(4, 'oc_comentar', array('id'=>$ncq, 'texto'=>'oi')) !== null);
+$pg = api(2, 'painel');
+confere('painel: cada fase com NC diz as atrasadas e a mais antiga', $pg['nc_por_status'] && array_keys($pg['nc_por_status']) == array_keys($pg['nc_fases'])
+  && !array_filter($pg['nc_fases'], function($x){ return !$x['desde'] || $x['atrasadas'] < 0; }));
+$fx = $db->linha("SELECT id, status, prazo, eficacia_prazo, empresa_id FROM sgi_ocorrencias WHERE tipo='nc' AND status IN ('aberta','analise','acao') LIMIT 1");
+$conta = function() use ($fx){ return api(2, 'painel', array('empresa'=>$fx['empresa_id']))['nc_fases'][$fx['status']]['atrasadas']; };
+$db->q("UPDATE sgi_ocorrencias SET prazo='2099-01-01' WHERE id=?", array($fx['id'])); $n0 = $conta();
+$db->q("UPDATE sgi_ocorrencias SET prazo='2020-01-01' WHERE id=?", array($fx['id']));
+confere('painel: NC com prazo passado conta como atrasada na fase', $conta() === $n0 + 1);
+$db->q("UPDATE sgi_ocorrencias SET prazo=? WHERE id=?", array($fx['prazo'], $fx['id']));
 $pc = api(10, 'painel');
-confere('consulta: painel sem números de NC', array_sum($pc['abertas']) === 0 && !$pc['nc_por_status'] && $pc['acoes_vencidas'] === 0);
+confere('consulta: painel sem números de NC', array_sum($pc['abertas']) === 0 && !$pc['nc_por_status'] && !$pc['nc_fases'] && $pc['acoes_vencidas'] === 0);
 confere('consulta: não lista os níveis de acesso', erro(10, 'niveis_lista') !== null);
 confere('gestor lista os níveis', erro(2, 'niveis_lista') === null);
 confere('consulta: não cadastra cópia controlada', erro(10, 'doc_copia_salvar', array('documento_id'=>$da, 'setor'=>'X')) !== null);

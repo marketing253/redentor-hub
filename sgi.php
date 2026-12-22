@@ -2322,6 +2322,12 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
     $porStatus = array();
     foreach($db->q("SELECT status, COUNT(*) n FROM sgi_ocorrencias WHERE empresa_id IN $in AND tipo='nc' AND $ativas GROUP BY status", $pin) as $r)
       $porStatus[$r['status']] = (int)$r['n'];
+    /* Por fase: quantas passaram do prazo e desde quando está a mais antiga.
+       Na verificação de eficácia o prazo que conta é o da verificação. */
+    $ncFases = array();
+    foreach($db->q("SELECT status, SUM(CASE WHEN (CASE WHEN status='verificacao' THEN eficacia_prazo ELSE prazo END) < ? THEN 1 ELSE 0 END) atrasadas,
+        MIN(COALESCE(data_fato, criado_em)) desde FROM sgi_ocorrencias WHERE empresa_id IN $in AND tipo='nc' AND $ativas GROUP BY status", array_merge(array($hoje), $pin)) as $r)
+      $ncFases[$r['status']] = array('atrasadas'=>(int)$r['atrasadas'], 'desde'=>$r['desde'] ? substr($r['desde'], 0, 10) : null);
 
     $acoesVencidas = (int)$db->valor("SELECT COUNT(*) FROM sgi_acoes a JOIN sgi_ocorrencias o ON o.id=a.ocorrencia_id
       WHERE o.empresa_id IN $in AND a.status='pendente' AND a.prazo < ?", array_merge($pin, array($hoje)));
@@ -2377,14 +2383,14 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
 
     /* Números de NC e de documentos só para quem tem o módulo. */
     if(!sgi_pode_modulo($me, 'nc')){
-      $porTipo = array('nc'=>0, 'reclamacao'=>0, 'melhoria'=>0); $porStatus = array(); $acoesVencidas = $acoesSemana = 0;
+      $porTipo = array('nc'=>0, 'reclamacao'=>0, 'melhoria'=>0); $porStatus = $ncFases = array(); $acoesVencidas = $acoesSemana = 0;
       $rec = function($m){ return 0; };
       foreach($porEmpresa as &$pe){ $pe['nc'] = 0; $pe['rec_mes'] = 0; $pe['acoes_vencidas'] = 0; } unset($pe);
     }
     if(!sgi_pode_modulo($me, 'doc')){ $docRevVencida = $docRev30 = $docPend = 0; }
     if(!sgi_pode_modulo($me, 'ind')) $ind = array('competencia'=>null, 'dentro'=>0, 'fora'=>0, 'fora_lista'=>array());
     return array(
-      'abertas'=>$porTipo, 'nc_por_status'=>$porStatus,
+      'abertas'=>$porTipo, 'nc_por_status'=>$porStatus, 'nc_fases'=>$ncFases,
       'acoes_vencidas'=>$acoesVencidas, 'acoes_semana'=>$acoesSemana,
       'reclamacoes_mes'=>$rec($mes), 'reclamacoes_mes_anterior'=>$rec($mesAnt),
       'docs'=>array('revisao_vencida'=>$docRevVencida, 'revisao_30'=>$docRev30, 'pendentes'=>$docPend),
