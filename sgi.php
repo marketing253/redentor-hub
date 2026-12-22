@@ -1295,6 +1295,60 @@ function sgi_email_pagina($ok, $msg){
         '<a href="apps/sgi.html" style="background:#3B4192;color:#fff;text-decoration:none;padding:11px 20px;border-radius:8px;display:inline-block;font-weight:600">Abrir o SGI</a></div></div></body></html>');
 }
 
+/* ══════════════ QR CODE DA CÓPIA IMPRESSA ══════════════
+   Cada impressão sai com um QR Code da revisão impressa. Quem aponta a
+   câmera vê, sem entrar no SGI, se aquela revisão ainda vale. A página
+   nunca mostra o arquivo, e o título de documento restrito fica de fora.
+   A assinatura impede trocar o número do link para ver outros documentos. */
+function sgi_doc_qr_assina(SgiDb $db, $vid){
+  return substr(hash_hmac('sha256', 'docqr|'.(int)$vid, sgi_segredo($db)), 0, 16);
+}
+function sgi_doc_qr_link(SgiDb $db, $vid){
+  return sgi_url_base().'/sgi.php?qr='.(int)$vid.'-'.sgi_doc_qr_assina($db, $vid);
+}
+/* Devolve [situacao => ok|alerta|erro, titulo, texto, codigo, nome, impressa, vigente, desde]. */
+function sgi_doc_qr_situacao(SgiDb $db, $qr){
+  $nada = array('situacao'=>'erro', 'titulo'=>'Código não reconhecido', 'texto'=>'Este QR Code não corresponde a nenhum documento do SGI. Procure a área da Qualidade.',
+    'codigo'=>null, 'nome'=>null, 'impressa'=>null, 'vigente'=>null, 'desde'=>null);
+  if(!is_string($qr) || !preg_match('/^(\d{1,9})-([a-f0-9]{16})$/', $qr, $m) || !hash_equals(sgi_doc_qr_assina($db, $m[1]), $m[2])) return $nada;
+  $v = $db->linha("SELECT id, documento_id, versao, status, decidido_em FROM sgi_doc_versoes WHERE id=?", array((int)$m[1]));
+  $d = $v ? $db->linha("SELECT codigo, titulo, status, restrito, versao_vigente, validade FROM sgi_documentos WHERE id=?", array((int)$v['documento_id'])) : null;
+  if(!$d) return $nada;
+  $r = array('codigo'=>$d['codigo'], 'nome'=>(int)$d['restrito'] ? null : $d['titulo'], 'impressa'=>(int)$v['versao'],
+    'vigente'=>$d['status'] === 'obsoleto' || $d['versao_vigente'] === null ? null : (int)$d['versao_vigente'],
+    'desde'=>$v['status'] === 'aprovada' ? $v['decidido_em'] : null);
+  if($d['status'] === 'obsoleto')
+    return $r + array('situacao'=>'erro', 'titulo'=>'Documento obsoleto', 'texto'=>'Este documento foi retirado de uso. Não use esta cópia.');
+  if($v['status'] === 'pendente')
+    return $r + array('situacao'=>'alerta', 'titulo'=>'Revisão ainda não aprovada', 'texto'=>'Esta cópia é de uma revisão em análise. Ela ainda não vale para uso.');
+  if($v['status'] !== 'aprovada')
+    return $r + array('situacao'=>'erro', 'titulo'=>$v['status'] === 'reprovada' ? 'Revisão não aprovada' : 'Cópia desatualizada',
+      'texto'=>$r['vigente'] !== null ? 'Não use esta cópia. A revisão que vale agora é a '.$r['vigente'].'.' : 'Não use esta cópia.');
+  if($d['validade'] && $d['validade'] < sgi_hoje())
+    return $r + array('situacao'=>'alerta', 'titulo'=>'Documento com validade vencida',
+      'texto'=>'Esta é a última revisão, mas a validade terminou em '.date('d/m/Y', strtotime($d['validade'])).'. Consulte a área da Qualidade.');
+  return $r + array('situacao'=>'ok', 'titulo'=>'Cópia válida', 'texto'=>'Esta é a revisão vigente do documento.');
+}
+function sgi_doc_qr_pagina($s){
+  $h = function($x){ return htmlspecialchars((string)$x, ENT_QUOTES, 'UTF-8'); };
+  $cor = array('ok'=>'#15803d', 'alerta'=>'#b45309', 'erro'=>'#b91c1c')[$s['situacao']];
+  $li = function($a, $b) use ($h){ return '<div style="display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid #e5e9ef"><span style="color:#5b6472">'.$a.'</span><b style="text-align:right">'.$h($b).'</b></div>'; };
+  $dados = '';
+  if($s['codigo'] !== null){
+    $dados = $li('Documento', $s['codigo']).($s['nome'] !== null ? $li('Título', $s['nome']) : '').$li('Revisão desta cópia', $s['impressa']).
+      ($s['vigente'] !== null ? $li('Revisão vigente', $s['vigente']) : '').($s['desde'] ? $li('Aprovada em', date('d/m/Y', strtotime($s['desde']))) : '').
+      $li('Consultado em', date('d/m/Y H:i', strtotime(sgi_agora())));
+  }
+  return sgi_marca_texto('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Conferir documento · SGI Redentor</title></head>'.
+    '<body style="margin:0;font-family:Segoe UI,Roboto,Arial,sans-serif;background:#f4f6f9;color:#1f2937;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:16px;box-sizing:border-box">'.
+    '<main style="max-width:440px;width:100%;background:#fff;border:1px solid #dde3ea;border-radius:12px;overflow:hidden">'.
+    '<div style="background:#3B4192;border-bottom:3px solid #D9A93F;padding:14px;color:#fff;font-weight:600;text-align:center">SGI Redentor</div>'.
+    '<div style="background:'.$cor.';color:#fff;padding:24px 22px;text-align:center"><div style="font-size:44px;line-height:1" aria-hidden="true">'.($s['situacao'] === 'ok' ? '&#10003;' : ($s['situacao'] === 'alerta' ? '!' : '&#10005;')).'</div>'.
+    '<h1 style="font-size:24px;line-height:1.2;margin:12px 0 6px">'.$h($s['titulo']).'</h1><p style="font-size:16px;line-height:1.4;margin:0">'.$h($s['texto']).'</p></div>'.
+    '<div style="padding:12px 22px 22px;font-size:15px;line-height:1.4">'.$dados.
+    '<a href="apps/sgi.html" style="display:block;margin-top:16px;text-align:center;background:#3B4192;color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:600">Abrir o SGI</a></div></main></body></html>');
+}
+
 /* ══════════════ QUEM ESTÁ PEDINDO ══════════════ */
 
 function sgi_eu(SgiDb $db, $uid){
@@ -3025,6 +3079,7 @@ function sgi_executar(SgiDb $db, $uid, $acao, $b, $arquivos = array()){
       $v['enviado_por_nome'] = $n[(int)$v['enviado_por']] ?? null; $v['decidido_por_nome'] = $n[(int)$v['decidido_por']] ?? null;
       $v['previa'] = sgi_previa_ok($v['nome_original']);
       $v['pdf'] = sgi_pdf_ok($v['nome_original']);
+      $v['qr'] = sgi_doc_qr_link($db, $v['id']);
     }
     unset($v);
     $ciencias = array();
@@ -5458,6 +5513,10 @@ function sgi_arquivo_permitido(SgiDb $db, $uid, $tipo, $id, $modo = 'ver'){
     if($modo === 'ver' && !preg_match('#^(application/pdf|image/(png|jpeg|webp|gif))$#', (string)$v['mime'])) $modo = 'baixar';
     if($modo === 'baixar' && !sgi_doc_pode($me, $d, 'baixar')) sgi_erro('Você pode consultar este documento, mas não baixar.');
     if($modo === 'imprimir' && !sgi_doc_pode($me, $d, 'imprimir')) sgi_erro('Você pode consultar este documento, mas não imprimir.');
+    /* Word e planilha são impressos em PDF. Sem o conversor sairia o arquivo
+       original, e isso é baixar. */
+    if($modo === 'imprimir' && !preg_match('#^(application/pdf|image/(png|jpeg|webp|gif))$#', (string)$v['mime'])
+       && !sgi_pdf_ok($v['nome_original']) && !sgi_doc_pode($me, $d, 'baixar')) sgi_erro('Este tipo de arquivo não é impresso pelo SGI.');
     return $v;
   }
   $a = $db->linha("SELECT * FROM sgi_anexos WHERE id=?", array((int)$id));
@@ -5724,6 +5783,15 @@ if(!defined('SGI_TESTE') && !defined('SGI_BIBLIOTECA')){
       exit;
     }
 
+    /* QR Code da cópia impressa: qualquer pessoa confere se a revisão vale. */
+    if(isset($_GET['qr'])){
+      $s = sgi_doc_qr_situacao($db, $_GET['qr']);
+      if($s['codigo'] === null) http_response_code(404);
+      header('Content-Type: text/html; charset=utf-8'); header('Cache-Control: no-store'); header('X-Content-Type-Options: nosniff'); header('Referrer-Policy: no-referrer');
+      echo sgi_doc_qr_pagina($s);
+      exit;
+    }
+
     /* O n8n chama sem sessão, com a chave. */
     if($acao === 'alertas'){
       $sec = @include __DIR__.'/cron_secrets.php';
@@ -5827,7 +5895,8 @@ if(!defined('SGI_TESTE') && !defined('SGI_BIBLIOTECA')){
       $caminho = sgi_pasta().'/'.basename($f['arquivo']);
       if(!is_file($caminho)){ http_response_code(404); $json(array('ok'=>false, 'erro'=>'O arquivo sumiu do servidor.')); }
       $mime = $f['mime'] ?: 'application/octet-stream';
-      if(!empty($_GET['pdf']) && empty($_GET['baixar']) && empty($_GET['imprimir']) && empty($_GET['previa'])){
+      $imprPdf = !empty($_GET['imprimir']) && ($_GET['tipo'] ?? '') === 'versao' && !preg_match('#^(application/pdf|image/(png|jpeg|webp|gif))$#', $mime) && sgi_pdf_ok($f['nome_original']);
+      if(empty($_GET['baixar']) && ($imprPdf || (!empty($_GET['pdf']) && empty($_GET['imprimir']) && empty($_GET['previa'])))){
         $caminho = sgi_pdf_convertido($caminho); $mime = 'application/pdf';
         $f['nome_original'] = pathinfo((string)$f['nome_original'], PATHINFO_FILENAME).'.pdf';
       }

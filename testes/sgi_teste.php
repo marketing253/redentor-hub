@@ -290,6 +290,27 @@ confere('corporativo aparece para todas', count(api(5, 'doc_lista')['itens']) ==
 confere('obsoletar exige motivo', erro(2, 'doc_obsoletar', array('id'=>$corp)) !== null);
 api(2, 'doc_obsoletar', array('id'=>$corp, 'motivo'=>'Substituído'));
 confere('obsoleto some da lista ativa', count(api(5, 'doc_lista')['itens']) === 0);
+echo "QR Code da cópia impressa\n";
+$qrDe = function($vid) use ($db){ return substr(strrchr(sgi_doc_qr_link($db, $vid), '='), 1); };
+$sit = function($vid) use ($db, $qrDe){ return sgi_doc_qr_situacao($db, $qrDe($vid)); };
+confere('QR: a tela recebe o link de cada revisão', strpos((string)$vs[0]['qr'], 'sgi.php?qr='.$v3['id'].'-') !== false);
+$q3 = $sit($v3['id']);
+confere('QR: revisão vigente vale', $q3['situacao'] === 'ok' && $q3['impressa'] === 3 && $q3['vigente'] === 3);
+$q1 = $sit($v1['id']);
+confere('QR: revisão antiga avisa qual vale', $q1['situacao'] === 'erro' && $q1['titulo'] === 'Cópia desatualizada' && strpos($q1['texto'], 'é a 3.') !== false);
+confere('QR: revisão reprovada não vale', $sit($v2['id'])['situacao'] === 'erro');
+confere('QR: documento obsoleto não vale', $sit($db->valor("SELECT id FROM sgi_doc_versoes WHERE documento_id=?", array($corp)))['titulo'] === 'Documento obsoleto');
+$db->q("UPDATE sgi_doc_versoes SET status='pendente' WHERE id=?", array($v3['id']));
+confere('QR: revisão em aprovação ainda não vale', $sit($v3['id'])['situacao'] === 'alerta');
+$db->q("UPDATE sgi_doc_versoes SET status='aprovada' WHERE id=?", array($v3['id']));
+$db->q("UPDATE sgi_documentos SET validade='2020-01-01' WHERE id=?", array($idDoc));
+confere('QR: validade vencida alerta', $sit($v3['id'])['situacao'] === 'alerta');
+$db->q("UPDATE sgi_documentos SET validade=NULL, restrito=1 WHERE id=?", array($idDoc));
+confere('QR: documento restrito não mostra o título', $sit($v3['id'])['nome'] === null && $sit($v3['id'])['codigo'] === 'POP-MAN-001');
+$db->q("UPDATE sgi_documentos SET restrito=0 WHERE id=?", array($idDoc));
+confere('QR: trocar o número ou a assinatura não abre', sgi_doc_qr_situacao($db, $v1['id'].substr($qrDe($v3['id']), strpos($qrDe($v3['id']), '-')))['codigo'] === null
+  && sgi_doc_qr_situacao($db, $v3['id'].'-'.str_repeat('0', 16))['codigo'] === null && sgi_doc_qr_situacao($db, array('x'))['codigo'] === null && sgi_doc_qr_situacao($db, '')['codigo'] === null);
+confere('QR: página escapa o que vem do banco', strpos(sgi_doc_qr_pagina(array('nome'=>'<script>x') + $q3), '<script>') === false);
 $db->q("UPDATE sgi_documentos SET revisar_em=? WHERE id=?", array(date('Y-m-d', strtotime('-1 day')), $idDoc));
 confere('painel conta revisão vencida', api(2, 'painel')['docs']['revisao_vencida'] === 1);
 

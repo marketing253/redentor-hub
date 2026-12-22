@@ -1000,7 +1000,8 @@ body.trava #modalF.x-esq #modalX{display:inline-block}
 .mod-menu button.on{color:var(--azul);font-weight:600}
 .mod-menu svg{width:18px;height:18px;color:var(--txt3)}
 .mod-menu button.on svg{color:var(--azul)}
-.sub{display:flex;align-self:stretch;margin-left:8px;padding-left:8px;border-left:1px solid var(--borda);overflow-x:auto}
+.sub{display:flex;align-self:stretch;margin-left:8px;padding-left:8px;border-left:1px solid var(--borda);overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+.sub::-webkit-scrollbar{display:none}
 .sub button{display:flex;align-items:center;gap:6px;padding:0 12px;border:none;border-bottom:2px solid transparent;background:none;color:var(--txt2);font-family:inherit;font-size:14px;font-weight:500;cursor:pointer;white-space:nowrap}
 .sub button svg{width:16px;height:16px}
 .sub button:hover{color:var(--txt)}
@@ -1282,7 +1283,7 @@ tbody tr{transition:background-color .15s var(--ease)}
 .graf .g-linha{stroke-dasharray:1;stroke-dashoffset:1;animation:sgiTraca .9s .1s cubic-bezier(.6,.1,.2,1) forwards}
 .graf .g-pt,.graf .g-val{transform-box:fill-box;transform-origin:center;animation:sgiPonto .3s cubic-bezier(.2,.7,.2,1) both}
 .sub{position:relative}
-.sub-marca{position:absolute;bottom:0;height:2px;background:var(--mod,var(--ouro-cl));border-radius:2px;pointer-events:none;transition:left .32s cubic-bezier(.2,.7,.2,1),width .32s cubic-bezier(.2,.7,.2,1)}
+.sub-marca{position:absolute;bottom:7px;height:2px;background:var(--mod,var(--ouro-cl));border-radius:2px;pointer-events:none;transition:left .32s cubic-bezier(.2,.7,.2,1),width .32s cubic-bezier(.2,.7,.2,1)}
 .sub.com-marca button.on{border-bottom-color:transparent}
 @keyframes sgiTroca{0%{transform:scale(.85);opacity:.3}60%{transform:scale(1.06);opacity:1}100%{transform:none}}
 .selo.troca{animation:sgiTroca .45s cubic-bezier(.2,.7,.2,1)}
@@ -1777,6 +1778,8 @@ function marcaSub(){
   if(!sn || !on || sn.style.display === 'none'){ marcaAntes = null; return; }
   var m = document.createElement('div'); m.className = 'sub-marca'; sn.appendChild(m); sn.classList.add('com-marca');
   var alvo = {l:on.offsetLeft, w:on.offsetWidth};
+  /* O menu rola sem barra: a aba aberta fica sempre à vista. */
+  if(sn.scrollWidth > sn.clientWidth + 1) sn.scrollLeft = on.offsetLeft - (sn.clientWidth - on.offsetWidth) / 2;
   if(marcaAntes){ m.style.transition = 'none'; m.style.left = marcaAntes.l+'px'; m.style.width = marcaAntes.w+'px'; void m.offsetWidth; m.style.transition = ''; }
   requestAnimationFrame(function(){ m.style.left = alvo.l+'px'; m.style.width = alvo.w+'px'; });
   marcaAntes = alvo;
@@ -3706,7 +3709,7 @@ function desenharDoc(r){
   if(vig){
     h += '<div class="cartao" style="border-left:4px solid var(--ok)"><h3>Versão vigente · rev. '+vig.versao+'</h3>'+
       '<div class="botoes"><button class="btn pri" data-visor="'+vig.id+'">'+IC('eye')+' Visualizar</button>'+
-      (pd.imprimir ? '<a class="btn" target="_blank" rel="noopener" href="'+API+'?action=baixar&tipo=versao&imprimir=1&id='+vig.id+'">Imprimir</a>' : '')+
+      (pd.imprimir && imprimivel(vig) ? '<button class="btn" id="btImprDoc" title="A cópia sai com um QR Code para conferir se a revisão ainda vale">Imprimir</button>' : '')+
       (pd.baixar ? '<a class="btn" href="'+API+'?action=baixar&tipo=versao&baixar=1&id='+vig.id+'">Baixar</a>' : '')+
       (+d.exige_ciencia ? (r.li ? '<span class="selo s-vigente" style="align-self:center">✓ Você deu ciência</span>' : '<button class="btn ok" id="btCiencia">Ler e dar ciência</button>') : '')+'</div>'+
       '<div class="mudo peq" style="margin-top:8px">'+esc(vig.nome_original)+' · '+kb(vig.bytes)+' · aprovada por '+esc(vig.decidido_por_nome || '—')+' em '+dth(vig.decidido_em)+'</div></div>';
@@ -3777,6 +3780,7 @@ function desenharDoc(r){
     h += '<div class="cartao"><h3>Histórico</h3><div class="hist">'+r.historico.map(function(x){ return '<div class="h"><b>'+esc(x.usuario)+'</b> <span class="mudo">'+dth(x.em)+'</span><div class="texto">'+esc(x.texto)+'</div></div>'; }).join('')+'</div></div>';
   }
   $('gavCorpo').innerHTML = h;
+  if($('btImprDoc')) $('btImprDoc').onclick = function(){ imprimirVersao(d, vig, this); };
   Array.prototype.forEach.call($('gavCorpo').querySelectorAll('[data-visor]'), function(b){
     b.onclick = function(){ abrirVisor(r, +b.getAttribute('data-visor')); };
   });
@@ -3944,8 +3948,9 @@ function abrirVisor(r, vid){
   var etapaTxt = pendente ? (ETAPA_DOC[d.etapa] || 'em aprovação') : ({aprovada:'vigente', reprovada:'devolvida', substituida:'substituída'}[v.status] || v.status);
   $('visTopo').innerHTML = '<div class="meta"><span class="placa">'+esc(d.codigo)+'</span><span class="mudo peq">rev. '+v.versao+'</span>'+
     selo(pendente ? 'pendente' : (v.status === 'aprovada' ? 'vigente' : 'cancelada'), etapaTxt)+'</div><h2 id="visTit">'+esc(d.titulo)+'</h2>';
-  $('visAcoes').innerHTML = (pd.imprimir && /\.pdf$/i.test(v.nome_original) ? '<a class="btn sm" target="_blank" rel="noopener" href="'+urlVersao(v.id, '&imprimir=1')+'">Imprimir</a>' : '')+
+  $('visAcoes').innerHTML = (pd.imprimir && imprimivel(v) ? '<button class="btn sm" id="visImpr" title="A cópia sai com um QR Code para conferir se a revisão ainda vale">Imprimir</button>' : '')+
     (pd.baixar ? '<a class="btn sm" href="'+urlVersao(v.id, '&baixar=1')+'">Baixar</a>' : '');
+  if($('visImpr')) $('visImpr').onclick = function(){ imprimirVersao(d, v, this); };
 
   /* Painel lateral */
   var pv = r.pareceres.filter(function(x){ return +x.versao_id === +v.id; });
@@ -4068,6 +4073,129 @@ function mostrarArquivo(v, pd){
       desenha(abas[0]);
     });
   }).catch(function(e){ semPrevia(e.message || 'Não consegui abrir o arquivo.'); });
+}
+/* ── Imprimir com QR Code ──
+   A cópia sai em PDF com uma faixa no rodapé de cada página: QR Code,
+   código, revisão, data e quem imprimiu. A página original encolhe um
+   pouco para abrir o espaço, então nada do documento é coberto. */
+var PDFLIB = 'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js';
+var QRLIB = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
+function imprimivel(v){ return /\.(pdf|png|jpe?g|webp|gif)$/i.test(v.nome_original) || !!v.pdf; }
+function imprimirVersao(d, v, bt){
+  /* A aba abre já no clique; depois do preparo o navegador bloquearia. */
+  var w = window.open('', '_blank');
+  if(!w){ avisar('O navegador bloqueou a aba de impressão. Libere os pop-ups deste site.', true); return; }
+  w.document.title = 'Preparando a impressão';
+  w.document.body.innerHTML = '<p style="font:16px Segoe UI,Arial,sans-serif;padding:32px;color:#374151">Preparando a cópia com QR Code…</p>';
+  bt.disabled = true;
+  Promise.all([carregarLib('PDFLib', PDFLIB), carregarLib('qrcode', QRLIB), fetch(urlVersao(v.id, '&imprimir=1'), {credentials:'same-origin'}).then(function(res){
+    var tipo = res.headers.get('Content-Type') || '';
+    if(tipo.indexOf('json') >= 0) return res.json().then(function(j){ throw new Error(j.erro || 'Não consegui abrir o arquivo.'); });
+    if(!res.ok) throw new Error('Não consegui abrir o arquivo.');
+    return res.arrayBuffer().then(function(b){ return {tipo:tipo, dados:b}; });
+  })]).then(function(x){ return montarCopia(d, v, x[2]); }).then(function(bytes){
+    var url = URL.createObjectURL(new Blob([bytes], {type:'application/pdf'}));
+    if(w.closed) return;
+    w.location.href = url;
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 600000);
+  }).catch(function(e){ if(!w.closed) w.close(); avisar(e && e.message && !/^(Failed|Network)/.test(e.message) ? e.message : 'Não consegui preparar a impressão. Confira a internet e tente de novo.', true); })
+  .then(function(){ bt.disabled = false; });
+}
+function montarCopia(d, v, arq){
+  var L = window.PDFLib;
+  var base = arq.tipo.indexOf('image/') === 0 ? copiaDeImagem(arq) :
+    /* PDF com senha, formulário, assinatura ou comentários: essas partes não
+       acompanham o encolhimento, então cada página vai como imagem. */
+    L.PDFDocument.load(arq.dados.slice(0)).then(function(doc){
+      var solta = doc.getPages().some(function(p){
+        var an = p.node.Annots(); if(!an) return false;
+        for(var i = 0; i < an.size(); i++){
+          var a = an.lookup(i), s = a && a.get && a.get(L.PDFName.of('Subtype'));
+          if(s && String(s) !== '/Link') return true;
+        }
+        return false;
+      });
+      if(solta) throw new Error('imagem');
+      doc.getPages().forEach(function(p){ p.node.delete(L.PDFName.of('Annots')); });
+      return doc;
+    }).catch(function(){ return copiaDesenhada(arq.dados); });
+  return base.then(function(doc){
+    return Promise.all([doc.embedFont(L.StandardFonts.Helvetica), doc.embedFont(L.StandardFonts.HelveticaBold), doc.embedPng(qrPng(v.qr))]).then(function(r){
+      var pags = doc.getPages();
+      pags.forEach(function(p, i){ faixaQr(p, i + 1, pags.length, d, v, r[0], r[1], r[2]); });
+      doc.setTitle(d.codigo+' rev. '+v.versao);
+      return doc.save();
+    });
+  });
+}
+function qrPng(txt){
+  var q = window.qrcode(0, 'M'); q.addData(txt); q.make();
+  var n = q.getModuleCount(), m = 8, c = document.createElement('canvas'); c.width = c.height = (n + 8) * m;
+  var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000';
+  for(var y = 0; y < n; y++) for(var x = 0; x < n; x++) if(q.isDark(y, x)) g.fillRect((x + 4) * m, (y + 4) * m, m, m);
+  return c.toDataURL('image/png');
+}
+/* Foto ou imagem: vai centralizada numa folha A4. */
+function copiaDeImagem(arq){
+  return createImageBitmap(new Blob([arq.dados], {type:arq.tipo})).then(function(im){
+    var k = Math.min(1, 3000 / Math.max(im.width, im.height)), c = document.createElement('canvas');
+    c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+    var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+    return window.PDFLib.PDFDocument.create().then(function(doc){
+      return doc.embedJpg(c.toDataURL('image/jpeg', .92)).then(function(j){
+        var deitada = c.width > c.height, W = deitada ? 841.89 : 595.28, H = deitada ? 595.28 : 841.89, s = Math.min((W - 48) / c.width, (H - 48) / c.height);
+        doc.addPage([W, H]).drawImage(j, {x:(W - c.width * s) / 2, y:(H - c.height * s) / 2, width:c.width * s, height:c.height * s});
+        return doc;
+      });
+    });
+  });
+}
+function copiaDesenhada(dados){
+  return Promise.all([window.PDFLib.PDFDocument.create(), carregarLib('pdfjsLib', PDFJS+'pdf.min.js').then(function(){
+    pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS+'pdf.worker.min.js';
+    return pdfjsLib.getDocument({data:dados.slice(0)}).promise;
+  })]).then(function(r){
+    var doc = r[0], pdf = r[1], i = 0;
+    var proxima = function(){
+      if(++i > pdf.numPages) return doc;
+      return pdf.getPage(i).then(function(pg){
+        var b = pg.getViewport({scale:1}), vp = pg.getViewport({scale:Math.min(2.5, Math.sqrt(16e6 / (b.width * b.height)))});
+        var c = document.createElement('canvas'); c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+        return pg.render({canvasContext:c.getContext('2d'), viewport:vp, intent:'print'}).promise.then(function(){ return doc.embedJpg(c.toDataURL('image/jpeg', .92)); })
+          .then(function(j){ doc.addPage([b.width, b.height]).drawImage(j, {x:0, y:0, width:b.width, height:b.height}); c.width = c.height = 0; return proxima(); });
+      });
+    };
+    return proxima();
+  });
+}
+function faixaQr(p, n, total, d, v, fonte, negrito, qr){
+  var L = window.PDFLib, cx = p.getCropBox(), rot = ((p.getRotation().angle % 360) + 360) % 360, deitada = rot === 90 || rot === 270;
+  var W = deitada ? cx.height : cx.width, H = deitada ? cx.width : cx.height;
+  var k = Math.min(W, H) / 595, B = 72 * k, s = (H - B) / H;
+  /* Do que a pessoa vê (x, y a partir do canto de baixo) para a página, que pode estar girada. */
+  var P = function(x, y){
+    return rot === 90 ? [cx.x + cx.width - y, cx.y + x] : rot === 180 ? [cx.x + cx.width - x, cx.y + cx.height - y] :
+      rot === 270 ? [cx.x + y, cx.y + cx.height - x] : [cx.x + x, cx.y + y];
+  };
+  var o = P(0, 0), t = P((W - W * s) / 2, B);
+  p.scaleContent(s, s);
+  p.translateContent(t[0] - s * o[0], t[1] - s * o[1]);
+  p.resetPosition();
+  var giro = L.degrees(rot), cinza = L.rgb(.33, .37, .44), preto = L.rgb(.07, .09, .13);
+  var em = function(x, y, op){ var q = P(x, y); op.x = q[0]; op.y = q[1]; op.rotate = giro; return op; };
+  p.drawRectangle(em(0, 0, {width:W, height:B, color:L.rgb(1, 1, 1)}));
+  p.drawRectangle(em(20 * k, B - 1 * k, {width:W - 40 * k, height:.6 * k, color:L.rgb(.7, .73, .78)}));
+  p.drawImage(qr, em(18 * k, 13 * k, {width:56 * k, height:56 * k}));
+  var limpo = function(x){ return String(x == null ? '' : x).replace(/[\u2013\u2014]/g, '-').replace(/[^\x20-\x7E\xA0-\xFF]/g, ''); };
+  var cabe = function(x, f, tam, larg){ x = limpo(x); if(f.widthOfTextAtSize(x, tam) <= larg) return x; while(x && f.widthOfTextAtSize(x+'...', tam) > larg) x = x.slice(0, -1); return x+'...'; };
+  var pag = 'Página '+n+' de '+total, lp = fonte.widthOfTextAtSize(pag, 8 * k), larg = W - 104 * k - lp;
+  var sit = {pendente:' · AINDA NÃO APROVADA', substituida:' · SUBSTITUÍDA', reprovada:' · NÃO APROVADA'}[v.status] || (d.status === 'obsoleto' ? ' · OBSOLETO' : '');
+  var ag = new Date(), z = function(x){ return (x < 10 ? '0' : '')+x; };
+  var quando = z(ag.getDate())+'/'+z(ag.getMonth() + 1)+'/'+ag.getFullYear()+' '+z(ag.getHours())+':'+z(ag.getMinutes());
+  p.drawText(cabe(d.codigo+' · rev. '+v.versao+sit, negrito, 10 * k, larg), em(80 * k, 48 * k, {size:10 * k, font:negrito, color:preto}));
+  p.drawText(cabe('Aponte a câmera do celular para conferir se esta revisão ainda vale.', fonte, 8.5 * k, larg), em(80 * k, 35 * k, {size:8.5 * k, font:fonte, color:preto}));
+  p.drawText(cabe('SGI Redentor · impresso em '+quando+' por '+$('quemNm').textContent, fonte, 8 * k, larg), em(80 * k, 23 * k, {size:8 * k, font:fonte, color:cinza}));
+  p.drawText(pag, em(W - 20 * k - lp, 23 * k, {size:8 * k, font:fonte, color:cinza}));
 }
 /* PDF desenhado página por página (pdf.js), dentro da tela: assim dá para
    saber quando a pessoa chegou à última página. Se o leitor não carregar,
@@ -4247,6 +4375,8 @@ document.addEventListener('keydown', function(e){
   if((e.ctrlKey || e.metaKey) && (e.key === 'p' || e.key === 'P' || e.key === 's' || e.key === 'S') && !(e.key.toLowerCase() === 'p' ? (VZ.pd || {}).imprimir : (VZ.pd || {}).baixar)){
     e.preventDefault(); avisar(e.key.toLowerCase() === 'p' ? 'Seu acesso não permite imprimir este documento.' : 'Seu acesso não permite baixar este documento.', true); return;
   }
+  /* Ctrl+P no documento aberto imprime a cópia com QR Code, não a tela. */
+  if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p' && $('visImpr')){ e.preventDefault(); $('visImpr').click(); return; }
   if(!VZ.modo) return;
   if((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F')){ e.preventDefault(); var q = $('vzBusca'); if(q){ q.focus(); q.select(); } }
   else if((e.ctrlKey || e.metaKey) && (e.key === '=' || e.key === '+')){ e.preventDefault(); vzZoom(VZ.z + .25); }
